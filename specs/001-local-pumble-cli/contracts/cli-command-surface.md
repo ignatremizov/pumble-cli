@@ -1,0 +1,284 @@
+# CLI Command Surface Contract
+
+## Goals
+
+- Keep the command grammar stable across discovery, messaging, follow-up actions, and file transfer.
+- Make preview and JSON behavior consistent.
+- Keep message and file references explicit instead of hidden behind opaque tokens.
+
+## Global flags
+
+| Flag | Applies to | Contract |
+|---|---|---|
+| `--json` | core commands | Return the shared JSON envelope instead of human-readable output. |
+| `--preview` | confirmed in-scope remote-mutating messaging commands | Run full resolution and validation, then stop before remote mutation. |
+| `--config-dir` | all commands | Override the default XDG config directory for testing or advanced usage. |
+| `--api-key` | optional testing/diagnostic alias if implemented | Explicit invocation-scoped credential input; if omitted, `PUMBLE_API_KEY` remains the supported environment override. |
+
+## Planned command tree
+
+```text
+pumble config init
+pumble config show
+pumble config validate
+
+pumble alias add
+pumble alias update
+pumble alias list
+pumble alias remove
+
+pumble user list
+pumble user lookup
+
+pumble conversation list
+pumble conversation lookup
+
+pumble message send-dm
+pumble message send-dm-group
+pumble message send-channel
+pumble message history
+pumble message search
+pumble message reply
+pumble message edit
+pumble message delete
+
+pumble thread get
+
+pumble reaction add
+pumble reaction remove
+
+pumble file download
+pumble file upload
+```
+
+## Command contracts
+
+### `pumble config init`
+
+Creates or updates the one saved local profile.
+
+**Inputs**
+
+- `--workspace-label <label>` optional
+- interactive or flag-provided API key input
+
+**Behavior**
+
+- writes or updates `profile.json`
+- enforces local permission rules before success
+- does not perform remote mutation
+
+### `pumble config validate`
+
+Validates saved or overridden credential access and reports the active credential source.
+
+**Outputs**
+
+- credential source
+- validation result
+- actionable auth/config error on failure
+
+### `pumble alias add`
+
+Adds one alias entry for a canonical user or channel target.
+
+**Required inputs**
+
+- `--kind user|channel`
+- one canonical identifier set:
+  - user: `--user-id` or `--email`
+  - channel: `--channel-id` or `--channel-name`
+- `--alias <value>`
+
+### `pumble user list`
+
+Lists accessible users.
+
+**Optional filters**
+
+- `--query <text>`
+
+### `pumble conversation list`
+
+Lists accessible channels and/or DMs.
+
+**Optional filters**
+
+- `--kind channel|dm|all`
+- `--query <text>`
+
+### `pumble message send-dm`
+
+Sends a one-to-one direct message.
+
+**Required inputs**
+
+- exactly one target selector: `--email`, `--user-id`, or `--target`
+- `--text <message>`
+
+**Contract**
+
+- `--target` may resolve through canonical parsing or alias lookup
+- preview must show the final resolved person and message body without sending
+
+### `pumble message send-dm-group`
+
+Sends a deliberate multi-user DM.
+
+**Required inputs**
+
+- exactly one homogeneous recipient set:
+  - repeated `--email`
+  - or repeated `--user-id`
+- `--text <message>`
+
+**Contract**
+
+- mixed identifier types are rejected before mutation
+- duplicate recipients are rejected before mutation
+- self-recipient entries are rejected before mutation
+
+### `pumble message send-channel`
+
+Sends a channel message.
+
+**Required inputs**
+
+- exactly one channel selector: `--channel-name`, `--channel-id`, or `--target`
+- `--text <message>`
+
+### `pumble message history`
+
+Returns recent messages for one selected channel.
+
+**Required inputs**
+
+- exactly one channel selector
+
+**Optional inputs**
+
+- `--limit <n>`
+
+### `pumble message search`
+
+Searches messages within one selected channel.
+
+**Required inputs**
+
+- exactly one channel selector
+- `--query <text>`
+
+### `pumble thread get`
+
+Returns the thread root and visible ordered replies.
+
+**Required inputs**
+
+- `--message-id <id>`
+- channel context: `--channel-id` or `--channel-name`
+
+### `pumble message reply`
+
+Replies to a channel message.
+
+**Required inputs**
+
+- `--message-id <id>`
+- channel context: `--channel-id` or `--channel-name`
+- `--text <message>`
+
+### `pumble reaction add`
+
+Adds one reaction to a selected channel message.
+
+**Required inputs**
+
+- `--message-id <id>`
+- channel context
+- `--emoji <value>`
+
+### `pumble reaction remove`
+
+Removes one reaction from a selected channel message.
+
+**Required inputs**
+
+- `--message-id <id>`
+- channel context
+- `--emoji <value>`
+
+### `pumble message edit`
+
+Edits one message.
+
+**Required inputs**
+
+- `--message-id <id>`
+- channel context
+- `--text <replacement>`
+
+### `pumble message delete`
+
+Deletes one message.
+
+**Required inputs**
+
+- `--message-id <id>`
+- channel context
+
+### `pumble file download`
+
+Downloads one file from inspected message metadata.
+
+**Required inputs**
+
+- `--message-id <id>`
+- channel context
+- one file selector: `--file-id`, `--file-name`, or `--file-index`
+- `--output <path>`
+
+**Contract**
+
+- command fails if visible message metadata does not uniquely identify one file
+- command reports active session source when relevant
+
+### `pumble file upload`
+
+Uploads one local file and sends it into one supported target.
+
+**Required inputs**
+
+- `--file <path>`
+- one target mode:
+  - channel message: channel selector + `--text`
+  - channel-thread reply: channel context + `--message-id` + `--text`
+  - direct message: `--email` or `--user-id` or supported target resolver + `--text`
+
+**Contract**
+
+- validates the local file before any remote mutation
+- requires a compatible local desktop or browser session
+- resolves one explicit upload target kind before any remote transfer begins
+- uses one of three distinct final-send paths after upload finalization:
+  - channel message with attachment
+  - channel-thread reply with attachment
+  - direct message with attachment
+- reports stage-specific failures for target resolution, token acquisition, byte upload, upload finalization, or the target-specific final send step
+
+## Exit-code contract
+
+| Exit code | Meaning |
+|---:|---|
+| `0` | Success, including successful preview-only execution |
+| `2` | Local validation or configuration failure |
+| `3` | Authentication or session-source failure |
+| `4` | Resolution failure, ambiguity, not found, or inaccessible target/reference |
+| `5` | Remote API or remote action failure |
+| `6` | Local filesystem or file-transfer stage failure |
+
+## Human-readable output contract
+
+- Preview output must say that no remote mutation was performed.
+- Mutation success output must identify the acted-on canonical target or message reference.
+- Inspection output must show explicit message-reference fields and visible file/reaction summaries when available.
+- Diagnostic output may name the active credential source or session source, but never the secret/token value itself.

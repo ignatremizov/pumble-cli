@@ -1,0 +1,223 @@
+# JSON Output Contract
+
+## Shared envelope
+
+All commands that support `--json` return the same top-level envelope.
+
+```json
+{
+  "ok": true,
+  "command": "message send-channel",
+  "mode": "live",
+  "credentialSource": "saved",
+  "sessionSource": null,
+  "data": {},
+  "error": null
+}
+```
+
+## Top-level fields
+
+| Field | Type | Notes |
+|---|---|---|
+| `ok` | boolean | `true` on success, `false` on failure. |
+| `command` | string | Stable command identifier. |
+| `mode` | string | `inspect`, `preview`, `live`, or `validate`. |
+| `credentialSource` | string or null | `env`, `saved`, or `null` if the command does not use addon auth. |
+| `sessionSource` | object or null | Present when session-backed file transfer is involved. |
+| `data` | object or null | Success payload. |
+| `error` | object or null | Failure payload. |
+
+## `sessionSource` object
+
+```json
+{
+  "kind": "desktop",
+  "storeType": "electron-leveldb"
+}
+```
+
+## Error object
+
+```json
+{
+  "code": "target_ambiguous",
+  "message": "target input matched multiple aliases",
+  "stage": "resolution",
+  "details": {
+    "input": "ann"
+  }
+}
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `code` | string | Stable machine-readable code. |
+| `message` | string | Human-actionable explanation. |
+| `stage` | string | `config`, `auth`, `resolution`, `preview`, `remote`, `download`, `upload`, or `local_fs`. |
+| `details` | object | Optional context safe for logs and scripts. |
+
+## Core success payload shapes
+
+### Resolution result
+
+```json
+{
+  "input": "bot",
+  "resolutionSource": "alias",
+  "selected": {
+    "kind": "channel",
+    "channelId": "abc123",
+    "channelName": "bot",
+    "displayLabel": "#bot"
+  }
+}
+```
+
+### Message reference
+
+```json
+{
+  "messageId": "m_123",
+  "conversationKind": "channel",
+  "channelId": "c_123",
+  "channelName": "bot",
+  "threadRootMessageId": null,
+  "authorUserId": "u_123",
+  "sentAt": "2026-04-18T12:00:00Z"
+}
+```
+
+### File reference
+
+```json
+{
+  "fileId": "f_123",
+  "name": "design.pdf",
+  "mimeType": "application/pdf",
+  "path": "https://files.pumble.com/...",
+  "thumbnails": [],
+  "locatorState": "present"
+}
+```
+
+### Send/reply/edit/delete/reaction success payload
+
+```json
+{
+  "preview": false,
+  "target": {
+    "kind": "channel",
+    "channelId": "c_123",
+    "channelName": "bot"
+  },
+  "message": {
+    "messageId": "m_123",
+    "conversationKind": "channel",
+    "channelId": "c_123",
+    "channelName": "bot"
+  }
+}
+```
+
+### History/search result payload
+
+```json
+{
+  "channel": {
+    "channelId": "c_123",
+    "channelName": "bot"
+  },
+  "messages": [
+    {
+      "ref": {
+        "messageId": "m_123",
+        "conversationKind": "channel",
+        "channelId": "c_123",
+        "channelName": "bot"
+      },
+      "text": "hello",
+      "authorDisplay": "Ann Morrison",
+      "reactions": [],
+      "files": []
+    }
+  ]
+}
+```
+
+### Thread payload
+
+```json
+{
+  "root": {
+    "ref": {
+      "messageId": "m_root",
+      "conversationKind": "channel",
+      "channelId": "c_123",
+      "channelName": "bot"
+    },
+    "text": "root"
+  },
+  "replies": [
+    {
+      "ref": {
+        "messageId": "m_reply",
+        "conversationKind": "thread_reply",
+        "channelId": "c_123",
+        "channelName": "bot",
+        "threadRootMessageId": "m_root"
+      },
+      "text": "reply"
+    }
+  ],
+  "visibilityScope": "visible replies only"
+}
+```
+
+### File download payload
+
+```json
+{
+  "message": {
+    "messageId": "m_123",
+    "channelId": "c_123",
+    "channelName": "bot"
+  },
+  "file": {
+    "fileId": "f_123",
+    "name": "design.pdf"
+  },
+  "savedTo": "/tmp/design.pdf"
+}
+```
+
+### File upload payload
+
+```json
+{
+  "uploadTargetKind": "channel_message",
+  "target": {
+    "kind": "channel",
+    "channelId": "c_123",
+    "channelName": "bot"
+  },
+  "message": {
+    "messageId": "m_123",
+    "conversationKind": "channel",
+    "channelId": "c_123",
+    "channelName": "bot"
+  },
+  "file": {
+    "fileId": "f_123",
+    "name": "design.pdf",
+    "path": "https://files.pumble.com/..."
+  }
+}
+```
+
+## Failure guarantees
+
+- JSON mode returns the same envelope on pre-mutation validation failures and post-request remote failures.
+- Ambiguity failures include enough context in `details` for scripts or users to pick a precise follow-up input.
+- File-transfer failures include the failing stage so partial progress is not mistaken for full success.
+- Successful delete responses identify the deleted message reference but must not claim any attached file is still retrievable unless a fresh retrieval check actually succeeded.
