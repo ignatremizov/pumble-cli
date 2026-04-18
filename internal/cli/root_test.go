@@ -1,0 +1,672 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"testing"
+)
+
+func TestRootJSONReturnsSharedEnvelope(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["ok"] != true {
+		t.Fatalf("ok = %v, want true", envelope["ok"])
+	}
+	if envelope["command"] != "pumble" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "pumble")
+	}
+	if _, ok := envelope["credentialSource"]; !ok {
+		t.Fatal("credentialSource missing, want explicit null")
+	}
+	if envelope["credentialSource"] != nil {
+		t.Fatalf("credentialSource = %v, want nil", envelope["credentialSource"])
+	}
+	dataValue, ok := envelope["data"].(map[string]any)
+	if !ok {
+		t.Fatalf("data = %T, want object", envelope["data"])
+	}
+	subcommands, ok := dataValue["availableSubcommands"].([]any)
+	if !ok {
+		t.Fatalf("availableSubcommands = %T, want array", dataValue["availableSubcommands"])
+	}
+	for _, item := range subcommands {
+		if item == "completion" {
+			t.Fatal("availableSubcommands unexpectedly contains completion")
+		}
+	}
+	foundHelp := false
+	helpCount := 0
+	for _, item := range subcommands {
+		if item == "help" {
+			foundHelp = true
+			helpCount++
+		}
+	}
+	if !foundHelp {
+		t.Fatal("availableSubcommands missing help")
+	}
+	if helpCount != 1 {
+		t.Fatalf("availableSubcommands contains help %d times, want 1", helpCount)
+	}
+}
+
+func TestNamespaceJSONReturnsSharedEnvelope(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"user", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Command          string         `json:"command"`
+		CredentialSource any            `json:"credentialSource"`
+		Data             map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "user" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "user")
+	}
+	if envelope.CredentialSource != nil {
+		t.Fatalf("credentialSource = %v, want nil", envelope.CredentialSource)
+	}
+	if envelope.Data["status"] != "placeholder" {
+		t.Fatalf("data.status = %v, want %q", envelope.Data["status"], "placeholder")
+	}
+}
+
+func TestDocumentedPlaceholderLeafReturnsConcreteCommandIdentifier(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"config", "validate", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Command string         `json:"command"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "config validate" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "config validate")
+	}
+	if envelope.Data["status"] != "placeholder" {
+		t.Fatalf("data.status = %v, want %q", envelope.Data["status"], "placeholder")
+	}
+}
+
+func TestDocumentedMessagePlaceholderLeafReturnsConcreteCommandIdentifier(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"message", "send-dm", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "message send-dm" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "message send-dm")
+	}
+}
+
+func TestRootJSONFlagErrorReturnsFailureEnvelope(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--json", "--bogus-flag"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode == 0 {
+		t.Fatalf("Execute() exitCode = %d, want non-zero", exitCode)
+	}
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2 for local CLI/config failure", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["ok"] != false {
+		t.Fatalf("ok = %v, want false", envelope["ok"])
+	}
+	if envelope["command"] != "pumble" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "pumble")
+	}
+	if _, ok := envelope["credentialSource"]; !ok {
+		t.Fatal("credentialSource missing, want explicit null")
+	}
+	errorValue, ok := envelope["error"].(map[string]any)
+	if !ok {
+		t.Fatalf("error = %T, want object", envelope["error"])
+	}
+	if errorValue["stage"] != "config" {
+		t.Fatalf("error.stage = %v, want %q", errorValue["stage"], "config")
+	}
+	if errorValue["code"] != "cli_invalid" {
+		t.Fatalf("error.code = %v, want %q", errorValue["code"], "cli_invalid")
+	}
+}
+
+func TestRootJSONFlagErrorBeforeJSONStillReturnsFailureEnvelope(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--bogus-flag", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["ok"] != false {
+		t.Fatalf("ok = %v, want false", envelope["ok"])
+	}
+	errorValue, ok := envelope["error"].(map[string]any)
+	if !ok {
+		t.Fatalf("error = %T, want object", envelope["error"])
+	}
+	if errorValue["stage"] != "config" {
+		t.Fatalf("error.stage = %v, want %q", errorValue["stage"], "config")
+	}
+	if errorValue["code"] != "cli_invalid" {
+		t.Fatalf("error.code = %v, want %q", errorValue["code"], "cli_invalid")
+	}
+}
+
+func TestRootJSONDisabledByUppercaseFalseFallsBackToPlainError(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--json=FALSE", "--bogus-flag"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want empty when JSON is disabled", stdout.String())
+	}
+	if stderr.Len() == 0 {
+		t.Fatal("stderr empty, want plain parser error output")
+	}
+}
+
+func TestRootJSONDisabledByMixedCaseFalseFallsBackToPlainError(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--json=False", "--bogus-flag"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want empty when JSON is disabled", stdout.String())
+	}
+	if stderr.Len() == 0 {
+		t.Fatal("stderr empty, want plain parser error output")
+	}
+}
+
+func TestNamespaceJSONFlagErrorBeforeJSONStillReturnsFailureEnvelope(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"user", "--bogus-flag", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "user" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "user")
+	}
+	errorValue, ok := envelope["error"].(map[string]any)
+	if !ok {
+		t.Fatalf("error = %T, want object", envelope["error"])
+	}
+	if errorValue["stage"] != "config" || errorValue["code"] != "cli_invalid" {
+		t.Fatalf("error = %#v, want cli_invalid/config", errorValue)
+	}
+}
+
+func TestNamespaceRejectsUnexpectedTrailingArgsInJSONMode(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"message", "typo", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["ok"] != false {
+		t.Fatalf("ok = %v, want false", envelope["ok"])
+	}
+	errorValue, ok := envelope["error"].(map[string]any)
+	if !ok {
+		t.Fatalf("error = %T, want object", envelope["error"])
+	}
+	if errorValue["code"] != "cli_invalid" || errorValue["stage"] != "config" {
+		t.Fatalf("error = %#v, want cli_invalid/config", errorValue)
+	}
+}
+
+func TestConcreteLeafJSONFailurePreservesRequestedCommandIdentifier(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"message", "send-dm", "--bogus-flag", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "message send-dm" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "message send-dm")
+	}
+}
+
+func TestConcreteLeafJSONFailurePreservesCommandWithFlagOperand(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--config-dir", "/tmp/pumble-config", "message", "send-dm", "--bogus", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "message send-dm" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "message send-dm")
+	}
+}
+
+func TestConcreteLeafJSONFailurePreservesCommandWithMidPathInheritedFlag(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"message", "--config-dir", "/tmp/pumble-config", "send-dm", "--bogus", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "message send-dm" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "message send-dm")
+	}
+}
+
+func TestUnknownRootFlagBeforeNamespacePreservesNamespaceCommandIdentifier(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--config-dr", "user", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "user" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "user")
+	}
+}
+
+func TestUnknownRootFlagBeforeConcreteCommandPreservesLeafIdentifier(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--bogus-flag", "message", "send-dm", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "message send-dm" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "message send-dm")
+	}
+}
+
+func TestUnknownRootFlagBeforeHelpPreservesHelpIdentifier(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--bogus-flag", "help", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "help" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "help")
+	}
+}
+
+func TestUnknownRootFlagBeforeHelpNamespacePreservesHelpNamespaceIdentifier(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--bogus-flag", "help", "user", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "help user" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "help user")
+	}
+}
+
+func TestHelpCommandReturnsJSONEnvelopeInJSONMode(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["ok"] != true {
+		t.Fatalf("ok = %v, want true", envelope["ok"])
+	}
+	if envelope["command"] != "help" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "help")
+	}
+}
+
+func TestHelpCommandPreservesTargetCommandIdentifierInJSONMode(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "message", "send-dm", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "help message send-dm" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "help message send-dm")
+	}
+}
+
+func TestUnknownRootFlagBeforeHelpConcreteCommandPreservesHelpLeafIdentifier(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--bogus-flag", "help", "message", "send-dm", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "help message send-dm" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "help message send-dm")
+	}
+}
+
+func TestHelpCommandPreservesTargetCommandWithMidPathInheritedFlagInJSONMode(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "message", "--config-dir", "/tmp/pumble-config", "send-dm", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "help message send-dm" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "help message send-dm")
+	}
+}
+
+func TestHelpCommandRejectsUnknownTargetInJSONMode(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "message", "nope", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["ok"] != false {
+		t.Fatalf("ok = %v, want false", envelope["ok"])
+	}
+	if envelope["command"] != "help message" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "help message")
+	}
+	errorValue, ok := envelope["error"].(map[string]any)
+	if !ok {
+		t.Fatalf("error = %T, want object", envelope["error"])
+	}
+	if errorValue["code"] != "cli_invalid" || errorValue["stage"] != "config" {
+		t.Fatalf("error = %#v, want cli_invalid/config", errorValue)
+	}
+}
+
+func TestReservedRootSurfaceIncludesHelpButNotCompletion(t *testing.T) {
+	t.Parallel()
+
+	root, _ := NewRootCommand(context.Background(), IOStreams{
+		Out:    &bytes.Buffer{},
+		ErrOut: &bytes.Buffer{},
+	})
+	foundHelp := false
+	helpCount := 0
+	for _, command := range root.Commands() {
+		if command.Name() == "completion" {
+			t.Fatalf("root command unexpectedly exposes %q", command.Name())
+		}
+		if command.Name() == "help" {
+			foundHelp = true
+			helpCount++
+		}
+	}
+	if !foundHelp {
+		t.Fatal("root command missing supported help command")
+	}
+	if helpCount != 1 {
+		t.Fatalf("root command exposes help %d times, want 1", helpCount)
+	}
+}

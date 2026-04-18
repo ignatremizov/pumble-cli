@@ -1,0 +1,71 @@
+# Foundation Notes
+
+This document records implementation-facing notes established by the dependency-critical setup and foundation slice.
+
+## Implemented package boundaries
+
+- `internal/cli/` owns Cobra wiring, shared persistent flags, and exit-code propagation.
+- `internal/core/auth/` owns the saved-profile model and credential selection.
+- `internal/core/alias/` owns alias normalization, shorthand derivation, and ambiguity detection.
+- `internal/core/targeting/` owns canonical parsing and shared resolution result shapes.
+- `internal/core/output/` owns the shared JSON envelope and human-rendering interfaces.
+- `internal/core/errors/` owns the stable machine-readable error code and stage taxonomy.
+- `internal/adapters/configstore/` owns local JSON persistence and permission enforcement.
+- `internal/adapters/addonapi/` owns addon `ApiKey` request scaffolding only at this stage.
+- `internal/platform/paths/` owns XDG config resolution and Linux-first session path discovery.
+
+## Credential and session boundaries
+
+- Addon API credentials are selected from `PUMBLE_API_KEY` first, then the saved local profile.
+- If `--api-key` is explicitly wired by a command path, it is treated as the invocation-scoped override and therefore wins over `PUMBLE_API_KEY`.
+- Saved credentials are only considered usable when the config directory is `0700` and the secret-bearing profile file is `0600`.
+- Saved credentials are only considered usable when both paths are also owned by the current local user.
+- Saved profile and alias trust checks reject symlinked directories/files anywhere along the trusted path chain, so local trust applies only to direct private paths.
+- Existing secret-bearing profile files must already be `0600` before rewrite; the foundation layer rejects rewriting a relaxed-mode `profile.json`.
+- Persisted saved API keys are trimmed during profile normalization and before active credential selection so padded saved keys do not leak into addon requests.
+- Session-backed file transfer remains a distinct surface. The foundation layer only establishes Linux-first path helpers and fixture curation structure; it does not blur those flows into the addon API client.
+- Linux-first browser fallback helpers now provide ordered candidate paths for both Google Chrome and Chromium cookie stores, plus both distro Firefox and Snap Firefox profile roots.
+
+## Shared targeting notes
+
+- Explicit message-reference parsing populates the typed `MessageReference` field in shared resolution output; it does not collapse `messageId` into a display label.
+- Canonical target parsing only bypasses alias resolution for syntactically valid canonical IDs, not for arbitrary strings that merely start with `u_` or `c_`.
+
+## Shared output and error contract
+
+- `--json` responses use one top-level envelope with `ok`, `command`, `mode`, `credentialSource`, `sessionSource`, `data`, and `error`.
+- Unauthenticated placeholder or local-only responses keep `credentialSource` present as explicit `null` to preserve the documented schema.
+- The CLI intentionally exposes `help` as a supported helper command; JSON help uses `help` for root help and `help <command path>` for targeted help command identifiers.
+- The reserved command tree now registers the documented concrete leaf command identifiers so placeholder JSON responses can report stable command IDs like `config validate` or `message send-dm`.
+- Central CLI failures that happen before command execution, including Cobra flag parsing errors, also emit the shared failure envelope in JSON mode.
+- Those central CLI/parser failures are classified as local config/CLI failures for scripts, not as remote upstream failures.
+- When a concrete command path can be inferred before the parser fails, JSON failure envelopes preserve the same stable command identifier used by success envelopes instead of collapsing to the root.
+- Unexpected trailing tokens under reserved namespaces are treated as those same local CLI/config failures rather than placeholder success.
+- The stable error payload shape is `{code,message,stage,details}`.
+- Exit codes use distinct buckets for config/CLI, auth, resolution/preview, remote/download/upload, and local filesystem failures.
+
+## Tooling guardrails
+
+- The repository now includes a checked-in `golangci-lint` v2 config at `.golangci.yml`.
+- Foundation changes are expected to pass both `golangci-lint run` and `go test ./...`.
+
+## Saved profile write contract
+
+- Persisted profile writes require a non-empty `savedApiKey`; the foundation layer does not accept writing an empty saved credential and deferring failure to later credential selection.
+
+## Alias catalog persistence contract
+
+- Alias catalogs are normalized and collision-checked on both save and load so persisted entries keep `NormalizedAlias` and `ShorthandKeys` usable across round trips.
+
+## Config path resolution
+
+- `XDG_CONFIG_HOME` is only honored when it is absolute; relative values are ignored and the CLI falls back to `${HOME}/.config/pumble-cli`.
+- `--config-dir` overrides are normalized to absolute paths before trust validation.
+
+## Early live-fixture curation
+
+- `test/fixtures/addonapi/` is reserved for addon-API endpoint payloads.
+- `test/fixtures/sessionapi/` is reserved for staged session-backed transfer payloads.
+- Both directories are currently scaffold-only; manifests must not claim authoritative payload files until those redacted captures actually exist in-tree.
+- Use the existing Python scripts only as capture aids and payload-shape references.
+- Redact secrets and workspace-private values while preserving request/response field structure.

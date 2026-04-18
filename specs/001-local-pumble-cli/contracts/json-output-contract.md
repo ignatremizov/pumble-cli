@@ -21,9 +21,9 @@ All commands that support `--json` return the same top-level envelope.
 | Field | Type | Notes |
 |---|---|---|
 | `ok` | boolean | `true` on success, `false` on failure. |
-| `command` | string | Stable command identifier. |
+| `command` | string | Stable command identifier. Help responses use `help` for root help and `help <command path>` for targeted help. |
 | `mode` | string | `inspect`, `preview`, `live`, or `validate`. |
-| `credentialSource` | string or null | `env`, `saved`, or `null` if the command does not use addon auth. |
+| `credentialSource` | string or null | `env`, `saved`, or `null` if the command does not use addon auth. The field remains present even when the value is `null`. |
 | `sessionSource` | object or null | Present when session-backed file transfer is involved. |
 | `data` | object or null | Success payload. |
 | `error` | object or null | Failure payload. |
@@ -73,6 +73,8 @@ All commands that support `--json` return the same top-level envelope.
   }
 }
 ```
+
+Opaque mixed alphanumeric channel identifiers such as `"abc123"` are valid canonical `channelId` values for shared resolution output.
 
 ### Message reference
 

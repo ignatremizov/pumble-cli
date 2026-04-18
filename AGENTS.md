@@ -60,6 +60,32 @@ When implementing any task slice:
 - update technical docs in `specs/001-local-pumble-cli/` when implementation materially clarifies command shape, adapter boundaries, staged flows, or diagnostics
 - update this `AGENTS.md` when worker-critical implementation context changes
 
+## Current implementation context
+
+- The repository now has an initialized Go module rooted at `cmd/pumble-cli` with Cobra-based namespace commands and shared global flags.
+- The reserved CLI tree now includes the documented leaf command identifiers as placeholders; unsupported trailing tokens under those namespaces should fail as local CLI/config errors.
+- The `help` helper is an intentional first-class CLI command in the reserved surface; JSON help envelopes should use `help` or `help <command path>` as the stable `command` identifier.
+- JSON-mode CLI failures should preserve the same resolved command identifier format used by success envelopes when it can be inferred from argv, rather than collapsing every failure to the root command identifier.
+- Shared CLI foundations live in:
+  - `internal/core/auth/` for profile and credential selection
+  - `internal/core/alias/` for alias normalization and shorthand ambiguity detection
+  - `internal/core/targeting/` for canonical parsing and shared resolution results
+  - `internal/core/output/` and `internal/core/errors/` for stable JSON/human output and exit/error contracts
+  - `internal/adapters/configstore/` for local JSON persistence with permission enforcement
+  - `internal/adapters/addonapi/` for addon `ApiKey` HTTP scaffolding only
+- Session-backed file transfer remains intentionally separate from addon API work. Early live-fixture curation is split between:
+  - `test/fixtures/addonapi/`
+  - `test/fixtures/sessionapi/`
+- Those fixture directories are still scaffold-only in this stream; do not assume `T065` is complete until real redacted captures exist in-tree.
+- Saved config trust now requires both restrictive mode bits and local-user ownership for the config directory and secret-bearing profile file.
+- Saved config trust also rejects symlinked config directories, ancestor paths, and secret-bearing files; local trust is for direct private paths only.
+- Secret-bearing saved-profile rewrites must start from an already-private `0600` file; do not rely on post-write chmod to fix a relaxed file.
+- Persisted saved API keys are normalized before selection, and alias catalogs must round-trip with derived normalization/shorthand fields intact.
+- Alias catalog reads must enforce the same local-only ownership and permission trust model as saved profile reads.
+- The repository now carries a checked-in `golangci-lint` v2 config. Keep touched code clean under `golangci-lint run` and update developer docs/workflows when lint expectations change.
+- The documented credential override path is `PUMBLE_API_KEY`; `--api-key` remains an explicit invocation override for diagnostics/tests and wins when both are present.
+- When adding worker slices, reuse these foundations instead of introducing parallel config, output, or resolution helpers.
+
 ## Preferred structure
 
 - `cmd/pumble-cli/`: entrypoint

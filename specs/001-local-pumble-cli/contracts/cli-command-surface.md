@@ -13,11 +13,17 @@
 | `--json` | core commands | Return the shared JSON envelope instead of human-readable output. |
 | `--preview` | confirmed in-scope remote-mutating messaging commands | Run full resolution and validation, then stop before remote mutation. |
 | `--config-dir` | all commands | Override the default XDG config directory for testing or advanced usage. |
-| `--api-key` | optional testing/diagnostic alias if implemented | Explicit invocation-scoped credential input; if omitted, `PUMBLE_API_KEY` remains the supported environment override. |
+| `--api-key` | optional testing/diagnostic alias if implemented | Explicit invocation-scoped credential input; when present it overrides `PUMBLE_API_KEY`, and when omitted `PUMBLE_API_KEY` remains the supported environment override. |
+
+Reserved namespace commands that have not yet landed concrete behavior still MUST return the shared JSON envelope when invoked with `--json`; they MUST NOT fall back to human help text in JSON mode.
+
+The reserved command surface is limited to the documented grammar in this contract. `help` is an intentional supported helper command in that grammar. Unsupported helper commands, including Cobra's default shell-completion command, MUST NOT be exposed unless this contract is updated accordingly.
 
 ## Planned command tree
 
 ```text
+pumble help [command...]
+
 pumble config init
 pumble config show
 pumble config validate
@@ -51,6 +57,18 @@ pumble file download
 pumble file upload
 ```
 
+## Help command contract
+
+### `pumble help [command...]`
+
+Returns human help text by default and the shared JSON placeholder envelope in `--json` mode.
+
+**Behavior**
+
+- `pumble help --json` uses `command: "help"` in the shared JSON envelope.
+- `pumble help <command path> --json` uses `command: "help <command path>"`, for example `help message send-dm`.
+- The `help` command is a supported command path and should appear in CLI help output.
+
 ## Command contracts
 
 ### `pumble config init`
@@ -65,7 +83,11 @@ Creates or updates the one saved local profile.
 **Behavior**
 
 - writes or updates `profile.json`
+- rejects empty persisted API keys before writing
 - enforces local permission rules before success
+- rejects symlinked config directories/files before success
+- uses the effective absolute config root; relative `XDG_CONFIG_HOME` values are ignored in favor of the normal fallback
+- rejects rewriting an existing non-`0600` secret-bearing `profile.json`
 - does not perform remote mutation
 
 ### `pumble config validate`

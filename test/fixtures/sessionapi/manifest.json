@@ -1,0 +1,6 @@
+{
+  "surface": "session-backed-transfer",
+  "status": "scaffold-only",
+  "fixtures": [],
+  "notes": "No redacted live payload captures are committed yet. Session-backed transfer captures must be added here and to this manifest in the same change once curated."
+}

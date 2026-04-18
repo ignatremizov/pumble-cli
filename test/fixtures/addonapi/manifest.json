@@ -1,0 +1,6 @@
+{
+  "surface": "addon-api",
+  "status": "scaffold-only",
+  "fixtures": [],
+  "notes": "No redacted live payload captures are committed yet. Addon API captures must be added here and to this manifest in the same change once curated."
+}
