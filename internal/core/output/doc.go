@@ -1,2 +1,2 @@
-// Package output defines shared JSON envelopes and human rendering interfaces.
+// Package output defines shared JSON envelopes, credential/session-source fields, and human rendering interfaces.
 package output

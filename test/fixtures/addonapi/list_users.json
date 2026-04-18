@@ -1,0 +1,24 @@
+[
+  {
+    "id": "u_1",
+    "email": "ann@example.com",
+    "name": "Ann Morrison",
+    "workspaceId": "w_1",
+    "role": "USER",
+    "status": "ACTIVATED",
+    "title": "Engineering",
+    "isAddonBot": false,
+    "isPumbleBot": false
+  },
+  {
+    "id": "u_2",
+    "email": "ben@example.com",
+    "name": "Ben Carter",
+    "workspaceId": "w_1",
+    "role": "USER",
+    "status": "ACTIVATED",
+    "title": "Operations",
+    "isAddonBot": false,
+    "isPumbleBot": false
+  }
+]

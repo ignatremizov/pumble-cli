@@ -3,25 +3,37 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/ignat/pumble-cli/internal/adapters/addonapi"
+	"github.com/ignat/pumble-cli/internal/adapters/configstore"
+	"github.com/ignat/pumble-cli/internal/core/auth"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/output"
+	"github.com/ignat/pumble-cli/internal/platform/paths"
 )
 
 // Execute builds and runs the CLI root command, then returns the exit code.
 func Execute(ctx context.Context, args []string, streams IOStreams) int {
 	jsonIntent := hasJSONIntent(args)
 	root, options := NewRootCommand(ctx, streams)
+	options.APIKeyProvided = hasAPIKeyIntent(args)
 	commandID := requestedCommandID(root, args)
 	root.SetArgs(args)
 	if err := root.Execute(); err != nil {
 		classifiedErr := classifyCLIError(err)
-		writeError(streams, commandID, classifiedErr, jsonIntent || options.JSON)
+		writeErr := classifiedErr
+		var routedErr *commandError
+		if coreerrors.As(err, &routedErr) && routedErr != nil {
+			writeErr = commandFailure(classifiedErr, routedErr.mode, routedErr.credentialSource)
+		}
+		writeError(streams, commandID, writeErr, jsonIntent || options.JSON)
 		return coreerrors.ExitCode(classifiedErr)
 	}
 
@@ -66,35 +78,11 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 
 	root.AddCommand(
 		newHelpCommand(root, commandContext),
-		newNamespaceCommand("config", "Manage local configuration", commandContext,
-			newPlaceholderCommand("init", "Initialize local configuration", "config init", commandContext),
-			newPlaceholderCommand("show", "Show local configuration", "config show", commandContext),
-			newPlaceholderCommand("validate", "Validate active credentials", "config validate", commandContext),
-		),
-		newNamespaceCommand("alias", "Manage local aliases", commandContext,
-			newPlaceholderCommand("add", "Add a local alias", "alias add", commandContext),
-			newPlaceholderCommand("update", "Update a local alias", "alias update", commandContext),
-			newPlaceholderCommand("list", "List local aliases", "alias list", commandContext),
-			newPlaceholderCommand("remove", "Remove a local alias", "alias remove", commandContext),
-		),
-		newNamespaceCommand("user", "Discover accessible users", commandContext,
-			newPlaceholderCommand("list", "List users", "user list", commandContext),
-			newPlaceholderCommand("lookup", "Look up one user", "user lookup", commandContext),
-		),
-		newNamespaceCommand("conversation", "Discover accessible conversations", commandContext,
-			newPlaceholderCommand("list", "List conversations", "conversation list", commandContext),
-			newPlaceholderCommand("lookup", "Look up one conversation", "conversation lookup", commandContext),
-		),
-		newNamespaceCommand("message", "Inspect and mutate messages", commandContext,
-			newPlaceholderCommand("send-dm", "Send one direct message", "message send-dm", commandContext),
-			newPlaceholderCommand("send-dm-group", "Send one deliberate multi-user DM", "message send-dm-group", commandContext),
-			newPlaceholderCommand("send-channel", "Send one channel message", "message send-channel", commandContext),
-			newPlaceholderCommand("history", "Inspect channel history", "message history", commandContext),
-			newPlaceholderCommand("search", "Search one channel", "message search", commandContext),
-			newPlaceholderCommand("reply", "Reply to one message", "message reply", commandContext),
-			newPlaceholderCommand("edit", "Edit one message", "message edit", commandContext),
-			newPlaceholderCommand("delete", "Delete one message", "message delete", commandContext),
-		),
+		newConfigCommand(commandContext),
+		newAliasCommand(commandContext),
+		newUserCommand(commandContext),
+		newConversationCommand(commandContext),
+		newMessageCommand(commandContext),
 		newNamespaceCommand("thread", "Inspect one message thread", commandContext,
 			newPlaceholderCommand("get", "Get one thread", "thread get", commandContext),
 		),
@@ -388,4 +376,78 @@ func lookupFlag(command *cobra.Command, name string) *pflag.Flag {
 		return flag
 	}
 	return nil
+}
+
+func newAddonClient(commandContext *CommandContext) (*addonapi.Client, auth.ActiveCredentials, error) {
+	configDir, err := paths.ConfigDir(commandContext.Options.ConfigDir)
+	if err != nil {
+		return nil, auth.ActiveCredentials{}, coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "failed to resolve config directory", err)
+	}
+
+	store := configstore.NewStore(configDir, time.Now)
+	selector := auth.Selector{
+		EnvAPIKey:    commandContext.Options.APIKey,
+		EnvAPIKeySet: commandContext.Options.APIKeyProvided,
+		Saved:        configstore.NewCredentialStore(store),
+	}
+	credentials, err := selector.Select(commandContext.Context)
+	if err != nil {
+		return nil, auth.ActiveCredentials{}, err
+	}
+	if credentials.Profile == nil {
+		profile, profileErr := loadOptionalSavedProfile(commandContext.Context, store)
+		if profileErr != nil {
+			return nil, auth.ActiveCredentials{}, profileErr
+		}
+		if profile != nil {
+			credentials.Profile = profile
+		}
+	}
+
+	client := addonapi.NewClient(addonapi.Options{Credential: credentials})
+	return client, credentials, nil
+}
+
+func loadOptionalSavedProfile(ctx context.Context, store *configstore.Store) (*auth.Profile, error) {
+	profile, err := store.LoadProfile(ctx)
+	if err == nil {
+		return profile, nil
+	}
+
+	var appErr *coreerrors.Error
+	if coreerrors.As(err, &appErr) && appErr != nil && appErr.Cause != nil && os.IsNotExist(appErr.Cause) {
+		return nil, nil
+	}
+
+	return nil, err
+}
+
+func renderCommandResult(commandContext *CommandContext, command string, mode output.Mode, credentialSource string, result any) error {
+	if commandContext.Options.JSON {
+		return writeSuccessEnvelope(commandContext, command, mode, credentialSource, result)
+	}
+	return output.DefaultHumanRenderer{}.Render(commandContext.Streams.Out, result)
+}
+
+func writeSuccessEnvelope(commandContext *CommandContext, command string, mode output.Mode, credentialSource string, result any) error {
+	envelope := output.SuccessEnvelope(command, mode, output.CredentialSourceValue(credentialSource), nil, result)
+	raw, err := output.MarshalJSONBytes(envelope)
+	if err != nil {
+		return err
+	}
+	raw = append(raw, '\n')
+	_, err = commandContext.Streams.Out.Write(raw)
+	return err
+}
+
+func hasAPIKeyIntent(args []string) bool {
+	for _, arg := range args {
+		if arg == "--api-key" {
+			return true
+		}
+		if strings.HasPrefix(arg, "--api-key=") {
+			return true
+		}
+	}
+	return false
 }

@@ -393,7 +393,92 @@ func TestSaveAndLoadAliasesPreservesResolutionFields(t *testing.T) {
 	}
 }
 
-func TestSaveAliasesUpdatesUpdatedAtAndPreservesCreatedAt(t *testing.T) {
+func TestSaveAliasesPreservesUpdatedAtForUntouchedEntries(t *testing.T) {
+	base := t.TempDir()
+	initialTime := time.Date(2026, time.April, 19, 9, 30, 0, 0, time.UTC)
+	store := NewStore(filepath.Join(base, "pumble-cli"), func() time.Time { return initialTime })
+
+	initialCatalog := alias.Catalog{
+		Entries: []alias.Entry{
+			{
+				Alias:           "ann",
+				Kind:            alias.KindUser,
+				CanonicalEmail:  "ann@example.com",
+				DisplayName:     "Ann Morrison",
+				CreatedAt:       initialTime,
+				UpdatedAt:       initialTime,
+				NormalizedAlias: "ann",
+				ShorthandKeys:   []string{"ann"},
+			},
+			{
+				Alias:                "bot",
+				Kind:                 alias.KindChannel,
+				CanonicalChannelName: "bot",
+				CreatedAt:            initialTime,
+				UpdatedAt:            initialTime,
+				NormalizedAlias:      "bot",
+			},
+		},
+	}
+
+	if err := store.SaveAliases(context.Background(), initialCatalog); err != nil {
+		t.Fatalf("SaveAliases(initial) error = %v", err)
+	}
+
+	laterTime := initialTime.Add(2 * time.Hour)
+	store = NewStore(store.Dir(), func() time.Time { return laterTime })
+	updatedCatalog := alias.Catalog{
+		Entries: []alias.Entry{
+			{
+				Alias:           "ann",
+				Kind:            alias.KindUser,
+				CanonicalUserID: "u_123",
+				DisplayName:     "Ann Morrison",
+				CreatedAt:       initialTime,
+				UpdatedAt:       time.Time{},
+			},
+			{
+				Alias:                "bot",
+				Kind:                 alias.KindChannel,
+				CanonicalChannelName: "bot",
+				CreatedAt:            initialTime,
+				UpdatedAt:            initialTime,
+			},
+		},
+	}
+
+	if err := store.SaveAliases(context.Background(), updatedCatalog); err != nil {
+		t.Fatalf("SaveAliases(updated) error = %v", err)
+	}
+
+	loadedCatalog, err := store.LoadAliases(context.Background())
+	if err != nil {
+		t.Fatalf("LoadAliases() error = %v", err)
+	}
+	if len(loadedCatalog.Entries) != 2 {
+		t.Fatalf("len(Entries) = %d, want 2", len(loadedCatalog.Entries))
+	}
+
+	var annEntry alias.Entry
+	var botEntry alias.Entry
+	for _, entry := range loadedCatalog.Entries {
+		switch entry.NormalizedAlias {
+		case "ann":
+			annEntry = entry
+		case "bot":
+			botEntry = entry
+		}
+	}
+
+	if !annEntry.UpdatedAt.Equal(laterTime) {
+		t.Fatalf("ann UpdatedAt = %v, want %v", annEntry.UpdatedAt, laterTime)
+	}
+	if !botEntry.UpdatedAt.Equal(initialTime) {
+		t.Fatalf("bot UpdatedAt = %v, want unchanged %v", botEntry.UpdatedAt, initialTime)
+	}
+}
+
+func TestSaveAliasesPreservesExistingTimestampsForUntouchedEntries(t *testing.T) {
 	base := t.TempDir()
 	firstTime := time.Date(2026, time.April, 19, 10, 0, 0, 0, time.UTC)
 	secondTime := firstTime.Add(2 * time.Hour)
@@ -427,8 +512,8 @@ func TestSaveAliasesUpdatesUpdatedAtAndPreservesCreatedAt(t *testing.T) {
 	if !entry.CreatedAt.Equal(firstTime.Add(-time.Hour)) {
 		t.Fatalf("CreatedAt = %v, want %v", entry.CreatedAt, firstTime.Add(-time.Hour))
 	}
-	if !entry.UpdatedAt.Equal(firstTime) {
-		t.Fatalf("UpdatedAt after first save = %v, want %v", entry.UpdatedAt, firstTime)
+	if !entry.UpdatedAt.Equal(firstTime.Add(-30 * time.Minute)) {
+		t.Fatalf("UpdatedAt after first save = %v, want %v", entry.UpdatedAt, firstTime.Add(-30*time.Minute))
 	}
 
 	if err := store.SaveAliases(context.Background(), *loadedCatalog); err != nil {
@@ -443,8 +528,8 @@ func TestSaveAliasesUpdatesUpdatedAtAndPreservesCreatedAt(t *testing.T) {
 	if !entry.CreatedAt.Equal(firstTime.Add(-time.Hour)) {
 		t.Fatalf("CreatedAt after second save = %v, want %v", entry.CreatedAt, firstTime.Add(-time.Hour))
 	}
-	if !entry.UpdatedAt.Equal(secondTime) {
-		t.Fatalf("UpdatedAt after second save = %v, want %v", entry.UpdatedAt, secondTime)
+	if !entry.UpdatedAt.Equal(firstTime.Add(-30 * time.Minute)) {
+		t.Fatalf("UpdatedAt after second save = %v, want unchanged %v", entry.UpdatedAt, firstTime.Add(-30*time.Minute))
 	}
 }
 

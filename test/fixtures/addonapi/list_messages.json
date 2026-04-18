@@ -1,0 +1,37 @@
+{
+  "messages": [
+    {
+      "id": "m_123",
+      "workspaceId": "w_1",
+      "channelId": "c_123",
+      "author": "u_1",
+      "text": "deploy complete",
+      "timestamp": "2026-04-18T12:00:00Z",
+      "timestampMilli": 1776513600000,
+      "reactions": [
+        {
+          "emoji": "thumbsup",
+          "count": 2,
+          "reactedByMe": true
+        }
+      ],
+      "files": [
+        {
+          "id": "f_123",
+          "name": "design.pdf",
+          "mimeType": "application/pdf",
+          "path": "https://files.example/design.pdf",
+          "thumbnails": [
+            "https://files.example/thumb.png"
+          ],
+          "createdAt": "2026-04-18T11:59:00Z"
+        }
+      ],
+      "attachments": [
+        {
+          "title": "notes.txt"
+        }
+      ]
+    }
+  ]
+}

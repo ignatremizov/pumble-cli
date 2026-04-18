@@ -24,25 +24,25 @@
 
 ## Setup
 
-- [ ] T001 Initialize the Go module, toolchain, and Cobra entrypoint in `go.mod`, `go.sum`, `cmd/pumble-cli/main.go`, and `internal/cli/root.go` (FR-001, FR-023)
-- [ ] T002 Create the planned package skeleton and placeholder package docs in `internal/cli/`, `internal/core/`, `internal/adapters/`, `internal/platform/paths/`, and `test/` to match `specs/001-local-pumble-cli/plan.md` (FR-001)
-- [ ] T003 [P] Add shared developer commands and test entrypoints in `Makefile` and `README.md` for `go build` and `go test` workflows described by `specs/001-local-pumble-cli/quickstart.md` (FR-001, SC-003)
-- [ ] T054 Update `AGENTS.md`, `README.md`, and any setup-facing package docs/comments to reflect the initialized Go project structure, local-first scope, and worker handoff expectations after Setup lands (Maintainability, reviewability)
+- [x] T001 Initialize the Go module, toolchain, and Cobra entrypoint in `go.mod`, `go.sum`, `cmd/pumble-cli/main.go`, and `internal/cli/root.go` (FR-001, FR-023)
+- [x] T002 Create the planned package skeleton and placeholder package docs in `internal/cli/`, `internal/core/`, `internal/adapters/`, `internal/platform/paths/`, and `test/` to match `specs/001-local-pumble-cli/plan.md` (FR-001)
+- [x] T003 [P] Add shared developer commands and test entrypoints in `Makefile` and `README.md` for `go build` and `go test` workflows described by `specs/001-local-pumble-cli/quickstart.md` (FR-001, SC-003)
+- [x] T054 Update `AGENTS.md`, `README.md`, and any setup-facing package docs/comments to reflect the initialized Go project structure, local-first scope, and worker handoff expectations after Setup lands (Maintainability, reviewability)
 
 ## Foundation
 
-- [ ] T004 Implement XDG-aware config path resolution with Linux-first session-store path helpers in `internal/platform/paths/config.go` and `internal/platform/paths/linux_session_paths.go` (FR-004, FR-052)
-- [ ] T005 Implement profile and alias persistence models with permission enforcement in `internal/core/auth/profile.go`, `internal/core/alias/model.go`, and `internal/adapters/configstore/store.go` (FR-002, FR-003b, FR-003d, FR-014, FR-026)
-- [ ] T006 Implement credential selection and safe source diagnostics in `internal/core/auth/credentials.go` and `internal/adapters/configstore/credentials.go` (FR-003a, FR-003c, FR-003e, SC-012, SC-013)
-- [ ] T007 [P] Implement the shared JSON envelope, human renderer interfaces, and stable error taxonomy in `internal/core/output/envelope.go`, `internal/core/output/render.go`, and `internal/core/errors/errors.go` (FR-023, FR-024, FR-025, FR-037)
-- [ ] T008 Implement canonical target parsing and resolution result types in `internal/core/targeting/types.go` and `internal/core/targeting/parser.go` (FR-017, FR-019, FR-022, FR-036)
-- [ ] T009 Implement alias normalization, shorthand resolution, and ambiguity detection in `internal/core/alias/service.go` and `internal/core/alias/normalize.go` (FR-015, FR-016, FR-018)
-- [ ] T010 Implement shared message, thread, reaction, and file reference models in `internal/core/messaging/types.go`, `internal/core/threads/types.go`, `internal/core/reactions/types.go`, and `internal/core/files/types.go` (FR-009, FR-010a, FR-028, FR-028a, FR-028b)
-- [ ] T011 Implement the addon API client interface, auth wiring, and reusable request helpers in `internal/adapters/addonapi/client.go` and `internal/adapters/addonapi/http.go` (FR-001, FR-024)
-- [ ] T012 Implement CLI root wiring for shared flags, preview handling, JSON mode, and exit-code propagation in `internal/cli/root.go` and `internal/cli/common.go` (FR-020, FR-021, FR-023, FR-025)
-- [ ] T013 Add foundational unit and contract coverage for config permissions, credential precedence, alias normalization, resolution parsing, and output envelopes in `internal/core/auth/auth_test.go`, `internal/core/alias/service_test.go`, `internal/core/targeting/parser_test.go`, `internal/core/output/envelope_test.go`, and `test/fixtures/config/` (SC-003, SC-012, SC-013)
+- [x] T004 Implement XDG-aware config path resolution with Linux-first session-store path helpers in `internal/platform/paths/config.go` and `internal/platform/paths/linux_session_paths.go` (FR-004, FR-052)
+- [x] T005 Implement profile and alias persistence models with permission enforcement in `internal/core/auth/profile.go`, `internal/core/alias/model.go`, and `internal/adapters/configstore/store.go` (FR-002, FR-003b, FR-003d, FR-014, FR-026)
+- [x] T006 Implement credential selection and safe source diagnostics in `internal/core/auth/credentials.go` and `internal/adapters/configstore/credentials.go` (FR-003a, FR-003c, FR-003e, SC-012, SC-013)
+- [x] T007 [P] Implement the shared JSON envelope, human renderer interfaces, and stable error taxonomy in `internal/core/output/envelope.go`, `internal/core/output/render.go`, and `internal/core/errors/errors.go` (FR-023, FR-024, FR-025, FR-037)
+- [x] T008 Implement canonical target parsing and resolution result types in `internal/core/targeting/types.go` and `internal/core/targeting/parser.go` (FR-017, FR-019, FR-022, FR-036)
+- [x] T009 Implement alias normalization, shorthand resolution, and ambiguity detection in `internal/core/alias/service.go` and `internal/core/alias/normalize.go` (FR-015, FR-016, FR-018)
+- [x] T010 Implement shared message, thread, reaction, and file reference models in `internal/core/messaging/types.go`, `internal/core/threads/types.go`, `internal/core/reactions/types.go`, and `internal/core/files/types.go` (FR-009, FR-010a, FR-028, FR-028a, FR-028b)
+- [x] T011 Implement the addon API client interface, auth wiring, and reusable request helpers in `internal/adapters/addonapi/client.go` and `internal/adapters/addonapi/http.go` (FR-001, FR-024)
+- [x] T012 Implement CLI root wiring for shared flags, preview handling, JSON mode, and exit-code propagation in `internal/cli/root.go` and `internal/cli/common.go` (FR-020, FR-021, FR-023, FR-025)
+- [x] T013 Add foundational unit and contract coverage for config permissions, credential precedence, alias normalization, resolution parsing, and output envelopes in `internal/core/auth/auth_test.go`, `internal/core/alias/service_test.go`, `internal/core/targeting/parser_test.go`, `internal/core/output/envelope_test.go`, and `test/fixtures/config/` (SC-003, SC-012, SC-013)
 - [ ] T065 Capture and curate authoritative live endpoint fixtures for addon API and session-backed file-transfer flows in `test/fixtures/addonapi/`, `test/fixtures/sessionapi/`, and implementation notes under `specs/001-local-pumble-cli/` so adapter contract tests have stable grounded payloads before deeper feature work proceeds (Implementation readiness, maintainability)
-- [ ] T055 Update `AGENTS.md`, technical planning docs, and exported code/package comments for the foundation layer so credential/session concepts, adapter boundaries, and shared output/error contracts are clear to narrow workers and reviewers (Maintainability, reviewability)
+- [x] T055 Update `AGENTS.md`, technical planning docs, and exported code/package comments for the foundation layer so credential/session concepts, adapter boundaries, and shared output/error contracts are clear to narrow workers and reviewers (Maintainability, reviewability)
 
 ## User Story 4 - Discover users, channels or DMs, and inspect channel history (Priority: P2)
 
@@ -50,13 +50,13 @@
 
 **Independent test criteria**: With a valid API key, the CLI can list or look up users and conversations, fetch channel history or search results for one selected channel, and return explicit message references, visible reaction metadata, and visible file metadata in both human-readable and `--json` output.
 
-- [ ] T014 [US4] Implement user list and lookup use cases in `internal/core/discovery/users.go` and `internal/adapters/addonapi/users.go` (FR-007, FR-030)
-- [ ] T015 [P] [US4] Implement conversation list and lookup use cases for channels, DMs, and DM groups in `internal/core/discovery/conversations.go` and `internal/adapters/addonapi/conversations.go` (FR-008, FR-031)
-- [ ] T016 [US4] Implement channel message history and scoped search use cases in `internal/core/messaging/history.go`, `internal/core/messaging/search.go`, and `internal/adapters/addonapi/messages.go` (FR-009, FR-046, FR-047)
-- [ ] T017 [US4] Implement message inspection shaping for explicit message references, visible reactions, and visible files in `internal/core/messaging/inspect.go` and `internal/core/files/inspect.go` (FR-009a, FR-028, FR-028a, FR-028b, FR-036)
-- [ ] T018 [US4] Add discovery and inspection CLI commands in `internal/cli/user_cmd.go`, `internal/cli/conversation_cmd.go`, and `internal/cli/message_cmd.go` (FR-007, FR-008, FR-009, FR-023)
-- [ ] T019 [US4] Add unit and `httptest` contract coverage for user lookup, conversation lookup, channel history, channel search, and JSON inspection output in `internal/core/discovery/discovery_test.go`, `internal/core/messaging/history_test.go`, `test/integration/addonapi_discovery_test.go`, and `test/fixtures/addonapi/` (SC-006, SC-010)
-- [ ] T056 [US4] Update `AGENTS.md`, technical docs, CLI help/examples, and exported comments to document discovery semantics, visibility-scoped results, and explicit message/file reference shaping after US4 lands (Maintainability, reviewability)
+- [x] T014 [US4] Implement user list and lookup use cases in `internal/core/discovery/users.go` and `internal/adapters/addonapi/users.go` (FR-007, FR-030)
+- [x] T015 [P] [US4] Implement conversation list and lookup use cases for channels, DMs, and DM groups in `internal/core/discovery/conversations.go` and `internal/adapters/addonapi/conversations.go` (FR-008, FR-031)
+- [x] T016 [US4] Implement channel message history and scoped search use cases in `internal/core/messaging/history.go`, `internal/core/messaging/search.go`, and `internal/adapters/addonapi/messages.go` (FR-009, FR-046, FR-047)
+- [x] T017 [US4] Implement message inspection shaping for explicit message references, visible reactions, and visible files in `internal/core/messaging/inspect.go` and `internal/core/files/inspect.go` (FR-009a, FR-028, FR-028a, FR-028b, FR-036)
+- [x] T018 [US4] Add discovery and inspection CLI commands in `internal/cli/user_cmd.go`, `internal/cli/conversation_cmd.go`, and `internal/cli/message_cmd.go` (FR-007, FR-008, FR-009, FR-023)
+- [x] T019 [US4] Add unit and `httptest` contract coverage for user lookup, conversation lookup, channel history, channel search, and JSON inspection output in `internal/core/discovery/discovery_test.go`, `internal/core/messaging/history_test.go`, `test/integration/addonapi_discovery_test.go`, and `test/fixtures/addonapi/` (SC-006, SC-010)
+- [x] T056 [US4] Update `AGENTS.md`, technical docs, CLI help/examples, and exported comments to document discovery semantics, visibility-scoped results, and explicit message/file reference shaping after US4 lands (Maintainability, reviewability)
 
 ## User Story 1 - Send a direct message to one known user or a deliberate DM group (Priority: P1)
 
@@ -148,11 +148,11 @@
 
 **Independent test criteria**: The CLI can initialize and validate one saved profile, prefer environment credentials when present, manage aliases locally, use aliases in lookup/send flows, and return structured success/failure envelopes across core commands.
 
-- [ ] T048 [US9] Implement config init, show, and validate use cases in `internal/core/auth/config_commands.go`, `internal/adapters/configstore/store.go`, and `internal/adapters/addonapi/validate.go` (FR-002, FR-003, FR-003a, FR-003b, FR-003e)
-- [ ] T049 [P] [US9] Implement alias add, update, list, and remove use cases in `internal/core/alias/commands.go` and `internal/adapters/configstore/aliases.go` (FR-014, FR-016, FR-026)
-- [ ] T050 [US9] Add config and alias CLI commands plus source-reporting output in `internal/cli/config_cmd.go` and `internal/cli/alias_cmd.go` (FR-003e, FR-023, FR-037)
-- [ ] T051 [US9] Add unit and integration coverage for config lifecycle, alias CRUD, alias-backed resolution, and JSON failures in `internal/core/auth/config_commands_test.go`, `internal/core/alias/commands_test.go`, and `test/integration/cli_config_alias_test.go` (SC-003, SC-006, SC-012, SC-013)
-- [ ] T064 [US9] Update `AGENTS.md`, operator-facing docs, and exported comments for config/alias/output behavior so credential-source reporting, local ownership, and alias rules remain explicit during later implementation slices (Maintainability, reviewability)
+- [X] T048 [US9] Implement config init, show, and validate use cases in `internal/core/auth/config_commands.go`, `internal/adapters/configstore/store.go`, and `internal/adapters/addonapi/validate.go` (FR-002, FR-003, FR-003a, FR-003b, FR-003e)
+- [X] T049 [P] [US9] Implement alias add, update, list, and remove use cases in `internal/core/alias/commands.go` and `internal/adapters/configstore/aliases.go` (FR-014, FR-016, FR-026)
+- [X] T050 [US9] Add config and alias CLI commands plus source-reporting output in `internal/cli/config_cmd.go` and `internal/cli/alias_cmd.go` (FR-003e, FR-023, FR-037)
+- [X] T051 [US9] Add unit and integration coverage for config lifecycle, alias CRUD, alias-backed resolution, and JSON failures in `internal/core/auth/config_commands_test.go`, `internal/core/alias/commands_test.go`, and `test/integration/cli_config_alias_test.go` (SC-003, SC-006, SC-012, SC-013)
+- [X] T064 [US9] Update `AGENTS.md`, operator-facing docs, and exported comments for config/alias/output behavior so credential-source reporting, local ownership, and alias rules remain explicit during later implementation slices (Maintainability, reviewability)
 
 ## Final polish
 

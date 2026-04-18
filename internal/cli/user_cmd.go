@@ -1,0 +1,78 @@
+package cli
+
+import (
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/ignat/pumble-cli/internal/core/discovery"
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+	"github.com/ignat/pumble-cli/internal/core/output"
+)
+
+func newUserCommand(commandContext *CommandContext) *cobra.Command {
+	return newNamespaceCommand("user", "Discover accessible users", commandContext,
+		newUserListCommand(commandContext),
+		newUserLookupCommand(commandContext),
+	)
+}
+
+func newUserListCommand(commandContext *CommandContext) *cobra.Command {
+	var query string
+
+	command := &cobra.Command{
+		Use:     "list",
+		Short:   "List visible users",
+		Args:    cobra.NoArgs,
+		Example: "pumble user list --query ann",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			client, credentials, err := newAddonClient(commandContext)
+			if err != nil {
+				return err
+			}
+
+			service := discovery.UserService{Repository: client}
+			result, err := service.ListUsers(commandContext.Context, discovery.UserListRequest{Query: query})
+			if err != nil {
+				return err
+			}
+
+			return renderCommandResult(commandContext, "user list", output.ModeInspect, string(credentials.Source.Kind), result)
+		},
+	}
+	command.Flags().StringVar(&query, "query", "", "Optional case-insensitive user filter")
+	return command
+}
+
+func newUserLookupCommand(commandContext *CommandContext) *cobra.Command {
+	var query string
+
+	command := &cobra.Command{
+		Use:     "lookup",
+		Short:   "Look up one visible user",
+		Args:    cobra.NoArgs,
+		Example: "pumble user lookup --query ann@example.com",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			trimmedQuery := strings.TrimSpace(query)
+			if trimmedQuery == "" {
+				return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "user lookup query is required")
+			}
+
+			client, credentials, err := newAddonClient(commandContext)
+			if err != nil {
+				return err
+			}
+
+			service := discovery.UserService{Repository: client}
+			result, err := service.LookupUser(commandContext.Context, discovery.UserLookupRequest{Query: trimmedQuery})
+			if err != nil {
+				return err
+			}
+
+			return renderCommandResult(commandContext, "user lookup", output.ModeInspect, string(credentials.Source.Kind), result)
+		},
+	}
+	command.Flags().StringVar(&query, "query", "", "User ID, email, or display-text query")
+	_ = command.MarkFlagRequired("query")
+	return command
+}

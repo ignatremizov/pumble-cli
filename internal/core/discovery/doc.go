@@ -1,2 +1,3 @@
-// Package discovery is reserved for later user and conversation lookup workflows.
+// Package discovery implements visibility-scoped user and conversation discovery
+// workflows backed by the addon ApiKey surface.
 package discovery

@@ -1,2 +1,2 @@
-// Package alias contains local alias models and deterministic resolution helpers.
+// Package alias contains local alias models, CRUD use cases, and deterministic resolution helpers.
 package alias

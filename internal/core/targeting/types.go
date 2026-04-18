@@ -68,13 +68,13 @@ type ResolvedTarget struct {
 
 // MessageReference identifies one explicit actionable message.
 type MessageReference struct {
-	MessageID           string    `json:"messageId"`
-	ConversationKind    string    `json:"conversationKind"`
-	ChannelID           string    `json:"channelId,omitempty"`
-	ChannelName         string    `json:"channelName,omitempty"`
-	ThreadRootMessageID string    `json:"threadRootMessageId,omitempty"`
-	AuthorUserID        string    `json:"authorUserId,omitempty"`
-	SentAt              time.Time `json:"sentAt,omitempty"`
+	MessageID           string     `json:"messageId"`
+	ConversationKind    string     `json:"conversationKind"`
+	ChannelID           string     `json:"channelId,omitempty"`
+	ChannelName         string     `json:"channelName,omitempty"`
+	ThreadRootMessageID string     `json:"threadRootMessageId,omitempty"`
+	AuthorUserID        string     `json:"authorUserId,omitempty"`
+	SentAt              *time.Time `json:"sentAt,omitempty"`
 }
 
 // ResolutionResult captures the result of turning user input into a canonical target.

@@ -39,12 +39,32 @@ type SavedCredentialLoader interface {
 
 // Selector resolves the active addon credential for one command run.
 type Selector struct {
-	EnvAPIKey string
-	Saved     SavedCredentialLoader
+	EnvAPIKey    string
+	EnvAPIKeySet bool
+	Saved        SavedCredentialLoader
 }
 
 // Select returns the active credential, preferring the environment override.
 func (selector Selector) Select(ctx context.Context) (ActiveCredentials, error) {
+	if selector.EnvAPIKeySet {
+		envValue := strings.TrimSpace(selector.EnvAPIKey)
+		if envValue == "" {
+			return ActiveCredentials{}, coreerrors.New(
+				coreerrors.CodeCredentialMissing,
+				coreerrors.StageAuth,
+				"explicit API key override was empty",
+			)
+		}
+		return ActiveCredentials{
+			APIKey: envValue,
+			Source: CredentialSource{
+				Kind:          CredentialSourceEnv,
+				SecretPresent: true,
+				DisplayLabel:  "environment override",
+			},
+		}, nil
+	}
+
 	envValue := strings.TrimSpace(selector.effectiveEnvAPIKey())
 	if envValue != "" {
 		return ActiveCredentials{

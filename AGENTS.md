@@ -84,7 +84,27 @@ When implementing any task slice:
 - Alias catalog reads must enforce the same local-only ownership and permission trust model as saved profile reads.
 - The repository now carries a checked-in `golangci-lint` v2 config. Keep touched code clean under `golangci-lint run` and update developer docs/workflows when lint expectations change.
 - The documented credential override path is `PUMBLE_API_KEY`; `--api-key` remains an explicit invocation override for diagnostics/tests and wins when both are present.
+- An explicitly empty `--api-key` still counts as an explicit override and must suppress `PUMBLE_API_KEY` fallback.
+- `config init`, `config show`, `config validate`, and `alias add|update|list|remove` are implemented command paths now; do not treat them as placeholders in later worker slices.
+- `config init` supports interactive one-line API-key input or `--saved-api-key` for non-interactive setup, and it may also persist a diagnostic `--api-base-url`.
+- Interactive config-init input is only valid when `--saved-api-key` is omitted; an explicitly empty `--saved-api-key` must fail locally.
+- `config show` and `config validate` must keep credential-source reporting explicit while never printing the secret value itself.
+- `config show` must tolerate an absent saved profile/config directory and still return visible empty-state paths instead of failing early.
+- `config validate` is currently a local validation of active credential selection plus addon-request construction readiness; it does not claim a remote permission or reachability probe.
+- For addon-backed non-config commands, env/flag credential override must not discard trusted saved `apiBaseURL` metadata when a saved profile exists.
+- Alias CRUD must preserve canonical-ID precedence, meaning syntactically valid canonical user/channel identifiers win before alias lookup.
+- Alias rename conflicts should fail as direct local alias-validation errors, and alias metadata timestamps should only change for entries that actually changed.
+- No-op alias updates should keep `UpdatedAt` unchanged.
+- Alias update must reject conflicting selector pairs like `--user-id` with `--email` or `--channel-id` with `--channel-name`.
 - When adding worker slices, reuse these foundations instead of introducing parallel config, output, or resolution helpers.
+- Discovery/history foundations now live in:
+  - `internal/core/discovery/` for visibility-scoped user and conversation list/lookup results
+  - `internal/core/messaging/{history,search,inspect}.go` for channel-only history/search plus explicit message-reference shaping
+  - `internal/core/files/inspect.go` for visible file/attachment shaping used by message inspection
+- The addon API discovery surface is now grounded against the generated addon OpenAPI at `/api-docs`, including `/listUsers`, `/listChannels`, `/getChannel`, `/listMessages`, and `/searchMessages`.
+- `message history` and `message search` are intentionally channel-scoped only in v1. Do not imply DM history/search or workspace-wide search.
+- Discovery and inspection outputs are visibility-scoped. They reflect only the subset exposed to the configured API key and must preserve explicit message and file references rather than opaque local handles.
+- Synthetic addon contract fixtures now exist under `test/fixtures/addonapi/` for discovery/history coverage, but `T065` remains pending until real redacted live captures are curated in-tree.
 
 ## Preferred structure
 

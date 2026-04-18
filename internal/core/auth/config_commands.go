@@ -1,0 +1,290 @@
+package auth
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+)
+
+// ProfileStore describes the local profile persistence needed by config commands.
+type ProfileStore interface {
+	Dir() string
+	ProfilePath() string
+	SaveProfile(ctx context.Context, profile Profile) error
+	LoadProfile(ctx context.Context) (*Profile, error)
+}
+
+// ConfigInitInput captures the supported config init inputs.
+type ConfigInitInput struct {
+	APIKey         string
+	WorkspaceLabel string
+	APIBaseURL     string
+}
+
+// ConfigInitResult reports the saved local profile location and visible settings.
+type ConfigInitResult struct {
+	ConfigDir            string `json:"configDir"`
+	ProfilePath          string `json:"profilePath"`
+	APIBaseURL           string `json:"apiBaseURL"`
+	WorkspaceLabel       string `json:"workspaceLabel,omitempty"`
+	SavedCredentialReady bool   `json:"savedCredentialReady"`
+}
+
+// RenderHuman renders one config init result in human-readable form.
+func (result ConfigInitResult) RenderHuman(w io.Writer) error {
+	_, err := fmt.Fprintf(
+		w,
+		"Saved local profile\nConfig directory: %s\nProfile path: %s\nAPI base URL: %s\nWorkspace label: %s\nSaved credential ready: %t\n",
+		result.ConfigDir,
+		result.ProfilePath,
+		result.APIBaseURL,
+		renderOptionalString(result.WorkspaceLabel),
+		result.SavedCredentialReady,
+	)
+	return err
+}
+
+// ConfigInitCommand saves or updates the one local profile.
+type ConfigInitCommand struct {
+	Store ProfileStore
+}
+
+// Execute saves the requested local profile after validation and normalization.
+func (command ConfigInitCommand) Execute(ctx context.Context, input ConfigInitInput) (ConfigInitResult, error) {
+	if command.Store == nil {
+		return ConfigInitResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "config store is required")
+	}
+
+	apiKey := strings.TrimSpace(input.APIKey)
+	if apiKey == "" {
+		return ConfigInitResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "saved API key is required")
+	}
+
+	profile := Profile{
+		APIBaseURL:     input.APIBaseURL,
+		SavedAPIKey:    apiKey,
+		WorkspaceLabel: input.WorkspaceLabel,
+	}
+	if err := command.Store.SaveProfile(ctx, profile); err != nil {
+		return ConfigInitResult{}, err
+	}
+
+	savedProfile, err := command.Store.LoadProfile(ctx)
+	if err != nil {
+		return ConfigInitResult{}, err
+	}
+
+	return ConfigInitResult{
+		ConfigDir:            command.Store.Dir(),
+		ProfilePath:          command.Store.ProfilePath(),
+		APIBaseURL:           savedProfile.APIBaseURL,
+		WorkspaceLabel:       savedProfile.WorkspaceLabel,
+		SavedCredentialReady: strings.TrimSpace(savedProfile.SavedAPIKey) != "",
+	}, nil
+}
+
+// ConfigShowResult reports the visible saved-profile state without exposing secrets.
+type ConfigShowResult struct {
+	ConfigDir              string `json:"configDir"`
+	ProfilePath            string `json:"profilePath"`
+	APIBaseURL             string `json:"apiBaseURL"`
+	WorkspaceLabel         string `json:"workspaceLabel,omitempty"`
+	SavedCredentialPresent bool   `json:"savedCredentialPresent"`
+	ActiveCredentialSource string `json:"activeCredentialSource,omitempty"`
+}
+
+// RenderHuman renders one config show result in human-readable form.
+func (result ConfigShowResult) RenderHuman(w io.Writer) error {
+	_, err := fmt.Fprintf(
+		w,
+		"Saved local profile\nConfig directory: %s\nProfile path: %s\nAPI base URL: %s\nWorkspace label: %s\nSaved credential present: %t\nActive credential source: %s\n",
+		result.ConfigDir,
+		result.ProfilePath,
+		result.APIBaseURL,
+		renderOptionalString(result.WorkspaceLabel),
+		result.SavedCredentialPresent,
+		renderOptionalString(result.ActiveCredentialSource),
+	)
+	return err
+}
+
+// ConfigShowCommand loads the visible local profile state.
+type ConfigShowCommand struct {
+	Store    ProfileStore
+	Selector Selector
+}
+
+// Execute returns the visible saved-profile state and the active credential source when determinable.
+func (command ConfigShowCommand) Execute(ctx context.Context) (ConfigShowResult, error) {
+	if command.Store == nil {
+		return ConfigShowResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "config store is required")
+	}
+
+	profile, err := command.Store.LoadProfile(ctx)
+	if err != nil && !isMissingStoredProfile(err) {
+		return ConfigShowResult{}, err
+	}
+
+	result := ConfigShowResult{
+		ConfigDir:   command.Store.Dir(),
+		ProfilePath: command.Store.ProfilePath(),
+		APIBaseURL:  DefaultAPIBaseURL,
+	}
+	if profile != nil {
+		result.APIBaseURL = profile.APIBaseURL
+		result.WorkspaceLabel = profile.WorkspaceLabel
+		result.SavedCredentialPresent = strings.TrimSpace(profile.SavedAPIKey) != ""
+		if result.SavedCredentialPresent && !command.Selector.EnvAPIKeySet {
+			result.ActiveCredentialSource = string(CredentialSourceSaved)
+		}
+	}
+
+	selected, err := command.Selector.Select(ctx)
+	if err == nil {
+		result.ActiveCredentialSource = string(selected.Source.Kind)
+		if selected.Profile != nil {
+			result.APIBaseURL = selected.Profile.APIBaseURL
+			result.WorkspaceLabel = selected.Profile.WorkspaceLabel
+			result.SavedCredentialPresent = strings.TrimSpace(selected.Profile.SavedAPIKey) != ""
+		}
+	}
+
+	return result, nil
+}
+
+// ConfigValidateResult reports local credential-selection validation and request readiness.
+type ConfigValidateResult struct {
+	Valid                 bool   `json:"valid"`
+	CredentialSource      string `json:"credentialSource"`
+	APIBaseURL            string `json:"apiBaseURL"`
+	WorkspaceLabel        string `json:"workspaceLabel,omitempty"`
+	SavedCredentialUsable bool   `json:"savedCredentialUsable,omitempty"`
+}
+
+// RenderHuman renders one config validate result in human-readable form.
+func (result ConfigValidateResult) RenderHuman(w io.Writer) error {
+	_, err := fmt.Fprintf(
+		w,
+		"Validation: %t\nCredential source: %s\nAPI base URL: %s\nWorkspace label: %s\nSaved credential usable: %t\n",
+		result.Valid,
+		result.CredentialSource,
+		result.APIBaseURL,
+		renderOptionalString(result.WorkspaceLabel),
+		result.SavedCredentialUsable,
+	)
+	return err
+}
+
+// ActiveCredentialValidator validates one locally selected credential set.
+type ActiveCredentialValidator interface {
+	Validate(ctx context.Context, credentials ActiveCredentials, baseURL string) (bool, string, error)
+}
+
+// ConfigValidateCommand validates active credential selection and addon request construction.
+type ConfigValidateCommand struct {
+	Store     ProfileStore
+	Selector  Selector
+	Validator ActiveCredentialValidator
+}
+
+// Execute validates the active credential source and local addon request configuration.
+func (command ConfigValidateCommand) Execute(ctx context.Context) (ConfigValidateResult, CredentialSourceKind, error) {
+	if command.Validator == nil {
+		command.Validator = localValidator{}
+	}
+
+	credentials, err := command.Selector.Select(ctx)
+	if err != nil {
+		return ConfigValidateResult{}, "", err
+	}
+
+	baseURL := DefaultAPIBaseURL
+	workspaceLabel := ""
+	savedCredentialUsable := false
+	if credentials.Profile != nil {
+		baseURL = credentials.Profile.APIBaseURL
+		workspaceLabel = credentials.Profile.WorkspaceLabel
+		savedCredentialUsable = true
+	} else if command.Store != nil {
+		profile, profileErr := command.Store.LoadProfile(ctx)
+		if profileErr != nil {
+			if !isMissingStoredProfile(profileErr) {
+				return ConfigValidateResult{}, credentials.Source.Kind, profileErr
+			}
+		} else {
+			baseURL = profile.APIBaseURL
+			workspaceLabel = profile.WorkspaceLabel
+			savedCredentialUsable = strings.TrimSpace(profile.SavedAPIKey) != ""
+		}
+	}
+
+	valid, resolvedBaseURL, err := command.Validator.Validate(ctx, credentials, baseURL)
+	if err != nil {
+		return ConfigValidateResult{}, credentials.Source.Kind, err
+	}
+
+	return ConfigValidateResult{
+		Valid:                 valid,
+		CredentialSource:      string(credentials.Source.Kind),
+		APIBaseURL:            resolvedBaseURL,
+		WorkspaceLabel:        workspaceLabel,
+		SavedCredentialUsable: savedCredentialUsable,
+	}, credentials.Source.Kind, nil
+}
+
+// ReadAPIKeyInput reads one line of API-key input for config init.
+func ReadAPIKeyInput(reader io.Reader) (string, error) {
+	if reader == nil {
+		return "", coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "saved API key is required")
+	}
+
+	value, err := bufio.NewReader(reader).ReadString('\n')
+	if err != nil && err != io.EOF {
+		return "", coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "failed to read saved API key input", err)
+	}
+
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "saved API key is required")
+	}
+
+	return value, nil
+}
+
+func renderOptionalString(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return "(not set)"
+	}
+	return trimmed
+}
+
+func isMissingStoredProfile(err error) bool {
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) || appErr == nil || appErr.Cause == nil {
+		return false
+	}
+	return os.IsNotExist(appErr.Cause)
+}
+
+type localValidator struct{}
+
+func (localValidator) Validate(_ context.Context, credentials ActiveCredentials, baseURL string) (bool, string, error) {
+	if strings.TrimSpace(credentials.APIKey) == "" {
+		return false, "", coreerrors.New(
+			coreerrors.CodeCredentialMissing,
+			coreerrors.StageAuth,
+			"active credential source did not provide a usable API key",
+		)
+	}
+	normalizedBaseURL := strings.TrimSpace(baseURL)
+	if normalizedBaseURL == "" {
+		normalizedBaseURL = DefaultAPIBaseURL
+	}
+	return true, normalizedBaseURL, nil
+}

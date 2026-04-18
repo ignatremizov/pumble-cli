@@ -72,7 +72,8 @@ func TestSelectorPrefersExplicitOverrideOverProcessEnvironment(t *testing.T) {
 	t.Setenv("PUMBLE_API_KEY", "env-from-process")
 
 	selector := auth.Selector{
-		EnvAPIKey: "flag-override",
+		EnvAPIKey:    "flag-override",
+		EnvAPIKeySet: true,
 	}
 
 	selected, err := selector.Select(context.Background())
@@ -84,6 +85,20 @@ func TestSelectorPrefersExplicitOverrideOverProcessEnvironment(t *testing.T) {
 	}
 	if selected.Source.Kind != auth.CredentialSourceEnv {
 		t.Fatalf("Select() source = %q, want %q", selected.Source.Kind, auth.CredentialSourceEnv)
+	}
+}
+
+func TestSelectorExplicitEmptyOverrideSuppressesProcessEnvironmentFallback(t *testing.T) {
+	t.Setenv("PUMBLE_API_KEY", "env-from-process")
+
+	selector := auth.Selector{
+		EnvAPIKey:    "   ",
+		EnvAPIKeySet: true,
+	}
+
+	_, err := selector.Select(context.Background())
+	if err == nil {
+		t.Fatal("Select() error = nil, want explicit-empty override rejection")
 	}
 }
 

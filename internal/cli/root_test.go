@@ -4,7 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/ignat/pumble-cli/internal/adapters/configstore"
+	"github.com/ignat/pumble-cli/internal/core/auth"
 )
 
 func TestRootJSONReturnsSharedEnvelope(t *testing.T) {
@@ -99,21 +104,64 @@ func TestNamespaceJSONReturnsSharedEnvelope(t *testing.T) {
 	}
 }
 
-func TestDocumentedPlaceholderLeafReturnsConcreteCommandIdentifier(t *testing.T) {
+func TestNewAddonClientPreservesSavedAPIBaseURLUnderFlagOverride(t *testing.T) {
+	t.Parallel()
+
+	configDir := filepath.Join(t.TempDir(), "pumble-cli")
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:     "https://custom.example.com",
+		SavedAPIKey:    "saved-key",
+		WorkspaceLabel: "primary",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+
+	client, credentials, err := newAddonClient(&CommandContext{
+		Context: context.Background(),
+		Streams: IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}},
+		Options: &GlobalOptions{
+			ConfigDir: configDir,
+			APIKey:    "flag-override",
+		},
+	})
+	if err != nil {
+		t.Fatalf("newAddonClient() error = %v", err)
+	}
+	if credentials.Source.Kind != auth.CredentialSourceEnv {
+		t.Fatalf("credentials.Source.Kind = %q, want %q", credentials.Source.Kind, auth.CredentialSourceEnv)
+	}
+	if credentials.Profile == nil {
+		t.Fatal("credentials.Profile = nil, want saved profile metadata")
+	}
+	if credentials.Profile.APIBaseURL != "https://custom.example.com" {
+		t.Fatalf("credentials.Profile.APIBaseURL = %q, want %q", credentials.Profile.APIBaseURL, "https://custom.example.com")
+	}
+	if client.BaseURL() != "https://custom.example.com" {
+		t.Fatalf("client.BaseURL() = %q, want %q", client.BaseURL(), "https://custom.example.com")
+	}
+}
+
+func TestConfigValidateJSONFailurePreservesConcreteCommandIdentifier(t *testing.T) {
 	t.Parallel()
 
 	var stdout bytes.Buffer
+	var stderr bytes.Buffer
 	exitCode := Execute(context.Background(), []string{"config", "validate", "--json"}, IOStreams{
 		Out:    &stdout,
-		ErrOut: &bytes.Buffer{},
+		ErrOut: &stderr,
 	})
-	if exitCode != 0 {
-		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	if exitCode != 3 {
+		t.Fatalf("Execute() exitCode = %d, want 3", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
 	}
 
 	var envelope struct {
 		Command string         `json:"command"`
-		Data    map[string]any `json:"data"`
+		Mode    string         `json:"mode"`
+		Error   map[string]any `json:"error"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
 		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
@@ -121,8 +169,11 @@ func TestDocumentedPlaceholderLeafReturnsConcreteCommandIdentifier(t *testing.T)
 	if envelope.Command != "config validate" {
 		t.Fatalf("command = %q, want %q", envelope.Command, "config validate")
 	}
-	if envelope.Data["status"] != "placeholder" {
-		t.Fatalf("data.status = %v, want %q", envelope.Data["status"], "placeholder")
+	if envelope.Mode != "validate" {
+		t.Fatalf("mode = %q, want %q", envelope.Mode, "validate")
+	}
+	if envelope.Error["stage"] != "auth" {
+		t.Fatalf("error.stage = %v, want %q", envelope.Error["stage"], "auth")
 	}
 }
 

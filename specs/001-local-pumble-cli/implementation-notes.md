@@ -12,6 +12,7 @@ The initialized Go project now provides:
 - local config persistence with permission enforcement
 - credential-source selection that prefers invocation override, then `PUMBLE_API_KEY`, then the saved profile
 - alias normalization and shorthand ambiguity detection
+- implemented config and alias command handlers for the reusable local-profile slice
 - shared error and JSON envelope contracts
 - addon API HTTP scaffolding without prematurely implementing higher-level user-story calls
 
@@ -25,5 +26,8 @@ The initialized Go project now provides:
 - Unsupported trailing tokens under reserved namespaces should fail as local CLI/config errors rather than being accepted as placeholder success.
 - JSON-mode callers should also receive the shared failure envelope for central CLI/parser failures rather than plain-text stderr.
 - The setup-time profile validator now rejects non-absolute or non-HTTP(S) addon API base URLs so invalid values fail before adapter construction.
+- `config init` accepts `--saved-api-key` for non-interactive setup and otherwise reads one line of API-key input from the local terminal stream.
+- `config show` and `config validate` report credential-source diagnostics without printing the secret value.
+- `config validate` currently validates local active-credential selection and addon request construction readiness rather than performing a remote permission probe.
 - Canonical parsing belongs in `internal/core/targeting`; alias and shorthand logic belongs in `internal/core/alias`.
 - `T065` remains pending until real redacted live fixture captures are committed under `test/fixtures/addonapi/` and `test/fixtures/sessionapi/`.

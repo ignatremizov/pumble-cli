@@ -1,0 +1,14 @@
+[
+  {
+    "id": "m_456",
+    "workspaceId": "w_1",
+    "channelId": "c_123",
+    "author": "u_2",
+    "text": "deploy reminder",
+    "timestamp": "2026-04-18T13:00:00Z",
+    "timestampMilli": 1776517200000,
+    "reactions": [],
+    "files": [],
+    "attachments": []
+  }
+]

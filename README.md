@@ -9,6 +9,34 @@ The codebase is intentionally split between:
 - `internal/platform/paths/` for Linux-first path discovery
 - `internal/cli/` for Cobra command wiring and shared execution behavior
 
+## Implemented config and alias commands
+
+The current repository implements the reusable local configuration and alias-management slice:
+
+```text
+pumble config init
+pumble config show
+pumble config validate
+pumble alias add
+pumble alias update
+pumble alias list
+pumble alias remove
+```
+
+Highlights:
+
+- `pumble config init` persists one saved profile in CLI-owned local storage.
+- `pumble config show` reports visible saved-profile state without printing the secret.
+- `pumble config show` returns a valid empty-state result, including config/profile paths, even before anything has been saved.
+- `pumble --api-key '' config show` does not falsely report `saved` as the active credential source for that invocation.
+- `pumble config validate` reports the active credential source as `saved` or `env` and validates local addon-request readiness without exposing the API key value.
+- `pumble config validate` exercises real addon request construction using the selected base URL and credential source; malformed saved base URLs fail there even when the key is non-empty.
+- an env or `--api-key` credential override does not mask invalid saved-profile base-URL metadata when validation still consults that saved profile for request-construction readiness
+- env or `--api-key` credential override also preserves a trusted saved non-default `apiBaseURL` for addon-backed commands outside the config command surface
+- `pumble alias` CRUD persists local aliases separately from remote Pumble data.
+- Alias-backed target resolution keeps canonical IDs authoritative; alias lookup only runs when the input is not already a valid canonical identifier.
+- alias rename conflicts fail as direct local alias-validation errors instead of surfacing save-time ambiguity noise
+
 ## Current implementation status
 
 The repository currently includes the dependency-critical setup and foundation layer:
@@ -18,10 +46,17 @@ The repository currently includes the dependency-critical setup and foundation l
 - XDG-aware config paths and Linux-first session path helpers
 - ordered Linux browser fallback candidates for Chrome/Chromium and distro/Snap Firefox installs
 - local profile, alias, credential, targeting, output, and error foundations
-- addon API client scaffolding for later feature slices
+- addon API client scaffolding plus discovery/history foundations for visible users, conversations, and channel messages
 - foundational unit tests and fixture curation structure
 
-Message sending, lookup flows, and file-transfer behavior beyond these shared foundations are still intentionally left to later task slices.
+The first discovery/history slice now supports:
+
+- visible user list and lookup
+- visible conversation list and lookup across channels, DMs, and DM groups
+- channel-scoped message history and channel-scoped message search
+- explicit inspected message references that preserve visible reaction and file metadata
+
+Direct-message send, channel-send mutation, thread inspection, reactions, edit/delete, and session-backed file transfer beyond these discovery/history foundations still land in later task slices.
 
 ## Local-first scope
 
@@ -30,12 +65,17 @@ Message sending, lookup flows, and file-transfer behavior beyond these shared fo
 - Addon `ApiKey` and session-backed file-transfer flows are separate integration surfaces
 - Session-backed file transfer is not implied by the addon API key alone
 - `PUMBLE_API_KEY` is the documented invocation-scoped environment override; `--api-key` is a diagnostic/testing override that takes precedence when explicitly supplied
+- an explicitly provided empty `--api-key` suppresses `PUMBLE_API_KEY` fallback and fails as a local credential error
 - persisted saved-profile writes require a non-empty API key and reject symlinked config directories/files
 - trusted config storage rejects symlinked ancestors too, not just the final directory/file entry
 - `SaveProfile` refuses to rewrite an existing relaxed-mode `profile.json`; secret-bearing writes do not pass through a permissive file-mode state
 - persisted saved API keys are trimmed before active credential selection
 - relative `XDG_CONFIG_HOME` values are ignored in favor of the normal home-directory fallback
 - relative `--config-dir` overrides are normalized to absolute paths before trust validation
+- `config init` accepts `--saved-api-key` for non-interactive setup and otherwise reads one line of API-key input locally
+- `config init --saved-api-key ''` is treated as an explicit local validation error, not as a prompt fallback
+- `config validate` is a local validation flow for selected credentials and addon request configuration; it does not mutate upstream state
+- no-op alias updates preserve existing metadata timestamps instead of manufacturing a fresh update time
 
 ## Developer workflows
 
@@ -107,6 +147,8 @@ pumble thread get
 
 Unsupported trailing tokens and typos under those reserved namespaces fail as local CLI/config errors rather than returning placeholder success.
 
+The config, alias, discovery, and message-inspection leaves above are now live where implemented; the remaining reserved leaves still return placeholder output until their slices land.
+
 When the current reserved command surface is probed with `--json`, the CLI now returns the shared JSON envelope with placeholder data instead of human help text so automation always receives valid JSON.
 The `help` helper is an intentional supported command in that surface; JSON help uses `command` identifiers of `help` for root help and `help <command path>` for targeted help such as `help message send-dm`.
 
@@ -116,8 +158,25 @@ JSON failure envelopes also preserve the requested stable command identifier, su
 
 Exit codes follow distinct buckets so scripts can distinguish configuration/CLI failures, auth failures, resolution/preview failures, remote transfer/request failures, and local filesystem failures.
 
+## Discovery semantics
+
+- `user list` and `conversation list` are non-mutating visibility-scoped discovery commands.
+- `user lookup` and `conversation lookup` return one resolved match when the visible result set narrows to exactly one item; otherwise they return safe ambiguous or not-found results.
+- explicitly empty `user lookup --query` and `conversation lookup --query` inputs fail locally before auth or remote discovery work
+- invalid conversation-kind filters fail locally instead of widening behavior to every conversation
+- `message history` and `message search` are channel-only in v1. They do not imply DM history, DM search, or workspace-wide search.
+- `message history` / `message search` validate local channel selector shape before credential loading so malformed invocations fail as local selector/config errors
+- `message search --query` must be non-empty after trimming and fails locally before auth loading when empty
+- `message history --limit` must be greater than zero; explicit `0` or negative values are rejected instead of widening to the default page size
+- channel history/search resolve the channel first and then reuse exactly one canonical selector for downstream addon requests, preferring the resolved `channelId` when available
+- after resolution, history/search still enforce the channel-only boundary and reject DM or DM-group resolutions before any downstream message call
+- author display enrichment for history/search is best-effort; message inspection still succeeds with raw author IDs when visible user-directory enrichment is unavailable
+- DM and DM-group discovery results preserve conversation IDs plus participant metadata, but do not populate channel-only `channelId` / `channelName` fields
+- inspected message output preserves explicit `messageId` plus channel context, visible reactions, and visible file metadata in both human and JSON output so later reply/reaction/edit/delete/download flows do not need one opaque local token.
+- when visible file or attachment entries lack a stable unique locator and duplicate-looking references remain after shaping, inspected output marks them with `locatorState=ambiguous` instead of pretending they are uniquely actionable.
+
 ## Fixture readiness note
 
-The fixture directories under `test/fixtures/addonapi/` and `test/fixtures/sessionapi/` are still scaffold-only in this stream. Real redacted live captures for `T065` have not been committed yet, so later adapter contract slices must treat fixture curation as pending.
+The fixture directories under `test/fixtures/addonapi/` and `test/fixtures/sessionapi/` still do not contain authoritative redacted live captures for `T065`. Synthetic addon contract fixtures now exist for discovery/history coverage, but real live payload curation remains pending.
 
 See `specs/001-local-pumble-cli/contracts/cli-command-surface.md` for the authoritative planned subcommand contract and `specs/001-local-pumble-cli/contracts/json-output-contract.md` for the shared JSON envelope contract.

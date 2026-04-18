@@ -76,6 +76,60 @@ All commands that support `--json` return the same top-level envelope.
 
 Opaque mixed alphanumeric channel identifiers such as `"abc123"` are valid canonical `channelId` values for shared resolution output.
 
+### User discovery payload
+
+```json
+{
+  "query": "ann",
+  "users": [
+    {
+      "id": "u_123",
+      "email": "ann@example.com",
+      "name": "Ann Morrison"
+    }
+  ],
+  "visibilityScope": "visible subset only"
+}
+```
+
+### Conversation discovery payload
+
+```json
+{
+  "kind": "all",
+  "query": "bot",
+  "conversations": [
+    {
+      "kind": "channel",
+      "conversationId": "c_123",
+      "channelId": "c_123",
+      "channelName": "bot",
+      "displayLabel": "#bot"
+    },
+    {
+      "kind": "dm",
+      "conversationId": "dm_456",
+      "displayLabel": "DM (Ann Morrison <ann@example.com>, Bob Jones <bob@example.com>)",
+      "participants": [
+        {
+          "userId": "u_1",
+          "displayName": "Ann Morrison",
+          "email": "ann@example.com"
+        },
+        {
+          "userId": "u_2",
+          "displayName": "Bob Jones",
+          "email": "bob@example.com"
+        }
+      ]
+    }
+  ],
+  "visibilityScope": "visible subset only"
+}
+```
+
+For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only fields like `channelId` and `channelName` remain absent.
+
 ### Message reference
 
 ```json
@@ -102,6 +156,8 @@ Opaque mixed alphanumeric channel identifiers such as `"abc123"` are valid canon
   "locatorState": "present"
 }
 ```
+
+`locatorState` is visibility-scoped and may be `present`, `missing`, or `ambiguous`. `ambiguous` means visible metadata was preserved, but no unique actionable follow-up target could be inferred from duplicate-looking weak references.
 
 ### Send/reply/edit/delete/reaction success payload
 
@@ -130,6 +186,7 @@ Opaque mixed alphanumeric channel identifiers such as `"abc123"` are valid canon
     "channelId": "c_123",
     "channelName": "bot"
   },
+  "visibilityScope": "visible subset only",
   "messages": [
     {
       "ref": {

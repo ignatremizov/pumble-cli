@@ -1,0 +1,264 @@
+package messaging
+
+import (
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ignat/pumble-cli/internal/core/files"
+	"github.com/ignat/pumble-cli/internal/core/reactions"
+	"github.com/ignat/pumble-cli/internal/core/targeting"
+)
+
+// SourceMessage is the flexible addon payload shape used by message inspection.
+type SourceMessage struct {
+	ID              string           `json:"id"`
+	ChannelID       string           `json:"channelId,omitempty"`
+	Author          string           `json:"author,omitempty"`
+	Text            string           `json:"text,omitempty"`
+	Timestamp       string           `json:"timestamp,omitempty"`
+	TimestampMilli  int64            `json:"timestampMilli,omitempty"`
+	Reactions       []map[string]any `json:"reactions,omitempty"`
+	Files           []map[string]any `json:"files,omitempty"`
+	Attachments     []map[string]any `json:"attachments,omitempty"`
+	ThreadRootInfo  map[string]any   `json:"threadRootInfo,omitempty"`
+	ThreadReplyInfo map[string]any   `json:"threadReplyInfo,omitempty"`
+	ReplyCount      *int             `json:"replyCount,omitempty"`
+}
+
+// ShapeInspectedMessage converts one addon payload into the shared inspected-message model.
+func ShapeInspectedMessage(message SourceMessage, channel ChannelContext, authorDisplay string) InspectedMessage {
+	ref := targeting.MessageReference{
+		MessageID:        strings.TrimSpace(message.ID),
+		ConversationKind: "channel",
+		ChannelID:        firstNonEmpty(strings.TrimSpace(channel.ChannelID), strings.TrimSpace(message.ChannelID)),
+		ChannelName:      strings.TrimSpace(channel.ChannelName),
+		AuthorUserID:     strings.TrimSpace(message.Author),
+		SentAt:           parseMessageTime(message.Timestamp, message.TimestampMilli),
+	}
+	if threadRootID := firstNonEmpty(mapString(message.ThreadReplyInfo, "threadRootId"), mapString(message.ThreadReplyInfo, "threadRootMessageId")); threadRootID != "" {
+		ref.ConversationKind = "thread_reply"
+		ref.ThreadRootMessageID = threadRootID
+	}
+
+	return InspectedMessage{
+		Ref:           ref,
+		Text:          message.Text,
+		AuthorDisplay: firstNonEmpty(strings.TrimSpace(authorDisplay), strings.TrimSpace(message.Author)),
+		Reactions:     shapeReactions(message.Reactions),
+		Files:         files.InspectVisibleReferences(message.Files, message.Attachments),
+		IsThreadRoot:  len(message.ThreadRootInfo) > 0 || nonNilPositive(message.ReplyCount),
+		ReplyCount:    message.ReplyCount,
+	}
+}
+
+func renderInspectedMessage(w io.Writer, message InspectedMessage) error {
+	if _, err := fmt.Fprintf(
+		w,
+		"- message=%s channelId=%s channelName=%s author=%s sentAt=%s\n",
+		message.Ref.MessageID,
+		message.Ref.ChannelID,
+		message.Ref.ChannelName,
+		firstNonEmpty(message.AuthorDisplay, message.Ref.AuthorUserID),
+		renderTime(message.Ref.SentAt),
+	); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(w, "  text: %s\n", message.Text); err != nil {
+		return err
+	}
+	if message.Ref.ConversationKind == "thread_reply" && strings.TrimSpace(message.Ref.ThreadRootMessageID) != "" {
+		if _, err := fmt.Fprintf(w, "  thread: reply to message=%s\n", message.Ref.ThreadRootMessageID); err != nil {
+			return err
+		}
+	}
+	if len(message.Reactions) > 0 {
+		if _, err := fmt.Fprintln(w, "  reactions:"); err != nil {
+			return err
+		}
+		for _, reaction := range message.Reactions {
+			if reaction.ActorHasReacted == nil {
+				if _, err := fmt.Fprintf(w, "  - %s x%d\n", reaction.Emoji, reaction.Count); err != nil {
+					return err
+				}
+				continue
+			}
+			if _, err := fmt.Fprintf(w, "  - %s x%d actorHasReacted=%t\n", reaction.Emoji, reaction.Count, *reaction.ActorHasReacted); err != nil {
+				return err
+			}
+		}
+	}
+	if len(message.Files) > 0 {
+		if _, err := fmt.Fprintln(w, "  files:"); err != nil {
+			return err
+		}
+		for _, file := range message.Files {
+			if _, err := fmt.Fprintf(
+				w,
+				"  - %s [fileId=%s mimeType=%s locator=%s path=%s thumbnails=%s createdAt=%s updatedAt=%s]\n",
+				renderOptionalString(file.Name, "<unnamed>"),
+				renderOptionalString(file.FileID, "<none>"),
+				renderOptionalString(file.MIMEType, "<none>"),
+				renderOptionalString(file.LocatorState, "<unknown>"),
+				renderOptionalString(file.Path, "<none>"),
+				renderThumbnails(file.Thumbnails),
+				renderTime(file.CreatedAt),
+				renderTime(file.UpdatedAt),
+			); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func shapeReactions(rawReactions []map[string]any) []reactions.Summary {
+	if len(rawReactions) == 0 {
+		return nil
+	}
+
+	shaped := make([]reactions.Summary, 0, len(rawReactions))
+	for _, rawReaction := range rawReactions {
+		emoji := firstNonEmpty(
+			mapString(rawReaction, "emoji"),
+			mapString(rawReaction, "name"),
+			mapString(rawReaction, "value"),
+		)
+		if emoji == "" {
+			continue
+		}
+
+		summary := reactions.Summary{
+			Emoji: emoji,
+			Count: mapInt(rawReaction, "count"),
+		}
+		if actorHasReacted, ok := mapBoolPtr(rawReaction, "actorHasReacted"); ok {
+			summary.ActorHasReacted = actorHasReacted
+		} else if reactedByMe, ok := mapBoolPtr(rawReaction, "reactedByMe"); ok {
+			summary.ActorHasReacted = reactedByMe
+		} else if active, ok := mapBoolPtr(rawReaction, "active"); ok {
+			summary.ActorHasReacted = active
+		}
+		shaped = append(shaped, summary)
+	}
+	return shaped
+}
+
+func parseMessageTime(timestamp string, timestampMilli int64) *time.Time {
+	timestamp = strings.TrimSpace(timestamp)
+	if timestamp != "" {
+		if parsed, err := time.Parse(time.RFC3339, timestamp); err == nil {
+			value := parsed.UTC()
+			return &value
+		}
+	}
+	if timestampMilli > 0 {
+		value := time.UnixMilli(timestampMilli).UTC()
+		return &value
+	}
+	return nil
+}
+
+func renderTime(value *time.Time) string {
+	if value == nil || value.IsZero() {
+		return "<unknown>"
+	}
+	return value.UTC().Format(time.RFC3339)
+}
+
+func renderOptionalString(value string, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return strings.TrimSpace(value)
+}
+
+func renderThumbnails(thumbnails []string) string {
+	if len(thumbnails) == 0 {
+		return "<none>"
+	}
+	return strings.Join(thumbnails, ",")
+}
+
+func mapString(source map[string]any, key string) string {
+	if source == nil {
+		return ""
+	}
+	value, ok := source[key]
+	if !ok || value == nil {
+		return ""
+	}
+	switch typed := value.(type) {
+	case string:
+		return strings.TrimSpace(typed)
+	case fmt.Stringer:
+		return strings.TrimSpace(typed.String())
+	case float64:
+		return strconv.FormatInt(int64(typed), 10)
+	case int:
+		return strconv.Itoa(typed)
+	case int64:
+		return strconv.FormatInt(typed, 10)
+	default:
+		return ""
+	}
+}
+
+func mapInt(source map[string]any, key string) int {
+	if source == nil {
+		return 0
+	}
+	value, ok := source[key]
+	if !ok || value == nil {
+		return 0
+	}
+	switch typed := value.(type) {
+	case float64:
+		return int(typed)
+	case int:
+		return typed
+	case int64:
+		return int(typed)
+	case string:
+		parsed, err := strconv.Atoi(strings.TrimSpace(typed))
+		if err == nil {
+			return parsed
+		}
+	}
+	return 0
+}
+
+func mapBoolPtr(source map[string]any, key string) (*bool, bool) {
+	if source == nil {
+		return nil, false
+	}
+	value, ok := source[key]
+	if !ok || value == nil {
+		return nil, false
+	}
+	switch typed := value.(type) {
+	case bool:
+		return &typed, true
+	case string:
+		parsed, err := strconv.ParseBool(strings.TrimSpace(typed))
+		if err == nil {
+			return &parsed, true
+		}
+	}
+	return nil, false
+}
+
+func nonNilPositive(value *int) bool {
+	return value != nil && *value > 0
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
+}

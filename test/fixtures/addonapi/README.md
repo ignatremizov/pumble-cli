@@ -12,7 +12,8 @@ This directory is reserved for authenticated live payload captures that ground l
 
 ## Current state
 
-This directory is scaffold-only right now. No authoritative redacted addon API payload captures have been committed yet.
+This directory still does **not** contain authoritative redacted live captures for `T065`.
+The checked-in JSON files added for discovery/history coverage are synthetic contract fixtures only; they help keep `httptest` coverage stable without claiming live endpoint curation is complete.
 
 When real captures land, add them here only after redaction and update `manifest.json` in the same change.
 

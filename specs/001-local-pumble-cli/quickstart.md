@@ -20,7 +20,7 @@ go build -o bin/pumble ./cmd/pumble-cli
 Persist one reusable local profile:
 
 ```bash
-./bin/pumble config init --workspace-label "primary"
+./bin/pumble config init --workspace-label "primary" --saved-api-key "***"
 ```
 
 Expected result:
@@ -28,6 +28,7 @@ Expected result:
 - `profile.json` is written under the XDG config directory
 - directory permissions are `0700`
 - secret-bearing config file permissions are `0600`
+- the saved API key is not printed back to the terminal or JSON output
 
 ## 3. Validate the active credential source
 
@@ -46,6 +47,7 @@ PUMBLE_API_KEY=*** ./bin/pumble config validate --json
 Expected result:
 
 - validation reports the active credential source as `saved` or `env`
+- validation confirms local addon request readiness using the selected credential source
 - no secret value is printed
 
 ## 4. Discover canonical targets
@@ -80,6 +82,18 @@ List aliases:
 
 ```bash
 ./bin/pumble alias list --json
+```
+
+Rename an alias:
+
+```bash
+./bin/pumble alias update --alias ann --new-alias ann-m --display-name "Ann Morrison"
+```
+
+Remove an alias:
+
+```bash
+./bin/pumble alias remove --alias ann-m
 ```
 
 ## 6. Preview and send messages

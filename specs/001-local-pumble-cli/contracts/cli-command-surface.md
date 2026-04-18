@@ -78,7 +78,11 @@ Creates or updates the one saved local profile.
 **Inputs**
 
 - `--workspace-label <label>` optional
-- interactive or flag-provided API key input
+- `--saved-api-key <value>` optional non-interactive API key input
+- interactive one-line API key input when `--saved-api-key` is omitted
+- `--api-base-url <url>` optional diagnostic/test override for the saved profile
+
+An explicitly provided empty `--saved-api-key` is a local validation error; it does not fall back to interactive input.
 
 **Behavior**
 
@@ -97,8 +101,24 @@ Validates saved or overridden credential access and reports the active credentia
 **Outputs**
 
 - credential source
-- validation result
+- validation result for local credential selection and real addon request construction readiness
 - actionable auth/config error on failure
+- env credential override does not suppress invalid saved-profile base-URL errors when saved profile metadata is still consulted
+
+### `pumble config show`
+
+Shows the visible saved-profile state without printing the secret value.
+
+**Outputs**
+
+- config directory
+- profile path
+- saved credential presence
+- saved API base URL and workspace label
+- active credential source when it can be determined
+- valid empty-state output even when no local profile has been saved yet
+
+An explicitly empty `--api-key` override does not make `config show` report `saved` as the active credential source for that invocation.
 
 ### `pumble alias add`
 
@@ -111,6 +131,38 @@ Adds one alias entry for a canonical user or channel target.
   - user: `--user-id` or `--email`
   - channel: `--channel-id` or `--channel-name`
 - `--alias <value>`
+- `--display-name <text>` optional visible label and shorthand source
+
+### `pumble alias update`
+
+Updates one existing alias entry.
+
+**Required inputs**
+
+- `--alias <existing value>`
+
+**Optional inputs**
+
+- `--new-alias <value>` rename the alias key
+- `--kind user|channel` override the stored target kind
+- user target fields: `--user-id` or `--email`
+- channel target fields: `--channel-id` or `--channel-name`
+- `--display-name <text>` update visible label and shorthand derivation
+
+When omitted, update keeps the existing stored field value.
+Conflicting selector pairs are local validation errors; the command does not silently prefer one.
+
+### `pumble alias list`
+
+Lists saved local aliases in normalized-alias order.
+
+### `pumble alias remove`
+
+Removes one saved local alias.
+
+**Required inputs**
+
+- `--alias <value>`
 
 ### `pumble user list`
 
@@ -120,14 +172,42 @@ Lists accessible users.
 
 - `--query <text>`
 
+### `pumble user lookup`
+
+Looks up one visible user from the accessible user set.
+
+**Required inputs**
+
+- `--query <text>`
+
+**Local validation**
+
+- empty query values after trimming are rejected locally before auth or remote discovery work
+
 ### `pumble conversation list`
 
 Lists accessible channels and/or DMs.
 
 **Optional filters**
 
-- `--kind channel|dm|all`
+- `--kind channel|dm|dm_group|all`
 - `--query <text>`
+
+### `pumble conversation lookup`
+
+Looks up one visible conversation from the accessible channel/DM set.
+
+**Required inputs**
+
+- `--query <text>`
+
+**Optional inputs**
+
+- `--kind channel|dm|dm_group|all`
+
+**Local validation**
+
+- empty query values after trimming are rejected locally before auth or remote discovery work
 
 ### `pumble message send-dm`
 
@@ -181,6 +261,11 @@ Returns recent messages for one selected channel.
 
 - `--limit <n>`
 
+**Contract**
+
+- explicit non-positive `--limit` values are rejected; they must not widen to the default history size
+- channel resolution happens before `/listMessages`, and exactly one canonical resolved selector is reused downstream
+
 ### `pumble message search`
 
 Searches messages within one selected channel.
@@ -189,6 +274,14 @@ Searches messages within one selected channel.
 
 - exactly one channel selector
 - `--query <text>`
+
+**Contract**
+
+- empty `--query` values after trimming are rejected locally before auth or remote work
+- history and search are channel-only in v1
+- channel resolution happens before `/searchMessages`, and exactly one canonical resolved selector is reused downstream
+- the command returns visibility-scoped inspected messages with explicit `messageId` plus channel context
+- visible `files` or `attachments` metadata must remain explicit in output when exposed upstream
 
 ### `pumble thread get`
 

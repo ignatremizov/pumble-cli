@@ -1,0 +1,28 @@
+[
+  {
+    "channel": {
+      "id": "c_123",
+      "name": "bot",
+      "channelType": "PUBLIC",
+      "isArchived": false
+    },
+    "users": [
+      "u_1",
+      "u_2"
+    ],
+    "pinnedMessages": []
+  },
+  {
+    "channel": {
+      "id": "dm_123",
+      "name": "",
+      "channelType": "DIRECT",
+      "isArchived": false
+    },
+    "users": [
+      "u_1",
+      "u_2"
+    ],
+    "pinnedMessages": []
+  }
+]

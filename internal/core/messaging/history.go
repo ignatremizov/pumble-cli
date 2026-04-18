@@ -1,0 +1,199 @@
+package messaging
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/ignat/pumble-cli/internal/core/discovery"
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+)
+
+// ChannelSelector identifies one channel by ID or exact name.
+type ChannelSelector struct {
+	ChannelID   string `json:"channelId,omitempty"`
+	ChannelName string `json:"channelName,omitempty"`
+}
+
+// Validate reports whether exactly one channel selector was provided.
+func (selector ChannelSelector) Validate() error {
+	channelID := strings.TrimSpace(selector.ChannelID)
+	channelName := strings.TrimSpace(selector.ChannelName)
+
+	switch {
+	case channelID == "" && channelName == "":
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "exactly one channel selector is required"),
+			map[string]any{"selectors": []string{"channelId", "channelName"}},
+		)
+	case channelID != "" && channelName != "":
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide only one of --channel-id or --channel-name"),
+			map[string]any{"channelId": channelID, "channelName": channelName},
+		)
+	default:
+		return nil
+	}
+}
+
+// CanonicalValue returns the stable identifier to send upstream.
+func (selector ChannelSelector) CanonicalValue() string {
+	if channelID := strings.TrimSpace(selector.ChannelID); channelID != "" {
+		return channelID
+	}
+	return strings.TrimSpace(selector.ChannelName)
+}
+
+func canonicalResolvedChannelSelector(channel discovery.Conversation) ChannelSelector {
+	if channelID := strings.TrimSpace(channel.ChannelID); channelID != "" {
+		return ChannelSelector{ChannelID: channelID}
+	}
+	return ChannelSelector{ChannelName: strings.TrimSpace(channel.ChannelName)}
+}
+
+func resolvedChannelSelector(channel discovery.Conversation) (ChannelSelector, error) {
+	if channel.Kind != discovery.ConversationKindChannel {
+		return ChannelSelector{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "history/search require a resolved channel"),
+			map[string]any{
+				"kind":           string(channel.Kind),
+				"conversationId": strings.TrimSpace(channel.ConversationID),
+			},
+		)
+	}
+
+	selector := canonicalResolvedChannelSelector(channel)
+	if selector.CanonicalValue() == "" {
+		return ChannelSelector{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a canonical selector"),
+			map[string]any{
+				"kind":           string(channel.Kind),
+				"conversationId": strings.TrimSpace(channel.ConversationID),
+			},
+		)
+	}
+
+	return selector, nil
+}
+
+// ChannelContext is one resolved channel reference used by history and search.
+type ChannelContext struct {
+	ChannelID   string `json:"channelId,omitempty"`
+	ChannelName string `json:"channelName,omitempty"`
+}
+
+// HistoryRequest captures one channel-history request.
+type HistoryRequest struct {
+	Channel ChannelSelector
+	Limit   int
+}
+
+// HistoryResult is the channel-history success payload.
+type HistoryResult struct {
+	Channel         ChannelContext     `json:"channel"`
+	Messages        []InspectedMessage `json:"messages"`
+	VisibilityScope string             `json:"visibilityScope"`
+}
+
+// RenderHuman renders one history result.
+func (result HistoryResult) RenderHuman(w io.Writer) error {
+	channelLabel := result.Channel.ChannelName
+	if channelLabel == "" {
+		channelLabel = result.Channel.ChannelID
+	}
+	if _, err := fmt.Fprintf(w, "Channel history for %s:\n", channelLabel); err != nil {
+		return err
+	}
+	for _, message := range result.Messages {
+		if err := renderInspectedMessage(w, message); err != nil {
+			return err
+		}
+	}
+	_, err := fmt.Fprintf(w, "Visibility scope: %s\n", result.VisibilityScope)
+	return err
+}
+
+// HistoryRepository resolves channels and lists their visible messages.
+type HistoryRepository interface {
+	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
+	ListChannelMessages(ctx context.Context, selector ChannelSelector, limit int) ([]SourceMessage, error)
+}
+
+// UserDirectory resolves author display metadata for visible users.
+type UserDirectory interface {
+	ListUsers(ctx context.Context) ([]discovery.User, error)
+}
+
+// HistoryService returns channel history with explicit message references.
+type HistoryService struct {
+	Repository HistoryRepository
+	Users      UserDirectory
+}
+
+// History fetches recent visible messages for one selected channel.
+func (service HistoryService) History(ctx context.Context, request HistoryRequest) (HistoryResult, error) {
+	if err := request.Channel.Validate(); err != nil {
+		return HistoryResult{}, err
+	}
+
+	limit := request.Limit
+	if limit <= 0 {
+		return HistoryResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "history limit must be greater than zero"),
+			map[string]any{"limit": limit},
+		)
+	}
+
+	channel, err := service.Repository.GetChannel(ctx, request.Channel.ChannelID, request.Channel.ChannelName)
+	if err != nil {
+		return HistoryResult{}, err
+	}
+	resolvedSelector, err := resolvedChannelSelector(channel)
+	if err != nil {
+		return HistoryResult{}, err
+	}
+	rawMessages, err := service.Repository.ListChannelMessages(ctx, resolvedSelector, limit)
+	if err != nil {
+		return HistoryResult{}, err
+	}
+
+	authorDisplays := service.authorDisplayIndex(ctx)
+
+	channelContext := ChannelContext{
+		ChannelID:   firstNonEmpty(channel.ChannelID, request.Channel.ChannelID),
+		ChannelName: firstNonEmpty(channel.ChannelName, request.Channel.ChannelName),
+	}
+	messages := make([]InspectedMessage, 0, len(rawMessages))
+	for _, rawMessage := range rawMessages {
+		messages = append(messages, ShapeInspectedMessage(rawMessage, channelContext, authorDisplays[rawMessage.Author]))
+	}
+
+	return HistoryResult{
+		Channel:         channelContext,
+		Messages:        messages,
+		VisibilityScope: discoveryVisibleScope,
+	}, nil
+}
+
+func (service HistoryService) authorDisplayIndex(ctx context.Context) map[string]string {
+	if service.Users == nil {
+		return map[string]string{}
+	}
+
+	users, err := service.Users.ListUsers(ctx)
+	if err != nil {
+		return map[string]string{}
+	}
+
+	index := make(map[string]string, len(users))
+	for _, user := range users {
+		if user.ID == "" {
+			continue
+		}
+		index[user.ID] = user.DisplayLabel()
+	}
+	return index
+}
+
+const discoveryVisibleScope = "visible subset only"

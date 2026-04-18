@@ -338,7 +338,9 @@ func prepareAliasCatalog(catalog alias.Catalog, now time.Time) (*alias.Catalog, 
 			if catalog.Entries[index].CreatedAt.IsZero() {
 				catalog.Entries[index].CreatedAt = now
 			}
-			catalog.Entries[index].UpdatedAt = now
+			if catalog.Entries[index].UpdatedAt.IsZero() {
+				catalog.Entries[index].UpdatedAt = now
+			}
 		}
 	}
 	service := alias.Service{}

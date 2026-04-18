@@ -11,6 +11,26 @@ import (
 	"github.com/ignat/pumble-cli/internal/core/output"
 )
 
+type commandError struct {
+	err              error
+	mode             output.Mode
+	credentialSource *string
+}
+
+func (err *commandError) Error() string {
+	if err == nil || err.err == nil {
+		return ""
+	}
+	return err.err.Error()
+}
+
+func (err *commandError) Unwrap() error {
+	if err == nil {
+		return nil
+	}
+	return err.err
+}
+
 // IOStreams groups command input and output streams.
 type IOStreams struct {
 	In     io.Reader
@@ -29,10 +49,11 @@ func StandardIO() IOStreams {
 
 // GlobalOptions captures persistent flags shared across the command tree.
 type GlobalOptions struct {
-	JSON      bool
-	Preview   bool
-	ConfigDir string
-	APIKey    string
+	JSON           bool
+	Preview        bool
+	ConfigDir      string
+	APIKey         string
+	APIKeyProvided bool
 }
 
 // CommandContext carries shared execution state for command handlers.
@@ -47,8 +68,17 @@ func writeError(streams IOStreams, command string, err error, jsonMode bool) {
 		return
 	}
 
+	mode := output.ModeInspect
+	var credentialSource *string
+	var routedErr *commandError
+	if coreerrors.As(err, &routedErr) {
+		mode = routedErr.mode
+		credentialSource = routedErr.credentialSource
+		err = routedErr.err
+	}
+
 	if jsonMode {
-		envelope := output.FailureEnvelope(command, output.ModeInspect, nil, nil, classifyCLIError(err))
+		envelope := output.FailureEnvelope(command, mode, credentialSource, nil, classifyCLIError(err))
 		raw, marshalErr := output.MarshalJSONBytes(envelope)
 		if marshalErr == nil {
 			_, _ = streams.Out.Write(append(raw, '\n'))
@@ -70,6 +100,11 @@ func classifyCLIError(err error) error {
 		return nil
 	}
 
+	var routedErr *commandError
+	if coreerrors.As(err, &routedErr) && routedErr != nil {
+		err = routedErr.err
+	}
+
 	var appErr *coreerrors.Error
 	if coreerrors.As(err, &appErr) {
 		return err
@@ -84,4 +119,30 @@ func classifyCLIError(err error) error {
 		coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, message, err),
 		map[string]any{"source": "cli"},
 	)
+}
+
+func commandFailure(err error, mode output.Mode, credentialSource *string) error {
+	if err == nil {
+		return nil
+	}
+	return &commandError{
+		err:              err,
+		mode:             mode,
+		credentialSource: credentialSource,
+	}
+}
+
+func writeCommandSuccess(streams IOStreams, jsonMode bool, command string, mode output.Mode, credentialSource *string, value any) error {
+	if jsonMode {
+		envelope := output.SuccessEnvelope(command, mode, credentialSource, nil, value)
+		raw, err := output.MarshalJSONBytes(envelope)
+		if err != nil {
+			return err
+		}
+		_, err = streams.Out.Write(append(raw, '\n'))
+		return err
+	}
+
+	renderer := output.DefaultHumanRenderer{}
+	return renderer.Render(streams.Out, value)
 }
