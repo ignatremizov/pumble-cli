@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/ignat/pumble-cli/internal/core/files"
-	"github.com/ignat/pumble-cli/internal/core/reactions"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
@@ -30,6 +29,13 @@ type SourceMessage struct {
 
 // ShapeInspectedMessage converts one addon payload into the shared inspected-message model.
 func ShapeInspectedMessage(message SourceMessage, channel ChannelContext, authorDisplay string) InspectedMessage {
+	replyCount := message.ReplyCount
+	if replyCount == nil {
+		if repliesCount := mapInt(message.ThreadRootInfo, "repliesCount"); repliesCount > 0 {
+			replyCount = ptrInt(repliesCount)
+		}
+	}
+
 	ref := targeting.MessageReference{
 		MessageID:        strings.TrimSpace(message.ID),
 		ConversationKind: "channel",
@@ -49,8 +55,8 @@ func ShapeInspectedMessage(message SourceMessage, channel ChannelContext, author
 		AuthorDisplay: firstNonEmpty(strings.TrimSpace(authorDisplay), strings.TrimSpace(message.Author)),
 		Reactions:     shapeReactions(message.Reactions),
 		Files:         files.InspectVisibleReferences(message.Files, message.Attachments),
-		IsThreadRoot:  len(message.ThreadRootInfo) > 0 || nonNilPositive(message.ReplyCount),
-		ReplyCount:    message.ReplyCount,
+		IsThreadRoot:  len(message.ThreadRootInfo) > 0 || nonNilPositive(replyCount),
+		ReplyCount:    replyCount,
 	}
 }
 
@@ -115,12 +121,12 @@ func RenderInspectedMessage(w io.Writer, message InspectedMessage) error {
 	return nil
 }
 
-func shapeReactions(rawReactions []map[string]any) []reactions.Summary {
+func shapeReactions(rawReactions []map[string]any) []ReactionSummary {
 	if len(rawReactions) == 0 {
 		return nil
 	}
 
-	shaped := make([]reactions.Summary, 0, len(rawReactions))
+	shaped := make([]ReactionSummary, 0, len(rawReactions))
 	for _, rawReaction := range rawReactions {
 		emoji := firstNonEmpty(
 			mapString(rawReaction, "emoji"),
@@ -131,7 +137,7 @@ func shapeReactions(rawReactions []map[string]any) []reactions.Summary {
 			continue
 		}
 
-		summary := reactions.Summary{
+		summary := ReactionSummary{
 			Emoji: emoji,
 			Count: mapInt(rawReaction, "count"),
 		}
@@ -253,6 +259,10 @@ func mapBoolPtr(source map[string]any, key string) (*bool, bool) {
 
 func nonNilPositive(value *int) bool {
 	return value != nil && *value > 0
+}
+
+func ptrInt(value int) *int {
+	return &value
 }
 
 func firstNonEmpty(values ...string) string {

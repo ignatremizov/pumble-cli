@@ -113,6 +113,14 @@ func executeSharedUpload(ctx context.Context, repository SharedUploadRepository,
 func resolveUploadSource(ctx context.Context, service SessionResolutionService) (SessionSource, *output.SessionSource, error) {
 	source, err := service.ResolveUploadSource(ctx)
 	if err != nil {
+		var appErr *coreerrors.Error
+		if coreerrors.As(err, &appErr) {
+			if appErr.Details == nil {
+				appErr.Details = map[string]any{}
+			}
+			appErr.Details["uploadStage"] = string(UploadStageResolveSession)
+			return SessionSource{}, nil, appErr
+		}
 		return SessionSource{}, nil, coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCredentialMissing, coreerrors.StageAuth, "compatible local session for file upload is required"),
 			map[string]any{"uploadStage": string(UploadStageResolveSession)},

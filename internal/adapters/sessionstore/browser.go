@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -179,29 +180,48 @@ func loadChromiumState(leveldbDir string) (map[string]any, error) {
 }
 
 func copyToTemp(path string) (string, func(), error) {
-	source, err := os.Open(path)
+	baseName := filepath.Base(path)
+	tmpDir, err := os.MkdirTemp("", "pumble-cli-sqlite-*")
 	if err != nil {
 		return "", nil, err
 	}
-	defer func() { _ = source.Close() }()
+	copyOne := func(sourcePath, destPath string) error {
+		source, err := os.Open(sourcePath)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = source.Close() }()
 
-	tmpFile, err := os.CreateTemp("", "pumble-cli-*")
-	if err != nil {
+		dest, err := os.Create(destPath)
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(dest, source); err != nil {
+			_ = dest.Close()
+			return err
+		}
+		return dest.Close()
+	}
+	tmpPath := filepath.Join(tmpDir, baseName)
+	if err := copyOne(path, tmpPath); err != nil {
+		_ = os.RemoveAll(tmpDir)
 		return "", nil, err
 	}
-	if _, err := io.Copy(tmpFile, source); err != nil {
-		_ = tmpFile.Close()
-		_ = os.Remove(tmpFile.Name())
-		return "", nil, err
+	for _, suffix := range []string{"-wal", "-shm"} {
+		sidecar := path + suffix
+		if _, err := os.Stat(sidecar); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			_ = os.RemoveAll(tmpDir)
+			return "", nil, err
+		}
+		if err := copyOne(sidecar, tmpPath+suffix); err != nil {
+			_ = os.RemoveAll(tmpDir)
+			return "", nil, err
+		}
 	}
-	if err := tmpFile.Close(); err != nil {
-		_ = os.Remove(tmpFile.Name())
-		return "", nil, err
-	}
-	cleanup := func() {
-		_ = os.Remove(tmpFile.Name())
-	}
-	return tmpFile.Name(), cleanup, nil
+	return tmpPath, func() { _ = os.RemoveAll(tmpDir) }, nil
 }
 
 func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
@@ -225,13 +245,22 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 	if hasExpiryColumn {
 		expiryExpr = "expires_utc"
 	}
+	valueExpr := "value, ''"
+	hasEncryptedValueColumn, err := sqliteTableHasColumn(db, table, "encrypted_value")
+	if err != nil {
+		return "", err
+	}
+	if hasEncryptedValueColumn {
+		valueExpr = "value, encrypted_value"
+	}
 	query := fmt.Sprintf(
-		`select name, value, host_key, %s from %s where host_key = ? or host_key = ? order by case when host_key = ? then 0 else 1 end asc, length(host_key) asc, name asc`,
+		`select name, %s, host_key, %s from %s where host_key = ? or host_key = ? order by case when host_key = ? then 0 else 1 end asc, length(host_key) asc, name asc`,
+		valueExpr,
 		expiryExpr,
 		table,
 	)
 	if table == "moz_cookies" {
-		query = fmt.Sprintf(`select name, value, host, %s from moz_cookies where host = ? or host = ? order by case when host = ? then 0 else 1 end asc, length(host) asc, name asc`, expiryExpr)
+		query = fmt.Sprintf(`select name, value, '', host, %s from moz_cookies where host = ? or host = ? order by case when host = ? then 0 else 1 end asc, length(host) asc, name asc`, expiryExpr)
 	}
 	rows, err := db.Query(query, host, "."+host, host)
 	if err != nil {
@@ -241,23 +270,29 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 
 	pairs := make([]string, 0)
 	seenNames := make(map[string]struct{})
+	encryptedNames := make([]string, 0)
 	for rows.Next() {
-		var name, value, hostKey string
+		var name, value, encryptedValue, hostKey string
 		var expiresUTC sql.NullInt64
-		if err := rows.Scan(&name, &value, &hostKey, &expiresUTC); err != nil {
+		if err := rows.Scan(&name, &value, &encryptedValue, &hostKey, &expiresUTC); err != nil {
 			return "", err
-		}
-		if strings.TrimSpace(value) == "" {
-			continue
-		}
-		if expiresUTC.Valid && cookieExpired(expiresUTC.Int64) {
-			continue
 		}
 		name = strings.TrimSpace(name)
 		if name == "" {
 			continue
 		}
 		if _, ok := seenNames[name]; ok {
+			continue
+		}
+		if expiresUTC.Valid && cookieExpired(expiresUTC.Int64) {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		if value == "" && strings.TrimSpace(encryptedValue) != "" {
+			encryptedNames = append(encryptedNames, name)
+			continue
+		}
+		if value == "" {
 			continue
 		}
 		seenNames[name] = struct{}{}
@@ -267,6 +302,9 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 		return "", err
 	}
 	if len(pairs) == 0 {
+		if len(encryptedNames) > 0 {
+			return "", fmt.Errorf("matching browser cookies are encrypted and unsupported: %s", strings.Join(encryptedNames, ", "))
+		}
 		return "", errors.New("no matching cookies found")
 	}
 	return strings.Join(pairs, "; "), nil

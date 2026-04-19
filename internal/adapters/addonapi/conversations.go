@@ -30,11 +30,6 @@ type getChannelResponse struct {
 
 // ListConversations returns visible channels, direct messages, and DM groups.
 func (client *Client) ListConversations(ctx context.Context) ([]discovery.Conversation, error) {
-	usersByID, err := client.listUsersByID(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	request, err := client.NewRequest(ctx, http.MethodGet, "/listChannels", nil, nil)
 	if err != nil {
 		return nil, err
@@ -43,6 +38,11 @@ func (client *Client) ListConversations(ctx context.Context) ([]discovery.Conver
 	var response []listConversationEnvelope
 	if err := client.DoJSON(request, &response); err != nil {
 		return nil, err
+	}
+
+	usersByID, err := client.listUsersByID(ctx)
+	if err != nil {
+		usersByID = nil
 	}
 
 	conversations := make([]discovery.Conversation, 0, len(response))

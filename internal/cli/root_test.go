@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -200,7 +201,7 @@ func TestNewAddonClientPreservesSavedAPIBaseURLUnderFlagOverride(t *testing.T) {
 	}
 }
 
-func TestNewAddonClientEnvAuthIgnoresBrokenSavedProfileMetadata(t *testing.T) {
+func TestNewAddonClientEnvAuthRejectsBrokenSavedProfileMetadata(t *testing.T) {
 	t.Parallel()
 
 	configDir := filepath.Join(t.TempDir(), "pumble-cli")
@@ -215,7 +216,7 @@ func TestNewAddonClientEnvAuthIgnoresBrokenSavedProfileMetadata(t *testing.T) {
 		t.Fatalf("Chmod(profile) error = %v", err)
 	}
 
-	client, credentials, err := newAddonClient(&CommandContext{
+	_, _, err := newAddonClient(&CommandContext{
 		Context: context.Background(),
 		Streams: IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}},
 		Options: &GlobalOptions{
@@ -224,14 +225,11 @@ func TestNewAddonClientEnvAuthIgnoresBrokenSavedProfileMetadata(t *testing.T) {
 			APIKeyProvided: true,
 		},
 	})
-	if err != nil {
-		t.Fatalf("newAddonClient() error = %v", err)
+	if err == nil {
+		t.Fatal("newAddonClient() error = nil, want saved-profile validation failure")
 	}
-	if credentials.Source.Kind != auth.CredentialSourceEnv {
-		t.Fatalf("credentials.Source.Kind = %q, want %q", credentials.Source.Kind, auth.CredentialSourceEnv)
-	}
-	if client.BaseURL() != auth.DefaultAPIBaseURL {
-		t.Fatalf("client.BaseURL() = %q, want default %q when saved profile metadata is unreadable", client.BaseURL(), auth.DefaultAPIBaseURL)
+	if !strings.Contains(err.Error(), "0600") {
+		t.Fatalf("newAddonClient() error = %q, want saved-profile permission failure", err.Error())
 	}
 }
 

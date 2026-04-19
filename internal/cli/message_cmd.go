@@ -426,15 +426,8 @@ func sendMode(commandContext *CommandContext) output.Mode {
 }
 
 func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client, emails []string, userIDs []string) (targeting.ParticipantRef, error) {
-	conversations, err := client.ListConversations(ctx)
-	if err != nil {
-		return targeting.ParticipantRef{}, err
-	}
-
-	users, err := client.ListUsers(ctx)
-	if err != nil {
-		return targeting.ParticipantRef{}, err
-	}
+	conversations, _ := client.ListConversations(ctx)
+	users, _ := client.ListUsers(ctx)
 
 	usersByID := make(map[string]discovery.User, len(users))
 	for _, user := range users {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+	"github.com/ignat/pumble-cli/internal/core/messaging"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
@@ -75,7 +76,7 @@ func (result MutationResult) RenderHuman(w io.Writer) error {
 // Repository performs live reaction mutations against one explicit message reference.
 type Repository interface {
 	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
-	EnsureVisibleMessage(ctx context.Context, messageRef targeting.MessageReference) error
+	FetchMessage(ctx context.Context, selector messaging.ChannelSelector, messageID string) (messaging.SourceMessage, error)
 	AddReaction(ctx context.Context, messageRef targeting.MessageReference, emoji string) error
 	RemoveReaction(ctx context.Context, messageRef targeting.MessageReference, emoji string) error
 }
@@ -217,9 +218,15 @@ func resolveCanonicalMessageReference(
 			map[string]any{"messageId": trimmedMessageID, "channelId": resolvedChannelID, "channel": resolvedChannelName},
 		)
 	}
-	messageRef := *resolution.MessageRef
-	if err := repository.EnsureVisibleMessage(ctx, messageRef); err != nil {
+	selector := messaging.ChannelSelector{ChannelName: resolvedChannelName}
+	if resolvedChannelID != "" {
+		selector = messaging.ChannelSelector{ChannelID: resolvedChannelID}
+	}
+	sourceMessage, err := repository.FetchMessage(ctx, selector, trimmedMessageID)
+	if err != nil {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
 	}
+	messageRef := messaging.ShapeResolvedMessageReference(sourceMessage, channel)
+	resolution.MessageRef = &messageRef
 	return resolution, messageRef, nil
 }

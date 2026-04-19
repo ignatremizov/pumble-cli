@@ -26,12 +26,23 @@ func (resolver stubChannelTargetResolver) ResolveTargetInput(context.Context, st
 
 type stubChannelSendRepository struct {
 	conversations []discovery.Conversation
+	getChannel    discovery.Conversation
 	sendCalls     int
 	lastSelector  messaging.ChannelSelector
 	lastText      string
 	sendResult    messaging.SourceMessage
 	sendErr       error
 	listErr       error
+}
+
+func (repository *stubChannelSendRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
+	if repository.getChannel.Kind != "" || repository.getChannel.ChannelID != "" || repository.getChannel.ChannelName != "" || repository.getChannel.ConversationID != "" {
+		return repository.getChannel, nil
+	}
+	if len(repository.conversations) > 0 {
+		return repository.conversations[0], nil
+	}
+	return discovery.Conversation{}, nil
 }
 
 func (repository *stubChannelSendRepository) ListConversations(context.Context) ([]discovery.Conversation, error) {

@@ -149,8 +149,31 @@ func ResolveCanonicalMessageReference(ctx context.Context, repository interface 
 			},
 		)
 	}
-	if _, err := repository.FetchMessage(ctx, canonicalResolvedChannelSelector(resolvedChannel), trimmedMessageID); err != nil {
+	sourceMessage, err := repository.FetchMessage(ctx, canonicalResolvedChannelSelector(resolvedChannel), trimmedMessageID)
+	if err != nil {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
 	}
-	return resolution, *resolution.MessageRef, nil
+	messageRef := ShapeResolvedMessageReference(sourceMessage, resolvedChannel)
+	resolution.MessageRef = &messageRef
+	return resolution, messageRef, nil
+}
+
+// ShapeResolvedMessageReference builds one canonical message reference from the fetched message payload.
+func ShapeResolvedMessageReference(message SourceMessage, channel discovery.Conversation) targeting.MessageReference {
+	messageRef := targeting.MessageReference{
+		MessageID:        strings.TrimSpace(message.ID),
+		ConversationKind: "channel",
+		ChannelID:        strings.TrimSpace(channel.ChannelID),
+		ChannelName:      strings.TrimSpace(channel.ChannelName),
+		AuthorUserID:     strings.TrimSpace(message.Author),
+		SentAt:           parseMessageTime(message.Timestamp, message.TimestampMilli),
+	}
+	if threadRootID := firstNonEmpty(
+		mapString(message.ThreadReplyInfo, "threadRootId"),
+		mapString(message.ThreadReplyInfo, "threadRootMessageId"),
+	); threadRootID != "" {
+		messageRef.ConversationKind = "thread_reply"
+		messageRef.ThreadRootMessageID = threadRootID
+	}
+	return messageRef
 }

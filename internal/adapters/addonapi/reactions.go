@@ -6,19 +6,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/ignat/pumble-cli/internal/core/messaging"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
-
-// EnsureVisibleMessage verifies that one message reference is still visible through the addon API.
-func (client *Client) EnsureVisibleMessage(ctx context.Context, messageRef targeting.MessageReference) error {
-	selector := messaging.ChannelSelector{ChannelName: strings.TrimSpace(messageRef.ChannelName)}
-	if channelID := strings.TrimSpace(messageRef.ChannelID); channelID != "" {
-		selector = messaging.ChannelSelector{ChannelID: channelID}
-	}
-	_, err := client.FetchMessage(ctx, selector, strings.TrimSpace(messageRef.MessageID))
-	return err
-}
 
 // AddReaction adds one reaction to one explicit message reference.
 func (client *Client) AddReaction(ctx context.Context, messageRef targeting.MessageReference, emoji string) error {

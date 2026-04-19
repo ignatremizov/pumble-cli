@@ -142,7 +142,7 @@ func newNamespaceCommand(use, short string, commandContext *CommandContext, chil
 
 func newHelpCommand(root *cobra.Command, commandContext *CommandContext) *cobra.Command {
 	return &cobra.Command{
-		Use:   "help [command]",
+		Use:   "help [command...]",
 		Short: "Help about any command",
 		Args:  cobra.ArbitraryArgs,
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -172,7 +172,7 @@ func newHelpCommand(root *cobra.Command, commandContext *CommandContext) *cobra.
 func writeHelpEnvelope(w interface{ Write([]byte) (int, error) }, command string, mode output.Mode, target *cobra.Command) error {
 	payload := map[string]any{
 		"topic":                command,
-		"usage":                target.UseLine(),
+		"usage":                normalizedCommandUsage(target),
 		"short":                target.Short,
 		"availableSubcommands": visibleCommandNames(target.Commands()),
 	}
@@ -184,6 +184,27 @@ func writeHelpEnvelope(w interface{ Write([]byte) (int, error) }, command string
 	raw = append(raw, '\n')
 	_, err = w.Write(raw)
 	return err
+}
+
+func normalizedCommandUsage(target *cobra.Command) string {
+	if target == nil {
+		return "pumble"
+	}
+
+	commandPath := strings.TrimSpace(target.CommandPath())
+	if commandPath == "" {
+		commandPath = "pumble"
+	}
+	use := strings.TrimSpace(target.Use)
+	if use == "" {
+		return commandPath
+	}
+
+	fields := strings.Fields(use)
+	if len(fields) <= 1 {
+		return commandPath
+	}
+	return commandPath + " " + strings.Join(fields[1:], " ")
 }
 
 func writePlaceholderEnvelope(w interface{ Write([]byte) (int, error) }, command string, mode output.Mode, subcommands []*cobra.Command) error {
@@ -452,9 +473,7 @@ func newAddonClient(commandContext *CommandContext) (*addonapi.Client, auth.Acti
 	if credentials.Profile == nil {
 		profile, profileErr := loadOptionalSavedProfile(commandContext.Context, store)
 		if profileErr != nil {
-			if credentials.Source.Kind == auth.CredentialSourceSaved {
-				return nil, auth.ActiveCredentials{}, profileErr
-			}
+			return nil, auth.ActiveCredentials{}, profileErr
 		} else if profile != nil {
 			credentials.Profile = profile
 		}

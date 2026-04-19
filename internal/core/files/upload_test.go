@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ignat/pumble-cli/internal/core/discovery"
@@ -84,6 +85,25 @@ func (repository *stubChannelUploadRepository) ListConversations(context.Context
 		ChannelID:   "c_123",
 		ChannelName: "bot",
 	}}, nil
+}
+
+func (repository *stubChannelUploadRepository) GetChannel(_ context.Context, channelID, channelName string) (discovery.Conversation, error) {
+	return repository.getChannel(channelID, channelName)
+}
+
+func (repository *stubChannelUploadRepository) getChannel(channelID, channelName string) (discovery.Conversation, error) {
+	if len(repository.conversations) > 0 {
+		for _, conversation := range repository.conversations {
+			if channelID != "" && conversation.ChannelID == channelID {
+				return conversation, nil
+			}
+			if channelName != "" && strings.EqualFold(conversation.ChannelName, channelName) {
+				return conversation, nil
+			}
+		}
+		return discovery.Conversation{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid")
+	}
+	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
 }
 
 func (repository *stubChannelUploadRepository) GetUploadToken(context.Context, files.SessionSource, files.LocalInput) (string, error) {
@@ -612,6 +632,10 @@ type channelUploadRepositoryError struct {
 
 func (channelUploadRepositoryError) ListConversations(context.Context) ([]discovery.Conversation, error) {
 	return []discovery.Conversation{{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}}, nil
+}
+
+func (channelUploadRepositoryError) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
+	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
 }
 
 func (repository channelUploadRepositoryError) GetUploadToken(context.Context, files.SessionSource, files.LocalInput) (string, error) {

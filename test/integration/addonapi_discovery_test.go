@@ -16,6 +16,7 @@ import (
 	"github.com/ignat/pumble-cli/internal/adapters/configstore"
 	"github.com/ignat/pumble-cli/internal/cli"
 	"github.com/ignat/pumble-cli/internal/core/auth"
+	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/messaging"
 )
@@ -489,7 +490,7 @@ func TestCLIConversationListRejectsInvalidKindLocally(t *testing.T) {
 	}
 }
 
-func TestListConversationsFailsWhenUserEnrichmentIsUnavailable(t *testing.T) {
+func TestListConversationsFallsBackWhenUserEnrichmentIsUnavailable(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -512,9 +513,21 @@ func TestListConversationsFailsWhenUserEnrichmentIsUnavailable(t *testing.T) {
 		},
 	})
 
-	_, err := client.ListConversations(context.Background())
-	if err == nil {
-		t.Fatal("ListConversations() error = nil, want enrichment failure surfaced")
+	conversations, err := client.ListConversations(context.Background())
+	if err != nil {
+		t.Fatalf("ListConversations() error = %v", err)
+	}
+	if len(conversations) != 2 {
+		t.Fatalf("ListConversations() conversations = %d, want 2 visible conversations", len(conversations))
+	}
+	if conversations[0].Kind != discovery.ConversationKindChannel {
+		t.Fatalf("ListConversations() first kind = %q, want %q", conversations[0].Kind, discovery.ConversationKindChannel)
+	}
+	if conversations[1].Kind != discovery.ConversationKindDM {
+		t.Fatalf("ListConversations() second kind = %q, want %q", conversations[1].Kind, discovery.ConversationKindDM)
+	}
+	if len(conversations[1].Participants) != 2 {
+		t.Fatalf("ListConversations() DM participants = %d, want 2 entries with fallback IDs", len(conversations[1].Participants))
 	}
 }
 

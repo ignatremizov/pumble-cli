@@ -18,6 +18,7 @@ type ChannelTargetInputResolver interface {
 
 // SendChannelRepository resolves visible channels and performs live channel sends.
 type SendChannelRepository interface {
+	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
 	ListConversations(ctx context.Context) ([]discovery.Conversation, error)
 	SendChannelMessage(ctx context.Context, selector ChannelSelector, text string) (SourceMessage, error)
 }
@@ -136,36 +137,6 @@ func (service SendChannelService) Send(ctx context.Context, request SendChannelR
 	return result, nil
 }
 
-func resolveExactVisibleChannel(conversations []discovery.Conversation, selector ChannelSelector) (discovery.Conversation, error) {
-	channelID := strings.TrimSpace(selector.ChannelID)
-	channelName := strings.TrimSpace(selector.ChannelName)
-	if channelID == "" && channelName == "" {
-		return discovery.Conversation{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "exactly one channel selector is required")
-	}
-	for _, conversation := range conversations {
-		if conversation.Kind != discovery.ConversationKindChannel {
-			continue
-		}
-		if channelID != "" && strings.TrimSpace(conversation.ChannelID) == channelID {
-			return conversation, nil
-		}
-		if channelName != "" && strings.EqualFold(strings.TrimSpace(conversation.ChannelName), channelName) {
-			return conversation, nil
-		}
-	}
-	return discovery.Conversation{}, coreerrors.WithDetails(
-		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
-		map[string]any{"input": firstNonEmpty(channelID, channelName), "inputKind": firstNonEmpty(mapInputKind(channelID != "", "channelId"), mapInputKind(channelName != "", "channelName"))},
-	)
-}
-
-func mapInputKind(ok bool, kind string) string {
-	if ok {
-		return kind
-	}
-	return ""
-}
-
 func (service SendChannelService) resolveInput(ctx context.Context, request SendChannelRequest) (targeting.ResolutionResult, string, error) {
 	target := strings.TrimSpace(request.Target)
 	selector := request.Channel
@@ -257,15 +228,24 @@ func (service SendChannelService) resolveInput(ctx context.Context, request Send
 
 func (service SendChannelService) resolveVisibleChannel(ctx context.Context, resolution targeting.ResolutionResult, query string) (discovery.Conversation, error) {
 	if resolution.InputKind == "channelId" || resolution.InputKind == "channelName" {
-		conversations, err := service.Repository.ListConversations(ctx)
+		channel, err := service.Repository.GetChannel(
+			ctx,
+			firstIf(resolution.InputKind == "channelId", resolution.Input),
+			firstIf(resolution.InputKind == "channelName", resolution.Input),
+		)
 		if err != nil {
 			return discovery.Conversation{}, err
 		}
-		channel, err := resolveExactVisibleChannel(conversations, ChannelSelector{
-			ChannelID:   firstIf(resolution.InputKind == "channelId", resolution.Input),
-			ChannelName: firstIf(resolution.InputKind == "channelName", resolution.Input),
-		})
-		if err != nil {
+		if channel.Kind != discovery.ConversationKindChannel {
+			return discovery.Conversation{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel send requires a resolved channel"),
+				map[string]any{
+					"kind":           string(channel.Kind),
+					"conversationId": strings.TrimSpace(channel.ConversationID),
+				},
+			)
+		}
+		if err := ensureResolutionMatchesSelector(resolution, channel); err != nil {
 			return discovery.Conversation{}, err
 		}
 		return channel, nil

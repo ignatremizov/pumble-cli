@@ -193,6 +193,12 @@ func validatePrivateFile(path string) error {
 			map[string]any{"path": path, "mode": fmt.Sprintf("%#o", info.Mode().Perm())},
 		)
 	}
+	if !info.Mode().IsRegular() {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "saved profile must be a regular file"),
+			map[string]any{"path": path, "mode": info.Mode().String()},
+		)
+	}
 	if err := validateLocalOwnership(path, info); err != nil {
 		return err
 	}

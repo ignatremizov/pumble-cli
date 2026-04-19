@@ -24,6 +24,11 @@ func (uploader ChannelMessageUploader) ListConversations(ctx context.Context) ([
 	return uploader.Addon.ListConversations(ctx)
 }
 
+// GetChannel resolves one visible channel by exact selector.
+func (uploader ChannelMessageUploader) GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error) {
+	return uploader.Addon.GetChannel(ctx, channelID, channelName)
+}
+
 // SendChannelUploadedMessage finalizes the validated channel-message upload flow.
 func (uploader ChannelMessageUploader) SendChannelUploadedMessage(
 	ctx context.Context,

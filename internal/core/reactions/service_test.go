@@ -8,6 +8,7 @@ import (
 
 	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+	"github.com/ignat/pumble-cli/internal/core/messaging"
 	"github.com/ignat/pumble-cli/internal/core/reactions"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
@@ -29,12 +30,12 @@ func (repository *stubRepository) GetChannel(context.Context, string, string) (d
 	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
 }
 
-func (repository *stubRepository) EnsureVisibleMessage(_ context.Context, _ targeting.MessageReference) error {
+func (repository *stubRepository) FetchMessage(_ context.Context, _ messaging.ChannelSelector, _ string) (messaging.SourceMessage, error) {
 	repository.fetchCalls++
 	if repository.fetchErr != nil {
-		return repository.fetchErr
+		return messaging.SourceMessage{}, repository.fetchErr
 	}
-	return nil
+	return messaging.SourceMessage{ID: "m_123"}, nil
 }
 
 func (repository *stubRepository) AddReaction(_ context.Context, messageRef targeting.MessageReference, emoji string) error {

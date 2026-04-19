@@ -170,15 +170,29 @@ func toResolvedTarget(entry Entry) targeting.ResolvedTarget {
 		target.ChannelID = entry.CanonicalChannelID
 		target.ChannelName = entry.CanonicalChannelName
 		if target.DisplayLabel == "" {
-			target.DisplayLabel = "#" + entry.CanonicalChannelName
+			switch {
+			case entry.CanonicalChannelName != "":
+				target.DisplayLabel = "#" + entry.CanonicalChannelName
+			case entry.CanonicalChannelID != "":
+				target.DisplayLabel = entry.CanonicalChannelID
+			}
 		}
 	default:
 		target.Kind = targeting.TargetUser
 		target.UserID = entry.CanonicalUserID
 		target.Email = entry.CanonicalEmail
 		if target.DisplayLabel == "" {
-			target.DisplayLabel = entry.CanonicalEmail
+			target.DisplayLabel = firstNonEmpty(entry.CanonicalEmail, entry.CanonicalUserID)
 		}
 	}
 	return target
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
 }
