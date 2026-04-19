@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/ignat/pumble-cli/internal/adapters/configstore"
+	"github.com/ignat/pumble-cli/internal/core/alias"
 	"github.com/ignat/pumble-cli/internal/core/auth"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
@@ -173,6 +176,136 @@ func TestFileUploadTargetUserIDFailsOnLocalFileBeforeAddonAuth(t *testing.T) {
 	}
 	if envelope.Error.Stage != "local_fs" {
 		t.Fatalf("error.stage = %q, want %q to prove auth was not required first", envelope.Error.Stage, "local_fs")
+	}
+}
+
+func TestFileUploadTargetEmailResolvesBeforeSessionFailure(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/listUsers":
+			_, _ = w.Write([]byte(`[{"id":"u_123","email":"ann@example.com","name":"Ann Morrison"}]`))
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	configDir := t.TempDir()
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  server.URL,
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+
+	filePath := filepath.Join(t.TempDir(), "design.pdf")
+	if err := os.WriteFile(filePath, []byte("pdf"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"file", "upload",
+		"--target", "ann@example.com",
+		"--file", filePath,
+		"--text", "hello",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode != 5 {
+		t.Fatalf("Execute() exitCode = %d, want 5 for session-backed auth-stage failure after target lookup", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		CredentialSource *string `json:"credentialSource"`
+		Error            struct {
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.CredentialSource == nil || *envelope.CredentialSource != "saved" {
+		t.Fatalf("credentialSource = %#v, want saved", envelope.CredentialSource)
+	}
+	if envelope.Error.Stage != "upload" {
+		t.Fatalf("error.stage = %q, want upload after visible-user lookup succeeds and session resolution fails", envelope.Error.Stage)
+	}
+}
+
+func TestFileUploadTargetEmailAliasResolvesBeforeSessionFailure(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/listUsers":
+			_, _ = w.Write([]byte(`[{"id":"u_123","email":"ann@example.com","name":"Ann Morrison"}]`))
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	configDir := t.TempDir()
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  server.URL,
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+	if err := store.SaveAliases(context.Background(), alias.Catalog{
+		Entries: []alias.Entry{{
+			Alias:           "ann",
+			NormalizedAlias: "ann",
+			Kind:            alias.KindUser,
+			CanonicalEmail:  "ann@example.com",
+			DisplayName:     "Ann Morrison",
+		}},
+	}); err != nil {
+		t.Fatalf("SaveAliases() error = %v", err)
+	}
+
+	filePath := filepath.Join(t.TempDir(), "design.pdf")
+	if err := os.WriteFile(filePath, []byte("pdf"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"file", "upload",
+		"--target", "ann",
+		"--file", filePath,
+		"--text", "hello",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode != 5 {
+		t.Fatalf("Execute() exitCode = %d, want 5 for session-backed auth-stage failure after alias-backed lookup", exitCode)
+	}
+
+	var envelope struct {
+		CredentialSource *string `json:"credentialSource"`
+		Error            struct {
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.CredentialSource == nil || *envelope.CredentialSource != "saved" {
+		t.Fatalf("credentialSource = %#v, want saved", envelope.CredentialSource)
+	}
+	if envelope.Error.Stage != "upload" {
+		t.Fatalf("error.stage = %q, want upload after alias-backed visible-user lookup succeeds and session resolution fails", envelope.Error.Stage)
 	}
 }
 

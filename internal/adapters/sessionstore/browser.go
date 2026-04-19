@@ -300,6 +300,8 @@ func cookieExpired(rawExpiry int64) bool {
 	}
 	now := time.Now()
 	switch {
+	case rawExpiry > 11_644_473_600_000_000:
+		return rawExpiry-11_644_473_600_000_000 <= now.UnixMicro()
 	case rawExpiry > 1_000_000_000_000:
 		return rawExpiry <= now.UnixMicro()
 	case rawExpiry > 10_000_000_000:

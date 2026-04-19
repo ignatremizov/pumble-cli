@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,11 +14,15 @@ import (
 
 // Downloader retrieves one file-host URL with an authenticated cookie header.
 type Downloader struct {
-	HTTPClient *http.Client
+	HTTPClient   *http.Client
+	AllowedHosts []string
 }
 
 // Download writes one authenticated file-host response to outputPath.
 func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader, outputPath string) error {
+	if err := downloader.validateDownloadURL(fileURL); err != nil {
+		return err
+	}
 	tempFile, err := os.CreateTemp(filepath.Dir(outputPath), ".pumble-download-*")
 	if err != nil {
 		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to create download destination", err)
@@ -72,4 +77,29 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 	}
 	success = true
 	return nil
+}
+
+func (downloader Downloader) validateDownloadURL(rawURL string) error {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageDownload, "selected file does not expose a valid authenticated file-host locator", err)
+	}
+	host := strings.TrimSpace(parsed.Hostname())
+	if host == "" {
+		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageDownload, "selected file does not expose a valid authenticated file-host locator")
+	}
+
+	allowedHosts := downloader.AllowedHosts
+	if len(allowedHosts) == 0 {
+		allowedHosts = []string{"files.pumble.com"}
+	}
+	for _, allowedHost := range allowedHosts {
+		if strings.EqualFold(host, strings.TrimSpace(allowedHost)) {
+			return nil
+		}
+	}
+	return coreerrors.WithDetails(
+		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageDownload, "selected file does not expose an authenticated file-host locator"),
+		map[string]any{"host": host},
+	)
 }

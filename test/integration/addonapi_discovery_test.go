@@ -344,6 +344,114 @@ func TestCLIMessageSearchUsesOneCanonicalResolvedSelectorDownstream(t *testing.T
 	}
 }
 
+func TestCLIMessageHistoryFailurePreservesCredentialSource(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/getChannel":
+			writeJSON(t, w, loadFixture(t, "get_channel.json"))
+		case "/listMessages":
+			http.Error(w, `{"message":"boom"}`, http.StatusBadGateway)
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	configDir := t.TempDir()
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  server.URL,
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := cli.Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"message", "history",
+		"--channel-name", "bot",
+		"--limit", "20",
+		"--json",
+	}, cli.IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode == 0 {
+		t.Fatalf("Execute() exitCode = %d, want non-zero failure", exitCode)
+	}
+
+	var envelope struct {
+		CredentialSource *string `json:"credentialSource"`
+		Error            struct {
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.CredentialSource == nil || *envelope.CredentialSource != "saved" {
+		t.Fatalf("credentialSource = %#v, want saved", envelope.CredentialSource)
+	}
+	if envelope.Error.Stage == "" {
+		t.Fatalf("error.stage empty, want populated failure envelope")
+	}
+}
+
+func TestCLIMessageSearchFailurePreservesCredentialSource(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/getChannel":
+			writeJSON(t, w, loadFixture(t, "get_channel.json"))
+		case "/searchMessages":
+			http.Error(w, `{"message":"boom"}`, http.StatusBadGateway)
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	configDir := t.TempDir()
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  server.URL,
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := cli.Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"message", "search",
+		"--channel-name", "bot",
+		"--query", "deploy",
+		"--json",
+	}, cli.IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode == 0 {
+		t.Fatalf("Execute() exitCode = %d, want non-zero failure", exitCode)
+	}
+
+	var envelope struct {
+		CredentialSource *string `json:"credentialSource"`
+		Error            struct {
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.CredentialSource == nil || *envelope.CredentialSource != "saved" {
+		t.Fatalf("credentialSource = %#v, want saved", envelope.CredentialSource)
+	}
+	if envelope.Error.Stage == "" {
+		t.Fatalf("error.stage empty, want populated failure envelope")
+	}
+}
+
 func TestCLIConversationListRejectsInvalidKindLocally(t *testing.T) {
 	t.Parallel()
 

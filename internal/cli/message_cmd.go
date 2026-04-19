@@ -219,7 +219,7 @@ func newMessageHistoryCommand(commandContext *CommandContext) *cobra.Command {
 				Limit:   limit,
 			})
 			if err != nil {
-				return err
+				return commandFailure(err, output.ModeInspect, output.CredentialSourceValue(string(credentials.Source.Kind)))
 			}
 
 			return renderCommandResult(commandContext, "message history", output.ModeInspect, string(credentials.Source.Kind), result)
@@ -268,7 +268,7 @@ func newMessageSearchCommand(commandContext *CommandContext) *cobra.Command {
 				Query:   trimmedQuery,
 			})
 			if err != nil {
-				return err
+				return commandFailure(err, output.ModeInspect, output.CredentialSourceValue(string(credentials.Source.Kind)))
 			}
 
 			return renderCommandResult(commandContext, "message search", output.ModeInspect, string(credentials.Source.Kind), result)

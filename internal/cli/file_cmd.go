@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -11,6 +12,7 @@ import (
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/files"
 	"github.com/ignat/pumble-cli/internal/core/output"
+	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
 func newFileCommand(commandContext *CommandContext) *cobra.Command {
@@ -152,7 +154,11 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 						return commandFailure(err, output.ModeLive, nil)
 					}
 				}
-				if strings.TrimSpace(email) != "" {
+				needsAddonLookup, err := directMessageUploadNeedsAddonLookup(commandContext.Context, aliasResolver, email, target)
+				if err != nil {
+					return commandFailure(err, output.ModeLive, credentialSource)
+				}
+				if strings.TrimSpace(email) != "" || needsAddonLookup {
 					addon, credentials, err := newAddonClient(commandContext)
 					if err != nil {
 						return commandFailure(err, output.ModeLive, nil)
@@ -228,6 +234,35 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 	_ = command.MarkFlagRequired("file")
 	_ = command.MarkFlagRequired("text")
 	return command
+}
+
+func directMessageUploadNeedsAddonLookup(
+	ctx context.Context,
+	aliasResolver files.DirectMessageUploadTargetResolver,
+	email string,
+	target string,
+) (bool, error) {
+	if strings.TrimSpace(email) != "" {
+		return true, nil
+	}
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return false, nil
+	}
+	if parsed := (targeting.Parser{}).ParseTarget(target); parsed.Status == targeting.StatusResolved && parsed.Selected.Kind == targeting.TargetUser && strings.TrimSpace(parsed.Selected.UserID) != "" {
+		return false, nil
+	}
+	if aliasResolver == nil {
+		return true, nil
+	}
+	resolution, err := aliasResolver.ResolveTargetInput(ctx, target)
+	if err != nil {
+		return false, err
+	}
+	if resolution.Status != targeting.StatusResolved {
+		return false, nil
+	}
+	return strings.TrimSpace(resolution.Selected.UserID) == "", nil
 }
 
 func uploadTargetKind(
