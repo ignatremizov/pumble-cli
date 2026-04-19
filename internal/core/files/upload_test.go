@@ -102,13 +102,18 @@ func (repository *stubChannelUploadRepository) SendChannelUploadedMessage(contex
 	return targeting.MessageReference{MessageID: "m_123", ConversationKind: "channel", ChannelID: "c_123", ChannelName: "bot"}, nil
 }
 
-type stubThreadUploadRepository struct{}
+type stubThreadUploadRepository struct {
+	message files.SourceMessageSnapshot
+}
 
 func (stubThreadUploadRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
 	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
 }
 
-func (stubThreadUploadRepository) FetchMessage(context.Context, string, string, string) (files.SourceMessageSnapshot, error) {
+func (repository stubThreadUploadRepository) FetchMessage(context.Context, string, string, string) (files.SourceMessageSnapshot, error) {
+	if repository.message.ID != "" || repository.message.ThreadRootMessageID != "" {
+		return repository.message, nil
+	}
 	return files.SourceMessageSnapshot{ID: "m_root", ChannelID: "c_123"}, nil
 }
 
@@ -125,12 +130,16 @@ func (stubThreadUploadRepository) CompleteUpload(context.Context, files.SessionS
 }
 
 func (stubThreadUploadRepository) SendThreadReplyUploadedMessage(_ context.Context, _ files.SessionSource, messageRef targeting.MessageReference, _ string, _ files.Reference) (targeting.MessageReference, error) {
+	threadRootID := messageRef.MessageID
+	if messageRef.ThreadRootMessageID != "" {
+		threadRootID = messageRef.ThreadRootMessageID
+	}
 	return targeting.MessageReference{
 		MessageID:           "m_reply",
 		ConversationKind:    "thread_reply",
 		ChannelID:           messageRef.ChannelID,
 		ChannelName:         messageRef.ChannelName,
-		ThreadRootMessageID: messageRef.MessageID,
+		ThreadRootMessageID: threadRootID,
 	}, nil
 }
 
@@ -215,6 +224,39 @@ func TestThreadReplyUploadServicePreservesThreadRoot(t *testing.T) {
 		Text:      "reply with attachment",
 		ChannelID: "c_123",
 		MessageID: "m_root",
+	})
+	if err != nil {
+		t.Fatalf("Upload() error = %v", err)
+	}
+	if result.Message.ThreadRootMessageID != "m_root" {
+		t.Fatalf("result.Message.ThreadRootMessageID = %q, want %q", result.Message.ThreadRootMessageID, "m_root")
+	}
+}
+
+func TestThreadReplyUploadServiceNormalizesReplyTargetToThreadRoot(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	service := files.ThreadReplyUploadService{
+		Repository: stubThreadUploadRepository{
+			message: files.SourceMessageSnapshot{ID: "m_child", ChannelID: "c_123", ThreadRootMessageID: "m_root"},
+		},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	result, _, err := service.Upload(context.Background(), files.ThreadReplyUploadRequest{
+		FilePath:  filePath,
+		Text:      "reply with attachment",
+		ChannelID: "c_123",
+		MessageID: "m_child",
 	})
 	if err != nil {
 		t.Fatalf("Upload() error = %v", err)

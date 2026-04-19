@@ -42,8 +42,9 @@ func (uploader ThreadReplyUploader) FetchMessage(ctx context.Context, channelID,
 		return files.SourceMessageSnapshot{}, err
 	}
 	return files.SourceMessageSnapshot{
-		ID:        message.ID,
-		ChannelID: message.ChannelID,
+		ID:                  message.ID,
+		ChannelID:           message.ChannelID,
+		ThreadRootMessageID: firstNonEmpty(mapStringValue(message.ThreadReplyInfo, "threadRootId"), mapStringValue(message.ThreadReplyInfo, "threadRootMessageId")),
 	}, nil
 }
 
@@ -56,7 +57,7 @@ func (uploader ThreadReplyUploader) SendThreadReplyUploadedMessage(
 	file files.Reference,
 ) (targeting.MessageReference, error) {
 	channelID := strings.TrimSpace(messageRef.ChannelID)
-	rootMessageID := strings.TrimSpace(messageRef.MessageID)
+	rootMessageID := firstNonEmpty(strings.TrimSpace(messageRef.ThreadRootMessageID), strings.TrimSpace(messageRef.MessageID))
 	if channelID == "" || rootMessageID == "" {
 		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "uploaded thread reply requires channelId and root messageId")
 	}
@@ -94,6 +95,9 @@ func (uploader ThreadReplyUploader) SendThreadReplyUploadedMessage(
 	if err := uploader.doJSON(draftRequest, &draft); err != nil {
 		return targeting.MessageReference{}, err
 	}
+	if strings.TrimSpace(draft.ID) == "" || strings.TrimSpace(draft.LocalID) == "" {
+		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "thread-reply upload draft response omitted required identifiers")
+	}
 
 	sendRequest, err := uploader.newWebRequest(
 		ctx,
@@ -123,6 +127,9 @@ func (uploader ThreadReplyUploader) SendThreadReplyUploadedMessage(
 	if err := uploader.doJSON(sendRequest, &response); err != nil {
 		return targeting.MessageReference{}, err
 	}
+	if strings.TrimSpace(response.ID) == "" {
+		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "thread-reply upload send response omitted message id")
+	}
 
 	return targeting.MessageReference{
 		MessageID:           strings.TrimSpace(response.ID),
@@ -131,4 +138,16 @@ func (uploader ThreadReplyUploader) SendThreadReplyUploadedMessage(
 		ChannelName:         strings.TrimSpace(messageRef.ChannelName),
 		ThreadRootMessageID: rootMessageID,
 	}, nil
+}
+
+func mapStringValue(values map[string]any, key string) string {
+	if values == nil {
+		return ""
+	}
+	raw, ok := values[key]
+	if !ok {
+		return ""
+	}
+	value, _ := raw.(string)
+	return strings.TrimSpace(value)
 }

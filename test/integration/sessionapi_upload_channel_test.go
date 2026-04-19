@@ -103,6 +103,47 @@ func TestSessionAPIChannelUploadUsesValidatedRequestShapes(t *testing.T) {
 	}
 }
 
+func TestSessionAPIChannelUploadRejectsMissingDraftOrMessageIdentifiers(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name          string
+		draftResponse string
+		sendResponse  string
+	}{
+		{name: "missing draft id", draftResponse: `{"localId":"local_draft_1"}`},
+		{name: "missing draft local id", draftResponse: `{"id":"draft_1"}`},
+		{name: "missing message id", draftResponse: `{"id":"draft_1","localId":"local_draft_1"}`, sendResponse: `{"channelId":"c_123"}`},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/workspaces/ws_123/workspaceUsers/wu_456/drafts":
+					_, _ = w.Write([]byte(testCase.draftResponse))
+				case "/workspaces/ws_123/channels/c_123/workspaceUsers/wu_456/messages":
+					_, _ = w.Write([]byte(testCase.sendResponse))
+				default:
+					t.Fatalf("unexpected path: %s", r.URL.Path)
+				}
+			}))
+			defer server.Close()
+
+			uploader := sessionapi.ChannelMessageUploader{UploadClient: sessionapi.UploadClient{WebBaseURL: server.URL}}
+			source := files.SessionSource{AuthToken: "session-token", WorkspaceID: "ws_123", WorkspaceUserID: "wu_456"}
+			file := files.Reference{FileID: "f_123", Name: "design.pdf"}
+
+			_, err := uploader.SendChannelUploadedMessage(context.Background(), source, "c_123", "bot", "latest draft", file)
+			if err == nil {
+				t.Fatal("SendChannelUploadedMessage() error = nil, want missing-identifier failure")
+			}
+		})
+	}
+}
+
 func writeFixtureUploadFile(t *testing.T) string {
 	t.Helper()
 

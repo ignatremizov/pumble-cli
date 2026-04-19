@@ -117,6 +117,13 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 	if request.Preview {
 		return result, nil
 	}
+	targetMessage, err := service.Repository.FetchMessage(ctx, canonicalResolvedChannelSelector(discovery.Conversation{
+		ChannelID:   messageRef.ChannelID,
+		ChannelName: messageRef.ChannelName,
+	}), messageRef.MessageID)
+	if err != nil {
+		return ReplyResult{}, err
+	}
 
 	replyMessage, err := service.Repository.SendReply(ctx, messageRef, text)
 	if err != nil {
@@ -125,12 +132,17 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 
 	replyMessageID := strings.TrimSpace(replyMessage.ID)
 	if replyMessageID != "" {
+		threadRootID := firstNonEmpty(
+			mapString(targetMessage.ThreadReplyInfo, "threadRootId"),
+			mapString(targetMessage.ThreadReplyInfo, "threadRootMessageId"),
+			messageRef.MessageID,
+		)
 		result.Reply = &targeting.MessageReference{
 			MessageID:           replyMessageID,
 			ConversationKind:    "thread_reply",
 			ChannelID:           firstNonEmpty(messageRef.ChannelID, strings.TrimSpace(replyMessage.ChannelID)),
 			ChannelName:         messageRef.ChannelName,
-			ThreadRootMessageID: messageRef.MessageID,
+			ThreadRootMessageID: threadRootID,
 		}
 	}
 

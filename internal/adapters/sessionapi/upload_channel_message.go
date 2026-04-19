@@ -69,6 +69,9 @@ func (uploader ChannelMessageUploader) SendChannelUploadedMessage(
 	if err := uploader.doJSON(draftRequest, &draft); err != nil {
 		return targeting.MessageReference{}, err
 	}
+	if strings.TrimSpace(draft.ID) == "" || strings.TrimSpace(draft.LocalID) == "" {
+		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "channel upload draft response omitted required identifiers")
+	}
 
 	sendRequest, err := uploader.newWebRequest(
 		ctx,
@@ -96,6 +99,9 @@ func (uploader ChannelMessageUploader) SendChannelUploadedMessage(
 	}
 	if err := uploader.doJSON(sendRequest, &response); err != nil {
 		return targeting.MessageReference{}, err
+	}
+	if strings.TrimSpace(response.ID) == "" {
+		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "channel upload send response omitted message id")
 	}
 
 	return targeting.MessageReference{

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/golang/snappy"
 	"github.com/syndtr/goleveldb/leveldb"
@@ -216,28 +217,50 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 	}
 	defer func() { _ = db.Close() }()
 
+	expiryExpr := "0"
+	hasExpiryColumn, err := sqliteTableHasColumn(db, table, "expires_utc")
+	if err != nil {
+		return "", err
+	}
+	if hasExpiryColumn {
+		expiryExpr = "expires_utc"
+	}
 	query := fmt.Sprintf(
-		`select name, value, host_key from %s where host_key = ? or host_key = ? order by length(host_key) desc, name asc`,
+		`select name, value, host_key, %s from %s where host_key = ? or host_key = ? order by case when host_key = ? then 0 else 1 end asc, length(host_key) asc, name asc`,
+		expiryExpr,
 		table,
 	)
 	if table == "moz_cookies" {
-		query = `select name, value, host from moz_cookies where host = ? or host = ? order by length(host) desc, name asc`
+		query = fmt.Sprintf(`select name, value, host, %s from moz_cookies where host = ? or host = ? order by case when host = ? then 0 else 1 end asc, length(host) asc, name asc`, expiryExpr)
 	}
-	rows, err := db.Query(query, host, "."+host)
+	rows, err := db.Query(query, host, "."+host, host)
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = rows.Close() }()
 
 	pairs := make([]string, 0)
+	seenNames := make(map[string]struct{})
 	for rows.Next() {
 		var name, value, hostKey string
-		if err := rows.Scan(&name, &value, &hostKey); err != nil {
+		var expiresUTC sql.NullInt64
+		if err := rows.Scan(&name, &value, &hostKey, &expiresUTC); err != nil {
 			return "", err
 		}
 		if strings.TrimSpace(value) == "" {
 			continue
 		}
+		if expiresUTC.Valid && cookieExpired(expiresUTC.Int64) {
+			continue
+		}
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if _, ok := seenNames[name]; ok {
+			continue
+		}
+		seenNames[name] = struct{}{}
 		pairs = append(pairs, name+"="+value)
 	}
 	if err := rows.Err(); err != nil {
@@ -247,6 +270,43 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 		return "", errors.New("no matching cookies found")
 	}
 	return strings.Join(pairs, "; "), nil
+}
+
+func sqliteTableHasColumn(db *sql.DB, table string, column string) (bool, error) {
+	rows, err := db.Query(fmt.Sprintf(`select name from pragma_table_info(%q)`, table))
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return false, err
+		}
+		if strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(column)) {
+			return true, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	return false, nil
+}
+
+func cookieExpired(rawExpiry int64) bool {
+	if rawExpiry <= 0 {
+		return false
+	}
+	now := time.Now()
+	switch {
+	case rawExpiry > 1_000_000_000_000:
+		return rawExpiry <= now.UnixMicro()
+	case rawExpiry > 10_000_000_000:
+		return rawExpiry <= now.UnixMilli()
+	default:
+		return rawExpiry <= now.Unix()
+	}
 }
 
 func parseJWTClaims(token string) map[string]any {

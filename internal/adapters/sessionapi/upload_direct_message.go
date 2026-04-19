@@ -21,6 +21,9 @@ type DirectMessageUploader struct {
 
 // ListUsers returns the visible user set used for direct-message resolution.
 func (uploader DirectMessageUploader) ListUsers(ctx context.Context) ([]discovery.User, error) {
+	if uploader.Addon == nil {
+		return nil, coreerrors.New(coreerrors.CodeCredentialMissing, coreerrors.StageAuth, "addon credentials are required to resolve visible direct-message recipients")
+	}
 	return uploader.Addon.ListUsers(ctx)
 }
 
@@ -69,6 +72,9 @@ func (uploader DirectMessageUploader) SendDirectMessageUploaded(
 	if err := uploader.doJSON(draftRequest, &draft); err != nil {
 		return targeting.MessageReference{}, err
 	}
+	if strings.TrimSpace(draft.ID) == "" || strings.TrimSpace(draft.LocalID) == "" {
+		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "direct-message upload draft response omitted required identifiers")
+	}
 
 	sendRequest, err := uploader.newWebRequest(
 		ctx,
@@ -96,6 +102,9 @@ func (uploader DirectMessageUploader) SendDirectMessageUploaded(
 	}
 	if err := uploader.doJSON(sendRequest, &response); err != nil {
 		return targeting.MessageReference{}, err
+	}
+	if strings.TrimSpace(response.ID) == "" {
+		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "direct-message upload send response omitted message id")
 	}
 
 	return targeting.MessageReference{

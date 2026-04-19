@@ -145,17 +145,20 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 				uploader := sessionapi.DirectMessageUploader{UploadClient: sessionapi.UploadClient{}}
 				var aliasResolver files.DirectMessageUploadTargetResolver
 				var credentialSource *string
-				if strings.TrimSpace(userID) == "" {
+				if strings.TrimSpace(target) != "" {
+					var err error
+					aliasResolver, err = newAliasCommandService(commandContext)
+					if err != nil {
+						return commandFailure(err, output.ModeLive, nil)
+					}
+				}
+				if strings.TrimSpace(email) != "" {
 					addon, credentials, err := newAddonClient(commandContext)
 					if err != nil {
 						return commandFailure(err, output.ModeLive, nil)
 					}
 					uploader.Addon = addon
 					credentialSource = output.CredentialSourceValue(string(credentials.Source.Kind))
-					aliasResolver, err = newAliasCommandService(commandContext)
-					if err != nil {
-						return commandFailure(err, output.ModeLive, credentialSource)
-					}
 				}
 				result, sessionSource, err := (files.DirectMessageUploadService{
 					Repository:      uploader,

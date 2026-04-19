@@ -141,6 +141,41 @@ func TestFileUploadExplicitUserIDFailsOnLocalFileBeforeAddonAuth(t *testing.T) {
 	}
 }
 
+func TestFileUploadTargetUserIDFailsOnLocalFileBeforeAddonAuth(t *testing.T) {
+	t.Parallel()
+
+	configDir := t.TempDir()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"file", "upload",
+		"--target", "u_123",
+		"--file", "/definitely/missing.pdf",
+		"--text", "hello",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode != 6 {
+		t.Fatalf("Execute() exitCode = %d, want 6 for local_fs failure", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Error struct {
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Error.Stage != "local_fs" {
+		t.Fatalf("error.stage = %q, want %q to prove auth was not required first", envelope.Error.Stage, "local_fs")
+	}
+}
+
 func TestDeriveDirectMessageGroupActorAllowsUnrelatedRecipientSetWhenCallerIsUnknown(t *testing.T) {
 	t.Parallel()
 

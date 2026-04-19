@@ -60,10 +60,11 @@ type FileDownloader interface {
 
 // SourceMessageSnapshot captures only the upstream message fields needed for file selection.
 type SourceMessageSnapshot struct {
-	ID          string           `json:"id"`
-	ChannelID   string           `json:"channelId,omitempty"`
-	Files       []map[string]any `json:"files,omitempty"`
-	Attachments []map[string]any `json:"attachments,omitempty"`
+	ID                  string           `json:"id"`
+	ChannelID           string           `json:"channelId,omitempty"`
+	ThreadRootMessageID string           `json:"threadRootMessageId,omitempty"`
+	Files               []map[string]any `json:"files,omitempty"`
+	Attachments         []map[string]any `json:"attachments,omitempty"`
 }
 
 // DownloadService resolves visible file metadata and downloads one selected file.

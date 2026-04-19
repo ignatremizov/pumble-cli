@@ -158,9 +158,10 @@ func TestDesktopResolverMatchesWorkspacePayloadToTokenClaims(t *testing.T) {
 }
 
 type cookieRow struct {
-	name  string
-	value string
-	host  string
+	name       string
+	value      string
+	host       string
+	expiresUTC int64
 }
 
 func createCookieDB(t *testing.T, path string, table string, hostColumn string, rows []cookieRow) {
@@ -172,15 +173,16 @@ func createCookieDB(t *testing.T, path string, table string, hostColumn string, 
 	}
 	defer func() { _ = db.Close() }()
 
-	if _, err := db.Exec("create table " + table + " (name text, value text, " + hostColumn + " text)"); err != nil {
+	if _, err := db.Exec("create table " + table + " (name text, value text, " + hostColumn + " text, expires_utc integer)"); err != nil {
 		t.Fatalf("create table error = %v", err)
 	}
 	for _, row := range rows {
 		if _, err := db.Exec(
-			"insert into "+table+" (name, value, "+hostColumn+") values (?, ?, ?)",
+			"insert into "+table+" (name, value, "+hostColumn+", expires_utc) values (?, ?, ?, ?)",
 			row.name,
 			row.value,
 			row.host,
+			row.expiresUTC,
 		); err != nil {
 			t.Fatalf("insert cookie row error = %v", err)
 		}

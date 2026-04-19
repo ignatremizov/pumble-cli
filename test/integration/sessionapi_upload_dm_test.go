@@ -56,3 +56,45 @@ func TestSessionAPIDirectMessageUploadCarriesDestinationUsers(t *testing.T) {
 		t.Fatalf("send destination users = %#v, want [u_123]", sendDestination["users"])
 	}
 }
+
+func TestSessionAPIDirectMessageUploadRejectsMissingDraftOrMessageIdentifiers(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name          string
+		draftResponse string
+		sendResponse  string
+	}{
+		{name: "missing draft id", draftResponse: `{"localId":"local_draft_1"}`},
+		{name: "missing draft local id", draftResponse: `{"id":"draft_1"}`},
+		{name: "missing message id", draftResponse: `{"id":"draft_1","localId":"local_draft_1"}`, sendResponse: `{}`},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/workspaces/ws_123/workspaceUsers/wu_456/drafts":
+					_, _ = w.Write([]byte(testCase.draftResponse))
+				case "/workspaces/ws_123/workspaceUsers/wu_456/messages":
+					_, _ = w.Write([]byte(testCase.sendResponse))
+				default:
+					t.Fatalf("unexpected path: %s", r.URL.Path)
+				}
+			}))
+			defer server.Close()
+
+			uploader := sessionapi.DirectMessageUploader{UploadClient: sessionapi.UploadClient{WebBaseURL: server.URL}}
+			source := files.SessionSource{AuthToken: "session-token", WorkspaceID: "ws_123", WorkspaceUserID: "wu_456"}
+			file := files.Reference{FileID: "f_123", Name: "design.pdf"}
+			target := targeting.ResolvedTarget{Kind: targeting.TargetUser, UserID: "u_123", Email: "ann@example.com"}
+
+			_, err := uploader.SendDirectMessageUploaded(context.Background(), source, target, "sharing the file", file)
+			if err == nil {
+				t.Fatal("SendDirectMessageUploaded() error = nil, want missing-identifier failure")
+			}
+		})
+	}
+}

@@ -130,8 +130,12 @@ func resolveCanonicalThreadReplyTarget(
 		)
 	}
 	messageRef := *resolution.MessageRef
-	if _, err := repository.FetchMessage(ctx, messageRef.ChannelID, messageRef.ChannelName, messageRef.MessageID); err != nil {
+	targetMessage, err := repository.FetchMessage(ctx, messageRef.ChannelID, messageRef.ChannelName, messageRef.MessageID)
+	if err != nil {
 		return targeting.MessageReference{}, err
+	}
+	if threadRootID := strings.TrimSpace(targetMessage.ThreadRootMessageID); threadRootID != "" {
+		messageRef.ThreadRootMessageID = threadRootID
 	}
 	return messageRef, nil
 }
