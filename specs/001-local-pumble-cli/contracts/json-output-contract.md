@@ -59,6 +59,24 @@ All commands that support `--json` return the same top-level envelope.
 
 ## Core success payload shapes
 
+### Placeholder payload
+
+`pumble --json` and namespace probes such as `pumble user --json` return a stable placeholder payload until a concrete subcommand is selected.
+
+```json
+{
+  "status": "placeholder",
+  "message": "Select a concrete subcommand.",
+  "availableSubcommands": ["help", "config", "alias", "user"]
+}
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `status` | string | Always `"placeholder"` for root and namespace probes. |
+| `message` | string | Stable instructional text for interactive callers. |
+| `availableSubcommands` | array of strings | Visible child commands, excluding hidden/internal commands. |
+
 ### Help payload
 
 ```json
