@@ -1,0 +1,129 @@
+package messaging
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/ignat/pumble-cli/internal/core/discovery"
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+	"github.com/ignat/pumble-cli/internal/core/targeting"
+)
+
+// EditRequest captures one explicit message-edit request.
+type EditRequest struct {
+	Channel   ChannelSelector `json:"channel"`
+	MessageID string          `json:"messageId"`
+	Text      string          `json:"text"`
+	Preview   bool            `json:"preview"`
+}
+
+// EditResult reports one previewed or live message-edit outcome.
+type EditResult struct {
+	Preview    bool                       `json:"preview"`
+	Resolution targeting.ResolutionResult `json:"resolution"`
+	Message    targeting.MessageReference `json:"message"`
+	Text       string                     `json:"text"`
+}
+
+// RenderHuman renders one edit preview or success result.
+func (result EditResult) RenderHuman(w io.Writer) error {
+	modeLabel := mutationActionLabel(result.Preview, "Edited")
+	channelLabel := result.Message.ChannelName
+	if channelLabel == "" {
+		channelLabel = result.Message.ChannelID
+	}
+	if _, err := fmt.Fprintf(w, "%s message=%s channel=%s\n", modeLabel, result.Message.MessageID, channelLabel); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(w, "Text: %s\n", result.Text); err != nil {
+		return err
+	}
+	if result.Preview {
+		_, err := fmt.Fprintln(w, "No remote mutation performed.")
+		return err
+	}
+	return nil
+}
+
+// EditRepository resolves visible channels and performs one live message edit.
+type EditRepository interface {
+	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
+	EditMessage(ctx context.Context, messageRef targeting.MessageReference, text string) error
+}
+
+// EditService validates one explicit channel message reference and optionally edits it.
+type EditService struct {
+	Repository EditRepository
+}
+
+// Edit previews or performs one explicit message edit.
+func (service EditService) Edit(ctx context.Context, request EditRequest) (EditResult, error) {
+	if service.Repository == nil {
+		return EditResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "edit repository is required")
+	}
+	text, err := PrepareAuthoredText(request.Text, "replacement message text is required")
+	if err != nil {
+		return EditResult{}, err
+	}
+	resolution, messageRef, err := resolveCanonicalMessageReference(ctx, service.Repository, request.MessageID, request.Channel, "edit requires an explicit channel message reference")
+	if err != nil {
+		return EditResult{}, err
+	}
+
+	result := EditResult{
+		Preview:    request.Preview,
+		Resolution: resolution,
+		Message:    messageRef,
+		Text:       text,
+	}
+	if request.Preview {
+		return result, nil
+	}
+	if err := service.Repository.EditMessage(ctx, messageRef, text); err != nil {
+		return EditResult{}, err
+	}
+	return result, nil
+}
+
+func resolveCanonicalMessageReference(ctx context.Context, repository interface {
+	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
+}, messageID string, channel ChannelSelector, failureMessage string) (targeting.ResolutionResult, targeting.MessageReference, error) {
+	if err := channel.Validate(); err != nil {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
+	}
+	trimmedMessageID := strings.TrimSpace(messageID)
+	if trimmedMessageID == "" {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, failureMessage),
+			map[string]any{
+				"messageId": "",
+				"channelId": strings.TrimSpace(channel.ChannelID),
+				"channel":   strings.TrimSpace(channel.ChannelName),
+			},
+		)
+	}
+
+	resolvedChannel, err := repository.GetChannel(ctx, channel.ChannelID, channel.ChannelName)
+	if err != nil {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
+	}
+	selector, err := resolvedChannelSelector(resolvedChannel)
+	if err != nil {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
+	}
+
+	resolution := targeting.Parser{}.ParseMessageReference(trimmedMessageID, selector.ChannelID, selector.ChannelName)
+	if resolution.Status != targeting.StatusResolved || resolution.MessageRef == nil {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, failureMessage),
+			map[string]any{
+				"messageId": trimmedMessageID,
+				"channelId": strings.TrimSpace(selector.ChannelID),
+				"channel":   strings.TrimSpace(selector.ChannelName),
+			},
+		)
+	}
+	return resolution, *resolution.MessageRef, nil
+}

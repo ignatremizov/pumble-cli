@@ -361,6 +361,11 @@ Edits one message.
 - channel context
 - `--text <replacement>`
 
+**Contract**
+
+- preview validates the explicit message reference and replacement body without mutating upstream state
+- live execution resolves channel context to one canonical visible channel selector before calling `/editMessage`
+
 ### `pumble message delete`
 
 Deletes one message.
@@ -369,6 +374,11 @@ Deletes one message.
 
 - `--message-id <id>`
 - channel context
+
+**Contract**
+
+- preview validates the explicit message reference without mutating upstream state
+- live execution confirms only the acted-on message reference and must not imply attached files remain retrievable after deletion
 
 ### `pumble file download`
 

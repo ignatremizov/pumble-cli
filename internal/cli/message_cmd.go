@@ -25,8 +25,8 @@ func newMessageCommand(commandContext *CommandContext) *cobra.Command {
 		newMessageHistoryCommand(commandContext),
 		newMessageSearchCommand(commandContext),
 		newMessageReplyCommand(commandContext),
-		newPlaceholderCommand("edit", "Edit one message", "message edit", commandContext),
-		newPlaceholderCommand("delete", "Delete one message", "message delete", commandContext),
+		newMessageEditCommand(commandContext),
+		newMessageDeleteCommand(commandContext),
 	)
 }
 
@@ -312,6 +312,88 @@ func newMessageReplyCommand(commandContext *CommandContext) *cobra.Command {
 	command.Flags().StringVar(&text, "text", "", "Reply body")
 	_ = command.MarkFlagRequired("message-id")
 	_ = command.MarkFlagRequired("text")
+	return command
+}
+
+func newMessageEditCommand(commandContext *CommandContext) *cobra.Command {
+	var messageID string
+	var channelName string
+	var channelID string
+	var text string
+
+	command := &cobra.Command{
+		Use:     "edit",
+		Short:   "Edit one message",
+		Args:    cobra.NoArgs,
+		Example: "pumble message edit --channel-name bot --message-id m_123 --text 'replacement'",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			client, credentials, err := newAddonClient(commandContext)
+			if err != nil {
+				return commandFailure(err, sendMode(commandContext), nil)
+			}
+
+			service := messaging.EditService{Repository: client}
+			result, err := service.Edit(commandContext.Context, messaging.EditRequest{
+				Channel: messaging.ChannelSelector{
+					ChannelID:   channelID,
+					ChannelName: channelName,
+				},
+				MessageID: messageID,
+				Text:      text,
+				Preview:   commandContext.Options.Preview,
+			})
+			if err != nil {
+				return commandFailure(err, sendMode(commandContext), output.CredentialSourceValue(string(credentials.Source.Kind)))
+			}
+
+			return renderCommandResult(commandContext, "message edit", sendMode(commandContext), string(credentials.Source.Kind), result)
+		},
+	}
+	command.Flags().StringVar(&messageID, "message-id", "", "Exact visible message ID")
+	command.Flags().StringVar(&channelName, "channel-name", "", "Exact visible channel name")
+	command.Flags().StringVar(&channelID, "channel-id", "", "Exact visible channel ID")
+	command.Flags().StringVar(&text, "text", "", "Replacement message body")
+	_ = command.MarkFlagRequired("message-id")
+	_ = command.MarkFlagRequired("text")
+	return command
+}
+
+func newMessageDeleteCommand(commandContext *CommandContext) *cobra.Command {
+	var messageID string
+	var channelName string
+	var channelID string
+
+	command := &cobra.Command{
+		Use:     "delete",
+		Short:   "Delete one message",
+		Args:    cobra.NoArgs,
+		Example: "pumble message delete --channel-name bot --message-id m_123 --preview",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			client, credentials, err := newAddonClient(commandContext)
+			if err != nil {
+				return commandFailure(err, sendMode(commandContext), nil)
+			}
+
+			service := messaging.DeleteService{Repository: client}
+			result, err := service.Delete(commandContext.Context, messaging.DeleteRequest{
+				Channel: messaging.ChannelSelector{
+					ChannelID:   channelID,
+					ChannelName: channelName,
+				},
+				MessageID: messageID,
+				Preview:   commandContext.Options.Preview,
+			})
+			if err != nil {
+				return commandFailure(err, sendMode(commandContext), output.CredentialSourceValue(string(credentials.Source.Kind)))
+			}
+
+			return renderCommandResult(commandContext, "message delete", sendMode(commandContext), string(credentials.Source.Kind), result)
+		},
+	}
+	command.Flags().StringVar(&messageID, "message-id", "", "Exact visible message ID")
+	command.Flags().StringVar(&channelName, "channel-name", "", "Exact visible channel name")
+	command.Flags().StringVar(&channelID, "channel-id", "", "Exact visible channel ID")
+	_ = command.MarkFlagRequired("message-id")
 	return command
 }
 

@@ -114,6 +114,7 @@ When implementing any task slice:
 - `message send-dm-group` accepts only one homogeneous recipient kind per invocation (`--email` or `--user-id`) and rejects duplicates before mutation.
 - `message reply`, `reaction add`, and `reaction remove` are implemented command paths now; they require explicit `--message-id` plus channel context and must not silently infer message targets from history/search output.
 - `thread get` is an implemented command path now; it must preserve the root message reference and set each reply's `threadRootMessageId` explicitly instead of depending on callers to infer thread relationships.
+- `message edit` and `message delete` are implemented command paths now; both resolve one visible channel first, act on one explicit message reference, and must not imply anything about file retention after a delete succeeds.
 - Authored message text for DM, DM-group, channel-send, and reply flows must remain byte-for-byte as entered aside from blank-body validation; do not add local alias expansion or mention canonicalization inside the body.
 - The addon API discovery surface is now grounded against the generated addon OpenAPI at `/api-docs`, including `/listUsers`, `/listChannels`, `/getChannel`, `/listMessages`, and `/searchMessages`.
 - `message history` and `message search` are intentionally channel-scoped only in v1. Do not imply DM history/search or workspace-wide search.

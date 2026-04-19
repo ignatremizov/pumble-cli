@@ -49,6 +49,8 @@ pumble message reply
 pumble thread get
 pumble reaction add
 pumble reaction remove
+pumble message edit
+pumble message delete
 ```
 
 Highlights:
@@ -63,6 +65,8 @@ Highlights:
 - `message reply` requires one explicit channel message reference via `--message-id` plus channel context and returns the acted-on message plus the created reply reference when upstream returns a reply ID.
 - `thread get` resolves one visible channel, fetches the root via `/fetchMessage`, fetches replies via `/fetchThreadReplies`, and preserves explicit root/reply relationships in both human and JSON output.
 - `reaction add` and `reaction remove` require one explicit channel message reference plus `--emoji` and preserve that explicit reference in preview and JSON output.
+- `message edit` resolves one visible channel to a canonical selector before sending the documented `/editMessage` request.
+- `message delete` uses the same explicit message-reference contract and does not claim anything about attached-file retention after deletion.
 - Message bodies are passed through exactly as authored in this slice; no local body rewriting, alias expansion, or mention canonicalization occurs.
 
 ## Current implementation status
@@ -85,12 +89,13 @@ The implemented addon-backed workflow slices now support:
 - thread inspection with explicit root/reply relationships
 - channel reply with explicit message references
 - reaction add and reaction remove with explicit message references
+- single-message edit and single-message delete with explicit message references
 - visible user list and lookup
 - visible conversation list and lookup across channels, DMs, and DM groups
 - channel-scoped message history and channel-scoped message search
 - explicit inspected message references that preserve visible reaction and file metadata
 
-Edit/delete and session-backed file transfer still land in later task slices.
+Session-backed file transfer still lands in later task slices.
 
 ## Local-first scope
 

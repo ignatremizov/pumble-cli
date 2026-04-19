@@ -120,10 +120,10 @@
 
 **Independent test criteria**: The CLI can preview and execute edit and delete for one explicit message reference, confirms the acted-on message, and does not imply file retention after deleting a message that contained uploaded files.
 
-- [ ] T036 [US7] Implement single-message edit and delete use cases in `internal/core/messaging/edit.go`, `internal/core/messaging/delete.go`, and `internal/adapters/addonapi/message_mutations.go` (FR-013a, FR-013b, FR-048, FR-048a)
-- [ ] T037 [US7] Add edit and delete CLI commands with destructive preview messaging and JSON output in `internal/cli/message_cmd.go` and `internal/core/output/render.go` (FR-020, FR-023, FR-027, FR-037)
-- [ ] T038 [US7] Add unit and contract coverage for edit/delete preview, missing-message failures, and truthful delete output for file-bearing messages in `internal/core/messaging/edit_test.go`, `internal/core/messaging/delete_test.go`, and `test/integration/addonapi_message_mutations_test.go` (SC-002a, SC-004a, SC-018)
-- [ ] T062 [US7] Update `AGENTS.md`, CLI docs/examples, and exported comments for edit/delete flows, including destructive preview semantics and the rule against implying post-delete file retention (Maintainability, reviewability)
+- [x] T036 [US7] Implement single-message edit and delete use cases in `internal/core/messaging/edit.go`, `internal/core/messaging/delete.go`, and `internal/adapters/addonapi/message_mutations.go` (FR-013a, FR-013b, FR-048, FR-048a)
+- [x] T037 [US7] Add edit and delete CLI commands with destructive preview messaging and JSON output in `internal/cli/message_cmd.go` and `internal/core/output/render.go` (FR-020, FR-023, FR-027, FR-037)
+- [x] T038 [US7] Add unit and contract coverage for edit/delete preview, missing-message failures, and truthful delete output for file-bearing messages in `internal/core/messaging/edit_test.go`, `internal/core/messaging/delete_test.go`, and `test/integration/addonapi_message_mutations_test.go` (SC-002a, SC-004a, SC-018)
+- [x] T062 [US7] Update `AGENTS.md`, CLI docs/examples, and exported comments for edit/delete flows, including destructive preview semantics and the rule against implying post-delete file retention (Maintainability, reviewability)
 
 ## User Story 8 - Transfer files with compatible local Pumble session access (Priority: P2)
 

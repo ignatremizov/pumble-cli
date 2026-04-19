@@ -336,6 +336,57 @@ Thread replies must retain the explicit `threadRootMessageId` link to the select
 }
 ```
 
+### Message edit payload
+
+```json
+{
+  "preview": false,
+  "resolution": {
+    "input": "m_123",
+    "inputKind": "message-ref",
+    "resolutionSource": "explicit",
+    "status": "resolved",
+    "messageRef": {
+      "messageId": "m_123",
+      "conversationKind": "channel",
+      "channelId": "c_123",
+      "channelName": "bot"
+    }
+  },
+  "message": {
+    "messageId": "m_123",
+    "conversationKind": "channel",
+    "channelId": "c_123",
+    "channelName": "bot"
+  },
+  "text": "replacement"
+}
+```
+
+### Message delete payload
+
+```json
+{
+  "preview": true,
+  "resolution": {
+    "input": "m_123",
+    "inputKind": "message-ref",
+    "resolutionSource": "explicit",
+    "status": "resolved",
+    "messageRef": {
+      "messageId": "m_123",
+      "conversationKind": "channel",
+      "channelId": "c_123"
+    }
+  },
+  "message": {
+    "messageId": "m_123",
+    "conversationKind": "channel",
+    "channelId": "c_123"
+  }
+}
+```
+
 ### File download payload
 
 ```json
