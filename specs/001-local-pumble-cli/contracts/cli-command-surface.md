@@ -61,7 +61,7 @@ pumble file upload
 
 ### `pumble help [command...]`
 
-Returns human help text by default and the shared JSON placeholder envelope in `--json` mode.
+Returns human help text by default and the shared JSON help envelope in `--json` mode.
 
 **Behavior**
 
@@ -319,7 +319,8 @@ Replies to a channel message.
 
 - preview validates the explicit message reference and preserves the authored body exactly as entered
 - live execution returns the acted-on message reference and, when upstream provides it, the created reply reference
-- message body text is not locally rewritten, mention-expanded, or alias-expanded
+- message body text is not locally rewritten, mention-expanded, alias-expanded, or mention-validated
+- mention-like tokens are preserved as authored and do not imply notification guarantees
 
 ### `pumble reaction add`
 
@@ -395,6 +396,7 @@ Downloads one file from inspected message metadata.
 
 - command fails if visible message metadata does not uniquely identify one file
 - command reports active session source when relevant
+- command reports a structured failure when the selected local destination is invalid
 
 ### `pumble file upload`
 
@@ -404,12 +406,13 @@ Uploads one local file and sends it into one supported target.
 
 - `--file <path>`
 - one target mode:
-  - channel message: channel selector + `--text`
+  - channel message: `--channel-id`, `--channel-name`, or `--channel-target` + `--text`
   - channel-thread reply: channel context + `--message-id` + `--text`
   - direct message: `--email` or `--user-id` or supported target resolver + `--text`
 
 **Contract**
 
+- `--preview` is rejected for `file upload` in v1; the command is live-only
 - validates the local file before any remote mutation
 - requires a compatible local desktop or browser session
 - resolves one explicit upload target kind before any remote transfer begins
@@ -418,6 +421,8 @@ Uploads one local file and sends it into one supported target.
   - channel-thread reply with attachment
   - direct message with attachment
 - reports stage-specific failures for target resolution, token acquisition, byte upload, upload finalization, or the target-specific final send step
+- JSON failures include `details.uploadStage` for staged upload failures
+- channel-message upload is grounded against validated web-session traces; thread-reply and direct-message final-send payloads remain isolated inferred request shapes
 
 ## Exit-code contract
 

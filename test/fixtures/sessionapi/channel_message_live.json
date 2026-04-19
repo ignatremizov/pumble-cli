@@ -1,0 +1,46 @@
+{
+  "capturedAt": "2026-04-18",
+  "endpoint": "POST /workspaces/{workspaceId}/channels/{channelId}/workspaceUsers/{workspaceUserId}/messages",
+  "request": {
+    "text": "Test document 3",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "Test document 3"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "files": [
+      "file_uploaded"
+    ],
+    "pLocalId": "local_message_redacted",
+    "retryNum": 0,
+    "draftId": "draft_redacted",
+    "localDraftId": "local_draft_redacted",
+    "quoteId": null
+  },
+  "payload": {
+    "author": "user_owner",
+    "channelId": "channel_bot",
+    "files": [
+      {
+        "id": "file_uploaded",
+        "mimeType": "application/pdf",
+        "name": "Example document for Demo3.pdf",
+        "path": "https://files.pumble.com/workspace_main/user_owner/file_uploaded/request_upload/ZdNb2LJw-Example_20document_20for_20Demo3.pdf"
+      }
+    ],
+    "id": "message_uploaded",
+    "text": "Test document 3",
+    "timestamp": "2026-04-18T12:59:47Z"
+  }
+}

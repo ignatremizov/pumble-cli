@@ -55,7 +55,7 @@ All commands that support `--json` return the same top-level envelope.
 | `code` | string | Stable machine-readable code. |
 | `message` | string | Human-actionable explanation. |
 | `stage` | string | `config`, `auth`, `resolution`, `preview`, `remote`, `download`, `upload`, or `local_fs`. |
-| `details` | object | Optional context safe for logs and scripts. |
+| `details` | object | Optional context safe for logs and scripts. Staged file-upload failures include `uploadStage`. |
 
 ## Core success payload shapes
 
@@ -210,6 +210,53 @@ For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only
     "channelName": "bot"
   },
   "text": "deploy complete",
+  "message": {
+    "messageId": "m_123",
+    "conversationKind": "channel",
+    "channelId": "c_123",
+    "channelName": "bot"
+  }
+}
+```
+
+### File-download payload
+
+```json
+{
+  "message": {
+    "messageId": "m_123",
+    "conversationKind": "channel",
+    "channelId": "c_123",
+    "channelName": "bot"
+  },
+  "file": {
+    "fileId": "f_123",
+    "name": "design.pdf",
+    "mimeType": "application/pdf",
+    "path": "https://files.pumble.com/...",
+    "locatorState": "present"
+  },
+  "savedTo": "/tmp/design.pdf"
+}
+```
+
+### File-upload payload
+
+```json
+{
+  "targetKind": "channel_message",
+  "localFile": {
+    "path": "/home/me/design.pdf",
+    "name": "design.pdf",
+    "sizeBytes": 15453,
+    "mimeType": "application/pdf"
+  },
+  "file": {
+    "fileId": "f_123",
+    "name": "design.pdf",
+    "mimeType": "application/pdf",
+    "path": "https://files.pumble.com/..."
+  },
   "message": {
     "messageId": "m_123",
     "conversationKind": "channel",

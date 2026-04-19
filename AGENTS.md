@@ -42,6 +42,8 @@ File upload is in scope for exactly:
 - direct messages
 
 Treat those as distinct final-send flows during implementation.
+Channel-message upload is grounded by validated request/response traces.
+Thread-reply and direct-message upload final-send request shapes are still inferred and intentionally isolated in `internal/adapters/sessionapi/`.
 
 ## Safety and UX constraints
 
@@ -51,6 +53,7 @@ Treat those as distinct final-send flows during implementation.
 - Session-backed file upload is a staged live workflow in v1; report stage-specific failures clearly.
 - Never imply attached files remain retrievable after message deletion.
 - Mention-like body text must be preserved as authored. No local alias expansion inside message bodies.
+- Mention-like body text must also avoid local mention validation/canonicalization and must not promise any notification side effects.
 
 ## Maintainability requirements
 
@@ -63,7 +66,7 @@ When implementing any task slice:
 ## Current implementation context
 
 - The repository now has an initialized Go module rooted at `cmd/pumble-cli` with Cobra-based namespace commands and shared global flags.
-- The reserved CLI tree now includes the documented leaf command identifiers as placeholders; unsupported trailing tokens under those namespaces should fail as local CLI/config errors.
+- The reserved CLI tree now includes the documented leaf command identifiers as implemented commands; unsupported trailing tokens under those namespaces should fail as local CLI/config errors.
 - The `help` helper is an intentional first-class CLI command in the reserved surface; JSON help envelopes should use `help` or `help <command path>` as the stable `command` identifier.
 - JSON-mode CLI failures should preserve the same resolved command identifier format used by success envelopes when it can be inferred from argv, rather than collapsing every failure to the root command identifier.
 - Shared CLI foundations live in:
@@ -74,9 +77,18 @@ When implementing any task slice:
   - `internal/adapters/configstore/` for local JSON persistence with permission enforcement
   - `internal/adapters/addonapi/` for addon `ApiKey` HTTP scaffolding only
 - Session-backed file transfer remains intentionally separate from addon API work. Early live-fixture curation is split between:
+- Session-backed file transfer is no longer placeholder-only. The active implementation now lives in:
+  - `internal/core/files/{session_resolution,download,local_input,upload*}.go`
+  - `internal/adapters/sessionstore/` for desktop/browser session extraction
+  - `internal/adapters/sessionapi/` for upload token, upload bytes, finalize, and final-send request shaping
+  - `internal/adapters/filehost/download.go` for authenticated file retrieval
+- Session-backed file transfer still reports `sessionSource` separately from `credentialSource` in JSON output.
+- `file download` and `file upload` are implemented command paths now; `file upload` is live-only in v1 and must surface stage-specific diagnostics using `details.uploadStage`.
+- `file upload` uses `--channel-target` for alias-backed channel uploads so DM target resolution can keep `--target`.
+- Session-backed file transfer remains intentionally separate from addon API work. Early live-fixture curation is split between:
   - `test/fixtures/addonapi/`
   - `test/fixtures/sessionapi/`
-- Those fixture directories are still scaffold-only in this stream; do not assume `T065` is complete until real redacted captures exist in-tree.
+- Those fixture directories now contain real redacted captures for validated addon and channel-upload flows. Do not imply that thread-reply or direct-message upload final-send traces are live-validated yet.
 - Saved config trust now requires both restrictive mode bits and local-user ownership for the config directory and secret-bearing profile file.
 - Saved config trust also rejects symlinked config directories, ancestor paths, and secret-bearing files; local trust is for direct private paths only.
 - Secret-bearing saved-profile rewrites must start from an already-private `0600` file; do not rely on post-write chmod to fix a relaxed file.

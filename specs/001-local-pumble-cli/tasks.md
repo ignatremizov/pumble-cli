@@ -41,7 +41,7 @@
 - [x] T011 Implement the addon API client interface, auth wiring, and reusable request helpers in `internal/adapters/addonapi/client.go` and `internal/adapters/addonapi/http.go` (FR-001, FR-024)
 - [x] T012 Implement CLI root wiring for shared flags, preview handling, JSON mode, and exit-code propagation in `internal/cli/root.go` and `internal/cli/common.go` (FR-020, FR-021, FR-023, FR-025)
 - [x] T013 Add foundational unit and contract coverage for config permissions, credential precedence, alias normalization, resolution parsing, and output envelopes in `internal/core/auth/auth_test.go`, `internal/core/alias/service_test.go`, `internal/core/targeting/parser_test.go`, `internal/core/output/envelope_test.go`, and `test/fixtures/config/` (SC-003, SC-012, SC-013)
-- [ ] T065 Capture and curate authoritative live endpoint fixtures for addon API and session-backed file-transfer flows in `test/fixtures/addonapi/`, `test/fixtures/sessionapi/`, and implementation notes under `specs/001-local-pumble-cli/` so adapter contract tests have stable grounded payloads before deeper feature work proceeds (Implementation readiness, maintainability)
+- [x] T065 Capture and curate authoritative live endpoint fixtures for addon API and session-backed file-transfer flows in `test/fixtures/addonapi/`, `test/fixtures/sessionapi/`, and implementation notes under `specs/001-local-pumble-cli/` so adapter contract tests have stable grounded payloads before deeper feature work proceeds (Implementation readiness, maintainability)
 - [x] T055 Update `AGENTS.md`, technical planning docs, and exported code/package comments for the foundation layer so credential/session concepts, adapter boundaries, and shared output/error contracts are clear to narrow workers and reviewers (Maintainability, reviewability)
 
 ## User Story 4 - Discover users, channels or DMs, and inspect channel history (Priority: P2)
@@ -89,7 +89,7 @@
 
 - [x] T027 [US3] Implement shared composed-message body handling that preserves authored mention and channel-link text without local alias expansion, inline mention validation/canonicalization, autocomplete requirements, or notification guarantees in `internal/core/messaging/body.go` and `internal/core/messaging/preview.go` (FR-038, FR-039, FR-040, FR-041, FR-042, FR-043, FR-044, FR-045)
 - [x] T028 [US3] Add mention-preservation coverage across DM, channel, and reply use cases in `internal/core/messaging/body_test.go` and `internal/core/messaging/preview_test.go` (SC-008, SC-009, SC-011)
-- [ ] T059 [US3] Update `AGENTS.md`, message-body technical docs, and exported comments to make the no-rewrite, no-local-validation, and no-notification-guarantee rules explicit for future workers (Maintainability, reviewability)
+- [x] T059 [US3] Update `AGENTS.md`, message-body technical docs, and exported comments to make the no-rewrite, no-local-validation, and no-notification-guarantee rules explicit for future workers (Maintainability, reviewability)
 
 ## User Story 5 - Inspect a message thread as a first-class workflow (Priority: P2)
 
@@ -140,7 +140,7 @@
 - [x] T045 [US8] Add file download and upload CLI commands with stage-specific diagnostics and session-source reporting in `internal/cli/file_cmd.go` and `internal/core/output/render.go` (FR-023, FR-024, FR-051, FR-053)
 - [x] T046 [US8] Add fixture-based parser coverage for desktop and browser session stores in `internal/adapters/sessionstore/desktop_test.go`, `internal/adapters/sessionstore/browser_test.go`, and `test/fixtures/sessionstore/` (SC-014, SC-015, SC-017)
 - [x] T047 [US8] Add contract coverage for file download plus separate upload target flows for channel messages, thread replies, and direct messages in `internal/core/files/download_test.go`, `internal/core/files/upload_test.go`, `test/integration/sessionapi_file_download_test.go`, `test/integration/sessionapi_upload_channel_test.go`, `test/integration/sessionapi_upload_thread_test.go`, and `test/integration/sessionapi_upload_dm_test.go` (SC-014, SC-015, SC-016, SC-017)
-- [ ] T063 [US8] Update `AGENTS.md`, file-transfer technical docs, CLI help/examples, and exported comments for session resolution, staged file transfer, and the three distinct upload final-send flows (Maintainability, reviewability)
+- [x] T063 [US8] Update `AGENTS.md`, file-transfer technical docs, CLI help/examples, and exported comments for session resolution, staged file transfer, and the three distinct upload final-send flows (Maintainability, reviewability)
 
 ## User Story 9 - Configure the CLI, manage aliases, and choose output modes (Priority: P3)
 
@@ -156,9 +156,9 @@
 
 ## Final polish
 
-- [ ] T052 [P] Update command help, examples, and operator guidance to reflect Linux-first support, desktop-first session discovery, browser fallback, and target-specific file-upload flows in `README.md` and `specs/001-local-pumble-cli/quickstart.md` (FR-023, FR-051, FR-052)
-- [ ] T053 Run the full verification matrix and capture any remaining gaps in `README.md` and `specs/001-local-pumble-cli/tasks.md` after `go test ./...` and targeted live checks are wired (SC-001 through SC-018)
-- [ ] T066 Keep `specs/001-local-pumble-cli/contracts/json-output-contract.md` and `specs/001-local-pumble-cli/contracts/cli-command-surface.md` synchronized with the implemented CLI/output behavior whenever command flags, JSON envelopes, or stage-specific diagnostics change during implementation and polish (Maintainability, reviewability)
+- [x] T052 [P] Update command help, examples, and operator guidance to reflect Linux-first support, desktop-first session discovery, browser fallback, and target-specific file-upload flows in `README.md` and `specs/001-local-pumble-cli/quickstart.md` (FR-023, FR-051, FR-052)
+- [x] T053 Run the full verification matrix and capture any remaining gaps in `README.md` and `specs/001-local-pumble-cli/tasks.md` after `go test ./...` and targeted live checks are wired (SC-001 through SC-018)
+- [x] T066 Keep `specs/001-local-pumble-cli/contracts/json-output-contract.md` and `specs/001-local-pumble-cli/contracts/cli-command-surface.md` synchronized with the implemented CLI/output behavior whenever command flags, JSON envelopes, or stage-specific diagnostics change during implementation and polish (Maintainability, reviewability)
 
 ## Dependencies
 
@@ -224,5 +224,6 @@
 ## Identified gaps
 
 - No planning blockers were identified from the authoritative bundle.
-- Live integration environments and fixture payloads still need to be sourced during implementation for the validated addon and session-backed endpoints, but the design artifacts already isolate those as implementation-time inputs rather than planning blockers.
+- The validated channel-message upload flow is grounded by live captures and live implementation checks.
+- The session-backed thread-reply and direct-message upload final-send payloads are still inferred from the web app flow and should receive broader live validation in a follow-up tightening pass.
 - macOS and Windows session-store discovery remain intentionally out of scope for v1 and are not tasked here.

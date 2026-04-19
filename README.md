@@ -51,6 +51,8 @@ pumble reaction add
 pumble reaction remove
 pumble message edit
 pumble message delete
+pumble file download
+pumble file upload
 ```
 
 Highlights:
@@ -67,7 +69,10 @@ Highlights:
 - `reaction add` and `reaction remove` require one explicit channel message reference plus `--emoji` and preserve that explicit reference in preview and JSON output.
 - `message edit` resolves one visible channel to a canonical selector before sending the documented `/editMessage` request.
 - `message delete` uses the same explicit message-reference contract and does not claim anything about attached-file retention after deletion.
-- Message bodies are passed through exactly as authored in this slice; no local body rewriting, alias expansion, or mention canonicalization occurs.
+- `file download` resolves one explicit visible file from inspected message metadata, uses desktop-session cookies first and browser fallback second, and reports the active `sessionSource` in JSON output.
+- `file upload` is a staged live-only workflow in v1. It validates the local file first, resolves a compatible local session, uploads bytes, finalizes the file, and then sends through one of three final-send paths: channel message, thread reply, or direct message.
+- Channel-message upload is grounded against validated web-session traces; thread-reply and direct-message upload final-send shapes are isolated behind dedicated adapters and remain explicitly inferred pending broader live capture.
+- Message bodies are passed through exactly as authored in this slice; no local body rewriting, alias expansion, mention canonicalization, local mention validation, or notification guarantees occur.
 
 ## Current implementation status
 
@@ -94,8 +99,8 @@ The implemented addon-backed workflow slices now support:
 - visible conversation list and lookup across channels, DMs, and DM groups
 - channel-scoped message history and channel-scoped message search
 - explicit inspected message references that preserve visible reaction and file metadata
-
-Session-backed file transfer still lands in later task slices.
+- session-backed file download with explicit file selectors
+- session-backed file upload for channel messages, thread replies, and direct messages
 
 ## Local-first scope
 
@@ -103,6 +108,7 @@ Session-backed file transfer still lands in later task slices.
 - Linux-first support for session path discovery in v1
 - Addon `ApiKey` and session-backed file-transfer flows are separate integration surfaces
 - Session-backed file transfer is not implied by the addon API key alone
+- desktop-app local session storage is the primary file-transfer session source; browser storage is fallback only
 - `PUMBLE_API_KEY` is the documented invocation-scoped environment override; `--api-key` is a diagnostic/testing override that takes precedence when explicitly supplied
 - an explicitly provided empty `--api-key` suppresses `PUMBLE_API_KEY` fallback and fails as a local credential error
 - persisted saved-profile writes require a non-empty API key and reject symlinked config directories/files
@@ -184,11 +190,13 @@ pumble message send-dm
 pumble message reply
 pumble reaction add
 pumble thread get
+pumble file download
+pumble file upload
 ```
 
 Unsupported trailing tokens and typos under those reserved namespaces fail as local CLI/config errors rather than returning placeholder success.
 
-The config, alias, discovery, direct-message send, channel send, and message-inspection leaves above are now live where implemented; the remaining reserved leaves still return placeholder output until their slices land.
+The documented command leaves above are now implemented in the current tree. JSON help for namespaces still returns the shared envelope with available subcommands so automation can introspect the CLI surface without scraping human help text.
 
 When the current reserved command surface is probed with `--json`, the CLI now returns the shared JSON envelope with placeholder data instead of human help text so automation always receives valid JSON.
 The `help` helper is an intentional supported command in that surface; JSON help uses `command` identifiers of `help` for root help and `help <command path>` for targeted help such as `help message send-dm`.
@@ -218,8 +226,16 @@ Exit codes follow distinct buckets so scripts can distinguish configuration/CLI 
 - reply and reaction follow-up commands require explicit channel message references rather than inferred local handles; preview mode shows those references without mutating upstream state.
 - when visible file or attachment entries lack a stable unique locator and duplicate-looking references remain after shaping, inspected output marks them with `locatorState=ambiguous` instead of pretending they are uniquely actionable.
 
+## Verification status
+
+- `go test ./...` passes on the current tree.
+- `golangci-lint run` passes on the current tree.
+- Addon fixture curation now includes redacted live captures for validated discovery/message payloads.
+- Session-backed fixture curation now includes redacted live captures for the validated channel-upload flow.
+- Remaining live-validation gap: channel-message upload is grounded end-to-end, but the thread-reply and direct-message final-send request shapes are still inferred from the web app flow and isolated behind dedicated adapters.
+
 ## Fixture readiness note
 
-The fixture directories under `test/fixtures/addonapi/` and `test/fixtures/sessionapi/` still do not contain authoritative redacted live captures for `T065`. Synthetic addon contract fixtures now exist for discovery/history coverage, but real live payload curation remains pending.
+The fixture directories under `test/fixtures/addonapi/` and `test/fixtures/sessionapi/` now include redacted live captures for the validated addon and session-backed channel-upload flows. Synthetic fixtures are still used alongside them for narrower contract cases, and the thread-reply/direct-message upload final-send shapes still need broader live capture.
 
 See `specs/001-local-pumble-cli/contracts/cli-command-surface.md` for the authoritative planned subcommand contract and `specs/001-local-pumble-cli/contracts/json-output-contract.md` for the shared JSON envelope contract.

@@ -233,8 +233,10 @@ Upload to a direct message:
 Expected result:
 
 - local file validation happens before any remote upload stage
+- `file upload` is live-only in v1; `--preview` is not supported
 - upload output identifies the target kind and final sent message reference
 - failures identify the failing stage: token acquisition, byte upload, finalize, or final send
+- JSON output includes `sessionSource` for session-backed transfer commands
 
 ## Verification checklist
 

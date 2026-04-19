@@ -1,6 +1,14 @@
 {
   "surface": "addon-api",
-  "status": "scaffold-only",
-  "fixtures": [],
-  "notes": "No redacted live payload captures are committed yet. Addon API captures must be added here and to this manifest in the same change once curated."
+  "status": "mixed-live-and-synthetic",
+  "fixtures": [
+    "get_channel_live.json",
+    "list_messages_live.json",
+    "get_channel.json",
+    "list_channels.json",
+    "list_messages.json",
+    "list_users.json",
+    "search_messages.json"
+  ],
+  "notes": "The *_live.json files are redacted captures from the validated addon API surface. The remaining JSON files are synthetic contract fixtures used by narrower httptest coverage."
 }

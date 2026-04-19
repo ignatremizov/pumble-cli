@@ -1,6 +1,12 @@
 {
   "surface": "session-backed-transfer",
-  "status": "scaffold-only",
-  "fixtures": [],
-  "notes": "No redacted live payload captures are committed yet. Session-backed transfer captures must be added here and to this manifest in the same change once curated."
+  "status": "partial-live-capture",
+  "fixtures": [
+    "get_upload_token_live.json",
+    "upload_files_live.json",
+    "complete_upload_live.json",
+    "channel_draft_live.json",
+    "channel_message_live.json"
+  ],
+  "notes": "These redacted captures ground the validated channel-upload flow. Thread-reply and direct-message final-send payloads remain inferred and are not yet represented by live captures."
 }

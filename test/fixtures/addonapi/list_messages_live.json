@@ -1,0 +1,49 @@
+{
+  "capturedAt": "2026-04-19",
+  "endpoint": "GET /listMessages?channel=bot&limit=1",
+  "payload": {
+    "hasMoreAfter": false,
+    "hasMoreBefore": true,
+    "messages": [
+      {
+        "attachments": [],
+        "author": "user_owner",
+        "blocks": [
+          {
+            "type": "rich_text",
+            "elements": [
+              {
+                "type": "rich_text_section",
+                "elements": [
+                  {
+                    "type": "text",
+                    "text": "DEP-16"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "channelId": "channel_bot",
+        "deleted": false,
+        "edited": false,
+        "files": [],
+        "id": "message_root",
+        "isFollowing": true,
+        "linkPreviews": [],
+        "reactions": [],
+        "text": "DEP-16",
+        "threadReplyInfo": null,
+        "threadRootInfo": {
+          "repliesCount": 1,
+          "repliers": [
+            "user_bot"
+          ],
+          "isFollowing": true
+        },
+        "timestamp": "2025-10-08T19:05:13Z",
+        "workspaceId": "workspace_main"
+      }
+    ]
+  }
+}

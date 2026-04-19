@@ -16,9 +16,17 @@ Keep these captures separate from addon API fixtures:
 
 ## Current state
 
-This directory is scaffold-only right now. No authoritative redacted session-backed transfer payload captures have been committed yet.
+This directory now contains redacted live captures for the validated channel-upload flow:
 
-When real captures land, add them here only after redaction and update `manifest.json` in the same change.
+- upload token acquisition
+- file-host upload response
+- upload finalization
+- channel draft request
+- channel final-send request/response
+
+Thread-reply and direct-message final-send payloads are still inferred from the web app flow and are not yet represented by live captures in-tree.
+
+When additional live captures land, add them here only after redaction and update `manifest.json` in the same change.
 
 ## Source ordering
 

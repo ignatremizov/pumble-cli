@@ -1,0 +1,34 @@
+{
+  "capturedAt": "2026-04-18",
+  "endpoint": "POST /workspaces/{workspaceId}/workspaceUsers/{workspaceUserId}/drafts",
+  "request": {
+    "text": "Tes",
+    "blocks": [
+      {
+        "type": "rich_text",
+        "elements": [
+          {
+            "type": "rich_text_section",
+            "elements": [
+              {
+                "type": "text",
+                "text": "Tes"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "files": [
+      "file_uploaded"
+    ],
+    "destination": {
+      "channelId": "channel_bot",
+      "users": []
+    },
+    "alsoSendToChannel": false,
+    "localDraftId": "local_draft_redacted",
+    "quoteId": null,
+    "lastUpdate": 1776517185505
+  }
+}

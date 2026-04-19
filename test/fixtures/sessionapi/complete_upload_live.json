@@ -1,0 +1,35 @@
+{
+  "capturedAt": "2026-04-18",
+  "endpoint": "POST /workspaces/{workspaceId}/workspaceUsers/{workspaceUserId}/files/completeUpload",
+  "payload": {
+    "audioRecording": false,
+    "duration": 0,
+    "durationMillis": 0,
+    "id": "file_uploaded",
+    "mimeType": "application/pdf",
+    "name": "Example document for Demo3.pdf",
+    "owner": "user_owner",
+    "path": "https://files.pumble.com/workspace_main/user_owner/file_uploaded/request_upload/ZdNb2LJw-Example_20document_20for_20Demo3.pdf",
+    "public": false,
+    "publicPath": null,
+    "savedTimestampMilli": 0,
+    "shares": [],
+    "size": 15687,
+    "snippet": null,
+    "thumbnails": [
+      {
+        "width": 380,
+        "height": 242,
+        "size": 0,
+        "mimeType": "image/jpeg",
+        "path": "https://files.pumble.com/workspace_main/user_owner/file_uploaded/request_upload/ZdNb2LJw-Example_20document_20for_20Demo3.jpeg",
+        "base64Value": null
+      }
+    ],
+    "uploadedAt": "2026-04-18T12:59:43Z",
+    "uploadedAtMilli": 1776517183000,
+    "videoRecording": false,
+    "waveform": [],
+    "workspaceId": "workspace_main"
+  }
+}

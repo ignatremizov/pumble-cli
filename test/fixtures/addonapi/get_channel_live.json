@@ -1,0 +1,33 @@
+{
+  "capturedAt": "2026-04-19",
+  "endpoint": "GET /getChannel?channel=bot",
+  "redactions": [
+    "workspace and user ids are workspace-specific but left structurally intact"
+  ],
+  "payload": {
+    "channel": {
+      "addedById": "user_owner",
+      "channelType": "PUBLIC",
+      "creatorId": "user_owner",
+      "description": "Testing the Modular Bot",
+      "id": "channel_bot",
+      "isArchived": false,
+      "isMember": true,
+      "lastMessageTimestamp": "2025-10-08T19:05:13Z",
+      "name": "bot",
+      "postingPermissions": {
+        "allowThreads": true,
+        "allowMentions": true,
+        "postingPermissionsGroup": "EVERYONE",
+        "workspaceUserIds": []
+      },
+      "workspaceId": "workspace_main"
+    },
+    "pinnedMessages": [],
+    "users": [
+      "user_owner",
+      "user_bot",
+      "user_observer"
+    ]
+  }
+}

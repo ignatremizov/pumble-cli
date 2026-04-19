@@ -1,0 +1,12 @@
+{
+  "capturedAt": "2026-04-18",
+  "endpoint": "POST /workspaces/{workspaceId}/workspaceUsers/{workspaceUserId}/files/getUploadToken",
+  "request": {
+    "filename": "Example document for Demo2.pdf",
+    "length": 15696
+  },
+  "payload": {
+    "remoteProductToken": null,
+    "token": "redacted_jwt_upload_token"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "capturedAt": "2026-04-18",
+  "endpoint": "POST https://files.pumble.com/upload/files",
+  "payload": {
+    "original": {
+      "mimeType": "application/pdf",
+      "path": "workspace_main/user_owner/file_uploaded/request_upload/ZdNb2LJw-Example_20document_20for_20Demo3.pdf",
+      "size": 15687,
+      "requestedFileUploadId": "request_upload"
+    },
+    "thumbs": [
+      {
+        "mimeType": "image/jpeg",
+        "path": "workspace_main/user_owner/file_uploaded/request_upload/ZdNb2LJw-Example_20document_20for_20Demo3.jpeg",
+        "width": 380,
+        "height": 242
+      }
+    ],
+    "signature": "redacted_signature"
+  }
+}
