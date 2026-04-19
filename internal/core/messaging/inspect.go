@@ -54,7 +54,8 @@ func ShapeInspectedMessage(message SourceMessage, channel ChannelContext, author
 	}
 }
 
-func renderInspectedMessage(w io.Writer, message InspectedMessage) error {
+// RenderInspectedMessage renders one inspected message snapshot for human-readable output.
+func RenderInspectedMessage(w io.Writer, message InspectedMessage) error {
 	if _, err := fmt.Fprintf(
 		w,
 		"- message=%s channelId=%s channelName=%s author=%s sentAt=%s\n",

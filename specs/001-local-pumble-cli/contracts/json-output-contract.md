@@ -274,6 +274,8 @@ For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only
 }
 ```
 
+Thread replies must retain the explicit `threadRootMessageId` link to the selected root in both success payloads and any derived follow-up automation.
+
 ### Reply payload
 
 ```json

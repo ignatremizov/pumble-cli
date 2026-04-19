@@ -34,7 +34,7 @@ func (result SearchResult) RenderHuman(w io.Writer) error {
 		return err
 	}
 	for _, message := range result.Messages {
-		if err := renderInspectedMessage(w, message); err != nil {
+		if err := RenderInspectedMessage(w, message); err != nil {
 			return err
 		}
 	}

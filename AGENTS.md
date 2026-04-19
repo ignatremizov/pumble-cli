@@ -102,6 +102,9 @@ When implementing any task slice:
   - `internal/core/discovery/` for visibility-scoped user and conversation list/lookup results
   - `internal/core/messaging/{history,search,inspect}.go` for channel-only history/search plus explicit message-reference shaping
   - `internal/core/files/inspect.go` for visible file/attachment shaping used by message inspection
+- Thread inspection foundations now live in:
+  - `internal/core/threads/get.go` for root/reply thread shaping with explicit relationship preservation
+  - `internal/adapters/addonapi/threads.go` for the documented `/fetchMessage` and `/fetchThreadReplies` addon endpoints
 - Messaging-send foundations now also live in:
   - `internal/core/messaging/{body,preview,send_dm,send_dm_group,send_channel,reply}.go` for authored-text preservation, preview/live send use cases, and explicit target/result shaping
   - `internal/core/reactions/service.go` for explicit message-reference reaction add/remove flows
@@ -110,6 +113,7 @@ When implementing any task slice:
 - Channel-send `--target` resolution should prefer canonical/alias-backed target resolution first and always collapse to one canonical visible-channel selector before `/sendMessage`.
 - `message send-dm-group` accepts only one homogeneous recipient kind per invocation (`--email` or `--user-id`) and rejects duplicates before mutation.
 - `message reply`, `reaction add`, and `reaction remove` are implemented command paths now; they require explicit `--message-id` plus channel context and must not silently infer message targets from history/search output.
+- `thread get` is an implemented command path now; it must preserve the root message reference and set each reply's `threadRootMessageId` explicitly instead of depending on callers to infer thread relationships.
 - Authored message text for DM, DM-group, channel-send, and reply flows must remain byte-for-byte as entered aside from blank-body validation; do not add local alias expansion or mention canonicalization inside the body.
 - The addon API discovery surface is now grounded against the generated addon OpenAPI at `/api-docs`, including `/listUsers`, `/listChannels`, `/getChannel`, `/listMessages`, and `/searchMessages`.
 - `message history` and `message search` are intentionally channel-scoped only in v1. Do not imply DM history/search or workspace-wide search.

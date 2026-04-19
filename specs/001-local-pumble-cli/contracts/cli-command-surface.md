@@ -299,6 +299,12 @@ Returns the thread root and visible ordered replies.
 - `--message-id <id>`
 - channel context: `--channel-id` or `--channel-name`
 
+**Contract**
+
+- the command fetches the root and replies from one resolved visible channel only
+- output preserves the explicit root message reference plus reply `threadRootMessageId` relationships
+- visible reactions and files remain explicit in root/reply output when upstream exposes them
+
 ### `pumble message reply`
 
 Replies to a channel message.

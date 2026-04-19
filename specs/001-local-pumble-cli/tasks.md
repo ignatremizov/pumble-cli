@@ -97,10 +97,10 @@
 
 **Independent test criteria**: Given a valid thread-root reference, the CLI returns the root message, ordered visible replies, explicit root/reply relationships, visible reactions/files when present, and safe structured errors for missing or inaccessible roots.
 
-- [ ] T029 [US5] Implement thread inspection use case and ordered thread view shaping in `internal/core/threads/get.go` and `internal/adapters/addonapi/threads.go` (FR-010, FR-010a, FR-029, FR-030)
-- [ ] T030 [US5] Add thread inspection CLI command and JSON rendering in `internal/cli/thread_cmd.go` and `internal/core/output/render.go` (FR-023, FR-047)
-- [ ] T031 [US5] Add unit and contract coverage for root/reply relationships, empty-reply threads, and inaccessible thread roots in `internal/core/threads/get_test.go` and `test/integration/addonapi_threads_test.go` (SC-006a, SC-010a)
-- [ ] T060 [US5] Update `AGENTS.md`, CLI docs/examples, and exported comments for thread inspection so root/reply relationships and actionable reference semantics remain clear during follow-on work (Maintainability, reviewability)
+- [x] T029 [US5] Implement thread inspection use case and ordered thread view shaping in `internal/core/threads/get.go` and `internal/adapters/addonapi/threads.go` (FR-010, FR-010a, FR-029, FR-030)
+- [x] T030 [US5] Add thread inspection CLI command and JSON rendering in `internal/cli/thread_cmd.go` and `internal/core/output/render.go` (FR-023, FR-047)
+- [x] T031 [US5] Add unit and contract coverage for root/reply relationships, empty-reply threads, and inaccessible thread roots in `internal/core/threads/get_test.go` and `test/integration/addonapi_threads_test.go` (SC-006a, SC-010a)
+- [x] T060 [US5] Update `AGENTS.md`, CLI docs/examples, and exported comments for thread inspection so root/reply relationships and actionable reference semantics remain clear during follow-on work (Maintainability, reviewability)
 
 ## User Story 6 - Reply to, react to, or remove a reaction from an existing channel message (Priority: P2)
 

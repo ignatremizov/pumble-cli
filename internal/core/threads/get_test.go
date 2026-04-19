@@ -1,0 +1,192 @@
+package threads_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/ignat/pumble-cli/internal/core/discovery"
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+	"github.com/ignat/pumble-cli/internal/core/messaging"
+	"github.com/ignat/pumble-cli/internal/core/threads"
+)
+
+type stubRepository struct {
+	channel               discovery.Conversation
+	root                  messaging.SourceMessage
+	replies               []messaging.SourceMessage
+	getChannelCalls       int
+	fetchMessageCalls     int
+	fetchThreadReplyCalls int
+	lastSelector          messaging.ChannelSelector
+	lastRootMessageID     string
+	getChannelErr         error
+	fetchMessageErr       error
+	fetchRepliesErr       error
+}
+
+func (repository *stubRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
+	repository.getChannelCalls++
+	if repository.getChannelErr != nil {
+		return discovery.Conversation{}, repository.getChannelErr
+	}
+	return repository.channel, nil
+}
+
+func (repository *stubRepository) FetchMessage(_ context.Context, selector messaging.ChannelSelector, messageID string) (messaging.SourceMessage, error) {
+	repository.fetchMessageCalls++
+	repository.lastSelector = selector
+	repository.lastRootMessageID = messageID
+	if repository.fetchMessageErr != nil {
+		return messaging.SourceMessage{}, repository.fetchMessageErr
+	}
+	return repository.root, nil
+}
+
+func (repository *stubRepository) FetchThreadReplies(_ context.Context, selector messaging.ChannelSelector, rootMessageID string, _ int) ([]messaging.SourceMessage, error) {
+	repository.fetchThreadReplyCalls++
+	repository.lastSelector = selector
+	repository.lastRootMessageID = rootMessageID
+	if repository.fetchRepliesErr != nil {
+		return nil, repository.fetchRepliesErr
+	}
+	return repository.replies, nil
+}
+
+type stubUsers struct {
+	users []discovery.User
+}
+
+func (directory stubUsers) ListUsers(context.Context) ([]discovery.User, error) {
+	return directory.users, nil
+}
+
+func TestServiceGetReturnsRootAndOrderedReplies(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubRepository{
+		channel: discovery.Conversation{
+			Kind:        discovery.ConversationKindChannel,
+			ChannelID:   "c_123",
+			ChannelName: "bot",
+		},
+		root: messaging.SourceMessage{
+			ID:             "m_root",
+			ChannelID:      "c_123",
+			Author:         "u_1",
+			Text:           "root",
+			TimestampMilli: 20,
+		},
+		replies: []messaging.SourceMessage{
+			{ID: "m_reply_2", ChannelID: "c_123", Author: "u_2", Text: "second", TimestampMilli: 40},
+			{ID: "m_reply_1", ChannelID: "c_123", Author: "u_1", Text: "first", TimestampMilli: 30},
+		},
+	}
+
+	service := threads.Service{
+		Repository: repository,
+		Users: stubUsers{users: []discovery.User{
+			{ID: "u_1", Name: "Ann Morrison", Email: "ann@example.com"},
+			{ID: "u_2", Name: "Ben Carter", Email: "ben@example.com"},
+		}},
+	}
+
+	view, err := service.Get(context.Background(), threads.GetRequest{
+		Channel:   messaging.ChannelSelector{ChannelName: "bot"},
+		MessageID: "m_root",
+	})
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if repository.fetchMessageCalls != 1 || repository.fetchThreadReplyCalls != 1 {
+		t.Fatalf("fetch calls = root:%d replies:%d, want 1/1", repository.fetchMessageCalls, repository.fetchThreadReplyCalls)
+	}
+	if repository.lastSelector.ChannelID != "c_123" {
+		t.Fatalf("lastSelector = %#v, want canonical channel selector", repository.lastSelector)
+	}
+	if view.Root.Ref.MessageID != "m_root" || view.Root.Ref.ConversationKind != "channel" {
+		t.Fatalf("root = %#v, want channel root reference", view.Root.Ref)
+	}
+	if len(view.Replies) != 2 {
+		t.Fatalf("replies len = %d, want 2", len(view.Replies))
+	}
+	if view.Replies[0].Ref.MessageID != "m_reply_1" || view.Replies[1].Ref.MessageID != "m_reply_2" {
+		t.Fatalf("replies = %#v, want ordered replies", view.Replies)
+	}
+	if view.Replies[0].Ref.ThreadRootMessageID != "m_root" {
+		t.Fatalf("threadRootMessageId = %q, want %q", view.Replies[0].Ref.ThreadRootMessageID, "m_root")
+	}
+}
+
+func TestServiceGetSupportsEmptyReplyThreads(t *testing.T) {
+	t.Parallel()
+
+	service := threads.Service{
+		Repository: &stubRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+			},
+			root: messaging.SourceMessage{
+				ID:        "m_root",
+				ChannelID: "c_123",
+				Text:      "root",
+			},
+			replies: nil,
+		},
+	}
+
+	view, err := service.Get(context.Background(), threads.GetRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_root",
+	})
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if len(view.Replies) != 0 {
+		t.Fatalf("replies len = %d, want 0", len(view.Replies))
+	}
+	if view.VisibilityScope != "visible replies only" {
+		t.Fatalf("visibilityScope = %q, want %q", view.VisibilityScope, "visible replies only")
+	}
+}
+
+func TestServiceGetSurfacesMissingRootFailure(t *testing.T) {
+	t.Parallel()
+
+	service := threads.Service{
+		Repository: &stubRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+			},
+			fetchMessageErr: coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "root not found"),
+		},
+	}
+
+	_, err := service.Get(context.Background(), threads.GetRequest{
+		Channel:   messaging.ChannelSelector{ChannelName: "bot"},
+		MessageID: "m_root",
+	})
+	if err == nil {
+		t.Fatal("Get() error = nil, want root failure")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageRemote)
+}
+
+func assertAppError(t *testing.T, err error, wantCode coreerrors.Code, wantStage coreerrors.Stage) *coreerrors.Error {
+	t.Helper()
+
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) {
+		t.Fatalf("error = %T, want *errors.Error", err)
+	}
+	if appErr.Code != wantCode {
+		t.Fatalf("code = %q, want %q", appErr.Code, wantCode)
+	}
+	if appErr.Stage != wantStage {
+		t.Fatalf("stage = %q, want %q", appErr.Stage, wantStage)
+	}
+	return appErr
+}

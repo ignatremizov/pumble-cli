@@ -46,6 +46,7 @@ pumble message send-dm
 pumble message send-dm-group
 pumble message send-channel
 pumble message reply
+pumble thread get
 pumble reaction add
 pumble reaction remove
 ```
@@ -60,6 +61,7 @@ Highlights:
 - `--preview` now runs the real resolution and validation path for these send commands and returns preview envelopes instead of placeholder output.
 - Live `message send-channel` responses include an explicit sent-message reference when upstream returns a message ID.
 - `message reply` requires one explicit channel message reference via `--message-id` plus channel context and returns the acted-on message plus the created reply reference when upstream returns a reply ID.
+- `thread get` resolves one visible channel, fetches the root via `/fetchMessage`, fetches replies via `/fetchThreadReplies`, and preserves explicit root/reply relationships in both human and JSON output.
 - `reaction add` and `reaction remove` require one explicit channel message reference plus `--emoji` and preserve that explicit reference in preview and JSON output.
 - Message bodies are passed through exactly as authored in this slice; no local body rewriting, alias expansion, or mention canonicalization occurs.
 
@@ -80,6 +82,7 @@ The implemented addon-backed workflow slices now support:
 - one-to-one direct-message send
 - deliberate multi-user DM send
 - channel send with canonical or alias-backed target resolution
+- thread inspection with explicit root/reply relationships
 - channel reply with explicit message references
 - reaction add and reaction remove with explicit message references
 - visible user list and lookup
@@ -87,7 +90,7 @@ The implemented addon-backed workflow slices now support:
 - channel-scoped message history and channel-scoped message search
 - explicit inspected message references that preserve visible reaction and file metadata
 
-Thread inspection, edit/delete, and session-backed file transfer still land in later task slices.
+Edit/delete and session-backed file transfer still land in later task slices.
 
 ## Local-first scope
 
@@ -206,6 +209,7 @@ Exit codes follow distinct buckets so scripts can distinguish configuration/CLI 
 - author display enrichment for history/search is best-effort; message inspection still succeeds with raw author IDs when visible user-directory enrichment is unavailable
 - DM and DM-group discovery results preserve conversation IDs plus participant metadata, but do not populate channel-only `channelId` / `channelName` fields
 - inspected message output preserves explicit `messageId` plus channel context, visible reactions, and visible file metadata in both human and JSON output so later reply/reaction/edit/delete/download flows do not need one opaque local token.
+- `thread get` preserves the explicit root message reference plus reply `threadRootMessageId` links so follow-up commands can target the same thread without reconstructing context.
 - reply and reaction follow-up commands require explicit channel message references rather than inferred local handles; preview mode shows those references without mutating upstream state.
 - when visible file or attachment entries lack a stable unique locator and duplicate-looking references remain after shaping, inspected output marks them with `locatorState=ambiguous` instead of pretending they are uniquely actionable.
 

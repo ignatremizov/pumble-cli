@@ -1,0 +1,58 @@
+package cli
+
+import (
+	"github.com/spf13/cobra"
+
+	"github.com/ignat/pumble-cli/internal/core/messaging"
+	"github.com/ignat/pumble-cli/internal/core/output"
+	"github.com/ignat/pumble-cli/internal/core/threads"
+)
+
+func newThreadCommand(commandContext *CommandContext) *cobra.Command {
+	return newNamespaceCommand("thread", "Inspect one message thread", commandContext,
+		newThreadGetCommand(commandContext),
+	)
+}
+
+func newThreadGetCommand(commandContext *CommandContext) *cobra.Command {
+	var messageID string
+	var channelID string
+	var channelName string
+	var limit int
+
+	command := &cobra.Command{
+		Use:     "get",
+		Short:   "Get one thread",
+		Args:    cobra.NoArgs,
+		Example: "pumble thread get --channel-name bot --message-id m_root",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			client, credentials, err := newAddonClient(commandContext)
+			if err != nil {
+				return err
+			}
+
+			service := threads.Service{
+				Repository: client,
+				Users:      client,
+			}
+			result, err := service.Get(commandContext.Context, threads.GetRequest{
+				Channel: messaging.ChannelSelector{
+					ChannelID:   channelID,
+					ChannelName: channelName,
+				},
+				MessageID: messageID,
+				Limit:     limit,
+			})
+			if err != nil {
+				return err
+			}
+			return renderCommandResult(commandContext, "thread get", output.ModeInspect, string(credentials.Source.Kind), result)
+		},
+	}
+	command.Flags().StringVar(&messageID, "message-id", "", "Exact visible thread root message ID")
+	command.Flags().StringVar(&channelID, "channel-id", "", "Exact visible channel ID")
+	command.Flags().StringVar(&channelName, "channel-name", "", "Exact visible channel name")
+	command.Flags().IntVar(&limit, "limit", 0, "Optional maximum number of visible replies")
+	_ = command.MarkFlagRequired("message-id")
+	return command
+}

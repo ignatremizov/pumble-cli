@@ -1,2 +1,3 @@
-// Package threads holds shared thread view types and later thread workflows.
+// Package threads implements explicit thread inspection rooted in one channel
+// message plus ordered visible replies.
 package threads
