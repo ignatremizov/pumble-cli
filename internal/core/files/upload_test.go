@@ -1,0 +1,287 @@
+package files_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/ignat/pumble-cli/internal/core/discovery"
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+	"github.com/ignat/pumble-cli/internal/core/files"
+	"github.com/ignat/pumble-cli/internal/core/targeting"
+)
+
+type stubUploadSessionStore struct {
+	source files.SessionSource
+	err    error
+}
+
+func (store stubUploadSessionStore) Resolve(context.Context) (files.SessionSource, error) {
+	if store.err != nil {
+		return files.SessionSource{}, store.err
+	}
+	return store.source, nil
+}
+
+type stubChannelUploadRepository struct {
+	stages []string
+}
+
+func (repository *stubChannelUploadRepository) ListConversations(context.Context) ([]discovery.Conversation, error) {
+	return []discovery.Conversation{{
+		Kind:        discovery.ConversationKindChannel,
+		ChannelID:   "c_123",
+		ChannelName: "bot",
+	}}, nil
+}
+
+func (repository *stubChannelUploadRepository) GetUploadToken(context.Context, files.SessionSource, files.LocalInput) (string, error) {
+	repository.stages = append(repository.stages, "token")
+	return "upload-token", nil
+}
+
+func (repository *stubChannelUploadRepository) UploadBytes(context.Context, string, files.LocalInput) (files.UploadedBinary, error) {
+	repository.stages = append(repository.stages, "bytes")
+	return files.UploadedBinary{Original: map[string]any{"id": "original"}}, nil
+}
+
+func (repository *stubChannelUploadRepository) CompleteUpload(context.Context, files.SessionSource, files.UploadedBinary) (files.Reference, error) {
+	repository.stages = append(repository.stages, "finalize")
+	return files.Reference{FileID: "f_123", Name: "design.pdf"}, nil
+}
+
+func (repository *stubChannelUploadRepository) SendChannelUploadedMessage(context.Context, files.SessionSource, string, string, string, files.Reference) (targeting.MessageReference, error) {
+	repository.stages = append(repository.stages, "send")
+	return targeting.MessageReference{MessageID: "m_123", ConversationKind: "channel", ChannelID: "c_123", ChannelName: "bot"}, nil
+}
+
+type stubThreadUploadRepository struct{}
+
+func (stubThreadUploadRepository) GetUploadToken(context.Context, files.SessionSource, files.LocalInput) (string, error) {
+	return "upload-token", nil
+}
+
+func (stubThreadUploadRepository) UploadBytes(context.Context, string, files.LocalInput) (files.UploadedBinary, error) {
+	return files.UploadedBinary{Original: map[string]any{"id": "original"}}, nil
+}
+
+func (stubThreadUploadRepository) CompleteUpload(context.Context, files.SessionSource, files.UploadedBinary) (files.Reference, error) {
+	return files.Reference{FileID: "f_123", Name: "design.pdf"}, nil
+}
+
+func (stubThreadUploadRepository) SendThreadReplyUploadedMessage(_ context.Context, _ files.SessionSource, messageRef targeting.MessageReference, _ string, _ files.Reference) (targeting.MessageReference, error) {
+	return targeting.MessageReference{
+		MessageID:           "m_reply",
+		ConversationKind:    "thread_reply",
+		ChannelID:           messageRef.ChannelID,
+		ChannelName:         messageRef.ChannelName,
+		ThreadRootMessageID: messageRef.MessageID,
+	}, nil
+}
+
+type stubDirectUploadRepository struct{}
+
+func (stubDirectUploadRepository) ListUsers(context.Context) ([]discovery.User, error) {
+	return []discovery.User{{ID: "u_123", Email: "ann@example.com", Name: "Ann Morrison"}}, nil
+}
+
+func (stubDirectUploadRepository) GetUploadToken(context.Context, files.SessionSource, files.LocalInput) (string, error) {
+	return "upload-token", nil
+}
+
+func (stubDirectUploadRepository) UploadBytes(context.Context, string, files.LocalInput) (files.UploadedBinary, error) {
+	return files.UploadedBinary{Original: map[string]any{"id": "original"}}, nil
+}
+
+func (stubDirectUploadRepository) CompleteUpload(context.Context, files.SessionSource, files.UploadedBinary) (files.Reference, error) {
+	return files.Reference{FileID: "f_123", Name: "design.pdf"}, nil
+}
+
+func (stubDirectUploadRepository) SendDirectMessageUploaded(context.Context, files.SessionSource, targeting.ResolvedTarget, string, files.Reference) (targeting.MessageReference, error) {
+	return targeting.MessageReference{MessageID: "m_dm", ConversationKind: "dm", AuthorUserID: "u_123"}, nil
+}
+
+func TestChannelMessageUploadServiceRunsSharedStages(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	repository := &stubChannelUploadRepository{}
+	service := files.ChannelMessageUploadService{
+		Repository: repository,
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	result, sessionSource, err := service.Upload(context.Background(), files.ChannelMessageUploadRequest{
+		FilePath:    filePath,
+		Text:        "latest draft",
+		ChannelName: "bot",
+	})
+	if err != nil {
+		t.Fatalf("Upload() error = %v", err)
+	}
+	if sessionSource == nil || sessionSource.Kind != "desktop" {
+		t.Fatalf("sessionSource = %#v, want desktop", sessionSource)
+	}
+	if result.TargetKind != files.UploadTargetChannelMessage {
+		t.Fatalf("result.TargetKind = %q, want channel target", result.TargetKind)
+	}
+	if got := repository.stages; len(got) != 4 || got[0] != "token" || got[1] != "bytes" || got[2] != "finalize" || got[3] != "send" {
+		t.Fatalf("stage order = %#v, want token/bytes/finalize/send", got)
+	}
+}
+
+func TestThreadReplyUploadServicePreservesThreadRoot(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	service := files.ThreadReplyUploadService{
+		Repository: stubThreadUploadRepository{},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	result, _, err := service.Upload(context.Background(), files.ThreadReplyUploadRequest{
+		FilePath:    filePath,
+		Text:        "reply with attachment",
+		ChannelName: "bot",
+		MessageID:   "m_root",
+	})
+	if err != nil {
+		t.Fatalf("Upload() error = %v", err)
+	}
+	if result.Message.ThreadRootMessageID != "m_root" {
+		t.Fatalf("result.Message.ThreadRootMessageID = %q, want %q", result.Message.ThreadRootMessageID, "m_root")
+	}
+}
+
+func TestDirectMessageUploadServiceResolvesVisibleUser(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	service := files.DirectMessageUploadService{
+		Repository: stubDirectUploadRepository{},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	result, _, err := service.Upload(context.Background(), files.DirectMessageUploadRequest{
+		FilePath: filePath,
+		Text:     "sharing the file",
+		Email:    "ann@example.com",
+	})
+	if err != nil {
+		t.Fatalf("Upload() error = %v", err)
+	}
+	if result.TargetKind != files.UploadTargetDirectMessage {
+		t.Fatalf("result.TargetKind = %q, want direct_message", result.TargetKind)
+	}
+	if result.Message.MessageID != "m_dm" {
+		t.Fatalf("result.Message.MessageID = %q, want %q", result.Message.MessageID, "m_dm")
+	}
+}
+
+func TestExecuteSharedUploadWrapsTokenStage(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	input, err := files.ValidateLocalInput(filePath)
+	if err != nil {
+		t.Fatalf("ValidateLocalInput() error = %v", err)
+	}
+
+	_, _, err = (files.ChannelMessageUploadService{
+		Repository: channelUploadRepositoryError{
+			err: coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "token failed"),
+		},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}).Upload(context.Background(), files.ChannelMessageUploadRequest{
+		FilePath:    input.Path,
+		Text:        "latest draft",
+		ChannelName: "bot",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want upload-stage failure")
+	}
+	appErr := assertUploadError(t, err)
+	if appErr.Stage != coreerrors.StageUpload {
+		t.Fatalf("stage = %q, want %q", appErr.Stage, coreerrors.StageUpload)
+	}
+	if got := appErr.Details["uploadStage"]; got != string(files.UploadStageGetUploadToken) {
+		t.Fatalf("details.uploadStage = %#v, want %q", got, files.UploadStageGetUploadToken)
+	}
+}
+
+type channelUploadRepositoryError struct {
+	err error
+}
+
+func (channelUploadRepositoryError) ListConversations(context.Context) ([]discovery.Conversation, error) {
+	return []discovery.Conversation{{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}}, nil
+}
+
+func (repository channelUploadRepositoryError) GetUploadToken(context.Context, files.SessionSource, files.LocalInput) (string, error) {
+	return "", repository.err
+}
+
+func (channelUploadRepositoryError) UploadBytes(context.Context, string, files.LocalInput) (files.UploadedBinary, error) {
+	return files.UploadedBinary{}, nil
+}
+
+func (channelUploadRepositoryError) CompleteUpload(context.Context, files.SessionSource, files.UploadedBinary) (files.Reference, error) {
+	return files.Reference{}, nil
+}
+
+func (channelUploadRepositoryError) SendChannelUploadedMessage(context.Context, files.SessionSource, string, string, string, files.Reference) (targeting.MessageReference, error) {
+	return targeting.MessageReference{}, nil
+}
+
+func writeUploadFixture(t *testing.T) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "design.pdf")
+	if err := os.WriteFile(path, []byte("%PDF-1.4 test fixture"), 0o600); err != nil {
+		t.Fatalf("WriteFile(%s) error = %v", path, err)
+	}
+	return path
+}
+
+func assertUploadError(t *testing.T, err error) *coreerrors.Error {
+	t.Helper()
+
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) {
+		t.Fatalf("error = %T, want *errors.Error", err)
+	}
+	return appErr
+}

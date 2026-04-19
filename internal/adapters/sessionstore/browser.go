@@ -1,0 +1,188 @@
+package sessionstore
+
+import (
+	"context"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/golang/snappy"
+	_ "modernc.org/sqlite" // Register the pure-Go SQLite driver for copied browser/session databases.
+
+	"github.com/ignat/pumble-cli/internal/core/files"
+	"github.com/ignat/pumble-cli/internal/platform/paths"
+)
+
+type pathProvider func() (paths.LinuxSessionPaths, error)
+
+func defaultPathProvider() (paths.LinuxSessionPaths, error) {
+	return paths.DefaultLinuxSessionPaths()
+}
+
+// BrowserResolver resolves browser-backed local session data, preferring Firefox.
+type BrowserResolver struct {
+	PathProvider pathProvider
+}
+
+// Resolve resolves one browser-backed source.
+func (resolver BrowserResolver) Resolve(context.Context) (files.SessionSource, error) {
+	pathProvider := resolver.PathProvider
+	if pathProvider == nil {
+		pathProvider = defaultPathProvider
+	}
+	sessionPaths, err := pathProvider()
+	if err != nil {
+		return files.SessionSource{}, err
+	}
+
+	profiles := firefoxProfiles(sessionPaths.FirefoxProfilesRootDirCandidates)
+	var failures []string
+	for _, profile := range profiles {
+		source, err := resolveFirefoxProfile(profile)
+		if err == nil {
+			return source, nil
+		}
+		failures = append(failures, fmt.Sprintf("%s: %v", profile, err))
+	}
+	if len(failures) == 0 {
+		failures = append(failures, "no Firefox profiles with session data found")
+	}
+	return files.SessionSource{}, errors.New(strings.Join(failures, "; "))
+}
+
+func copyToTemp(path string) (string, func(), error) {
+	source, err := os.Open(path)
+	if err != nil {
+		return "", nil, err
+	}
+	defer func() { _ = source.Close() }()
+
+	tmpFile, err := os.CreateTemp("", "pumble-cli-*")
+	if err != nil {
+		return "", nil, err
+	}
+	if _, err := io.Copy(tmpFile, source); err != nil {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpFile.Name())
+		return "", nil, err
+	}
+	if err := tmpFile.Close(); err != nil {
+		_ = os.Remove(tmpFile.Name())
+		return "", nil, err
+	}
+	cleanup := func() {
+		_ = os.Remove(tmpFile.Name())
+	}
+	return tmpFile.Name(), cleanup, nil
+}
+
+func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
+	tmpDB, cleanup, err := copyToTemp(dbPath)
+	if err != nil {
+		return "", err
+	}
+	defer cleanup()
+
+	db, err := sql.Open("sqlite", tmpDB)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = db.Close() }()
+
+	query := fmt.Sprintf(
+		`select name, value, host_key from %s where host_key = ? or host_key = ? order by length(host_key) desc, name asc`,
+		table,
+	)
+	if table == "moz_cookies" {
+		query = `select name, value, host from moz_cookies where host = ? or host = ? order by length(host) desc, name asc`
+	}
+	rows, err := db.Query(query, host, "."+host)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = rows.Close() }()
+
+	pairs := make([]string, 0)
+	for rows.Next() {
+		var name, value, hostKey string
+		if err := rows.Scan(&name, &value, &hostKey); err != nil {
+			return "", err
+		}
+		if strings.TrimSpace(value) == "" {
+			continue
+		}
+		pairs = append(pairs, name+"="+value)
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	if len(pairs) == 0 {
+		return "", errors.New("no matching cookies found")
+	}
+	return strings.Join(pairs, "; "), nil
+}
+
+func parseJWTClaims(token string) map[string]any {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return nil
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) < 2 {
+		return nil
+	}
+	payload := parts[1]
+	if remainder := len(payload) % 4; remainder != 0 {
+		payload += strings.Repeat("=", 4-remainder)
+	}
+	raw, err := base64.URLEncoding.DecodeString(payload)
+	if err != nil {
+		return nil
+	}
+	var claims map[string]any
+	if err := json.Unmarshal(raw, &claims); err != nil {
+		return nil
+	}
+	return claims
+}
+
+func firefoxProfiles(rootCandidates []string) []string {
+	profiles := make([]string, 0)
+	for _, root := range rootCandidates {
+		root = strings.TrimSpace(root)
+		if root == "" {
+			continue
+		}
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				continue
+			}
+			profiles = append(profiles, filepath.Join(root, entry.Name()))
+		}
+	}
+	sort.Strings(profiles)
+	return profiles
+}
+
+func decodeSnappyJSON(raw []byte) (map[string]any, error) {
+	decoded, err := snappy.Decode(nil, raw)
+	if err != nil {
+		return nil, err
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(decoded, &payload); err != nil {
+		return nil, err
+	}
+	return payload, nil
+}

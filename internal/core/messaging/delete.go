@@ -57,7 +57,7 @@ func (service DeleteService) Delete(ctx context.Context, request DeleteRequest) 
 	if service.Repository == nil {
 		return DeleteResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "delete repository is required")
 	}
-	resolution, messageRef, err := resolveCanonicalMessageReference(ctx, service.Repository, request.MessageID, request.Channel, "delete requires an explicit channel message reference")
+	resolution, messageRef, err := ResolveCanonicalMessageReference(ctx, service.Repository, request.MessageID, request.Channel, "delete requires an explicit channel message reference")
 	if err != nil {
 		return DeleteResult{}, err
 	}

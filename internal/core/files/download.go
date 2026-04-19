@@ -1,0 +1,246 @@
+package files
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/ignat/pumble-cli/internal/core/discovery"
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+	"github.com/ignat/pumble-cli/internal/core/output"
+	"github.com/ignat/pumble-cli/internal/core/targeting"
+)
+
+// DownloadRequest captures one visible-file download request.
+type DownloadRequest struct {
+	ChannelID   string `json:"channelId,omitempty"`
+	ChannelName string `json:"channelName,omitempty"`
+	MessageID   string `json:"messageId"`
+	FileID      string `json:"fileId,omitempty"`
+	FileName    string `json:"fileName,omitempty"`
+	FileIndex   int    `json:"fileIndex,omitempty"`
+	OutputPath  string `json:"outputPath"`
+}
+
+// DownloadResult reports one successful file download.
+type DownloadResult struct {
+	Message     targeting.MessageReference `json:"message"`
+	File        Reference                  `json:"file"`
+	SavedTo     string                     `json:"savedTo"`
+	SessionKind string                     `json:"-"`
+	StoreType   string                     `json:"-"`
+}
+
+// RenderHuman renders one download result.
+func (result DownloadResult) RenderHuman(w io.Writer) error {
+	_, err := fmt.Fprintf(
+		w,
+		"Downloaded %s [fileId=%s] from message=%s to %s\n",
+		renderOptional(result.File.Name, "<unnamed>"),
+		renderOptional(result.File.FileID, "<none>"),
+		result.Message.MessageID,
+		result.SavedTo,
+	)
+	return err
+}
+
+// DownloadRepository resolves one visible channel and fetches one message with file metadata.
+type DownloadRepository interface {
+	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
+	FetchMessage(ctx context.Context, channelID, channelName, messageID string) (SourceMessageSnapshot, error)
+}
+
+// FileDownloader retrieves file-host URLs to local disk.
+type FileDownloader interface {
+	Download(ctx context.Context, fileURL, cookieHeader, outputPath string) error
+}
+
+// SourceMessageSnapshot captures only the upstream message fields needed for file selection.
+type SourceMessageSnapshot struct {
+	ID          string           `json:"id"`
+	ChannelID   string           `json:"channelId,omitempty"`
+	Files       []map[string]any `json:"files,omitempty"`
+	Attachments []map[string]any `json:"attachments,omitempty"`
+}
+
+// DownloadService resolves visible file metadata and downloads one selected file.
+type DownloadService struct {
+	Repository      DownloadRepository
+	SessionResolver SessionResolutionService
+	Downloader      FileDownloader
+}
+
+// Download resolves and downloads one visible file.
+func (service DownloadService) Download(ctx context.Context, request DownloadRequest) (DownloadResult, *output.SessionSource, error) {
+	if service.Repository == nil {
+		return DownloadResult{}, nil, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "download repository is required")
+	}
+	if service.Downloader == nil {
+		return DownloadResult{}, nil, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "file downloader is required")
+	}
+
+	messageRef, selector, err := resolveMessageDownloadReference(ctx, service.Repository, request.MessageID, request.ChannelID, request.ChannelName)
+	if err != nil {
+		return DownloadResult{}, nil, err
+	}
+	rawMessage, err := service.Repository.FetchMessage(ctx, selector.ChannelID, selector.ChannelName, messageRef.MessageID)
+	if err != nil {
+		return DownloadResult{}, nil, err
+	}
+
+	fileRef, err := selectVisibleFile(InspectVisibleReferences(rawMessage.Files, rawMessage.Attachments), request)
+	if err != nil {
+		return DownloadResult{}, nil, err
+	}
+	if strings.TrimSpace(fileRef.Path) == "" {
+		return DownloadResult{}, nil, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageDownload, "selected file does not expose a downloadable locator")
+	}
+
+	outputPath, err := validateDownloadDestination(request.OutputPath)
+	if err != nil {
+		return DownloadResult{}, nil, err
+	}
+	sessionSource, err := service.SessionResolver.ResolveDownloadSource(ctx)
+	if err != nil {
+		return DownloadResult{}, nil, coreerrors.Wrap(coreerrors.CodeCredentialMissing, coreerrors.StageDownload, err.Error(), err)
+	}
+
+	if err := service.Downloader.Download(ctx, fileRef.Path, sessionSource.CookieHeader, outputPath); err != nil {
+		return DownloadResult{}, &output.SessionSource{Kind: sessionSource.Kind, StoreType: sessionSource.StoreType}, err
+	}
+	result := DownloadResult{
+		Message:     messageRef,
+		File:        fileRef,
+		SavedTo:     outputPath,
+		SessionKind: sessionSource.Kind,
+		StoreType:   sessionSource.StoreType,
+	}
+	return result, &output.SessionSource{Kind: sessionSource.Kind, StoreType: sessionSource.StoreType}, nil
+}
+
+type channelSelector struct {
+	ChannelID   string
+	ChannelName string
+}
+
+func (selector channelSelector) validate() error {
+	channelID := strings.TrimSpace(selector.ChannelID)
+	channelName := strings.TrimSpace(selector.ChannelName)
+	switch {
+	case channelID == "" && channelName == "":
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "exactly one channel selector is required"),
+			map[string]any{"selectors": []string{"channelId", "channelName"}},
+		)
+	case channelID != "" && channelName != "":
+		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide only one of --channel-id or --channel-name")
+	default:
+		return nil
+	}
+}
+
+func resolveMessageDownloadReference(ctx context.Context, repository DownloadRepository, messageID string, channelID string, channelName string) (targeting.MessageReference, channelSelector, error) {
+	selector := channelSelector{ChannelID: channelID, ChannelName: channelName}
+	if err := selector.validate(); err != nil {
+		return targeting.MessageReference{}, channelSelector{}, err
+	}
+	if repository == nil {
+		return targeting.MessageReference{}, channelSelector{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "download repository is required")
+	}
+
+	trimmedMessageID := strings.TrimSpace(messageID)
+	if trimmedMessageID == "" {
+		return targeting.MessageReference{}, channelSelector{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "file download requires an explicit channel message reference")
+	}
+
+	channel, err := repository.GetChannel(ctx, selector.ChannelID, selector.ChannelName)
+	if err != nil {
+		return targeting.MessageReference{}, channelSelector{}, err
+	}
+	resolvedChannelID, resolvedChannelName := channel.CanonicalChannelSelector()
+	resolution := targeting.Parser{}.ParseMessageReference(trimmedMessageID, resolvedChannelID, resolvedChannelName)
+	if resolution.Status != targeting.StatusResolved || resolution.MessageRef == nil {
+		return targeting.MessageReference{}, channelSelector{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "file download requires an explicit channel message reference"),
+			map[string]any{
+				"messageId": trimmedMessageID,
+				"channelId": selector.ChannelID,
+				"channel":   selector.ChannelName,
+			},
+		)
+	}
+	return *resolution.MessageRef, channelSelector{ChannelID: resolvedChannelID, ChannelName: resolvedChannelName}, nil
+}
+
+func selectVisibleFile(files []Reference, request DownloadRequest) (Reference, error) {
+	provided := 0
+	if strings.TrimSpace(request.FileID) != "" {
+		provided++
+	}
+	if strings.TrimSpace(request.FileName) != "" {
+		provided++
+	}
+	if request.FileIndex > 0 {
+		provided++
+	}
+	if provided != 1 {
+		return Reference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide exactly one of --file-id, --file-name, or --file-index")
+	}
+
+	if request.FileIndex > 0 {
+		index := request.FileIndex - 1
+		if index < 0 || index >= len(files) {
+			return Reference{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "file index is out of range"),
+				map[string]any{"fileIndex": request.FileIndex, "visibleCount": len(files)},
+			)
+		}
+		return files[index], nil
+	}
+
+	matches := make([]Reference, 0, 2)
+	for _, file := range files {
+		if request.FileID != "" && strings.TrimSpace(file.FileID) == strings.TrimSpace(request.FileID) {
+			matches = append(matches, file)
+			continue
+		}
+		if request.FileName != "" && strings.EqualFold(strings.TrimSpace(file.Name), strings.TrimSpace(request.FileName)) {
+			matches = append(matches, file)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return Reference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "no visible file matched the requested selector")
+	case 1:
+		return matches[0], nil
+	default:
+		return Reference{}, coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "file selector matched multiple visible files")
+	}
+}
+
+func validateDownloadDestination(path string) (string, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return "", coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageLocalFS, "download output path is required")
+	}
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return "", coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to normalize download output path", err)
+	}
+	parent := filepath.Dir(absPath)
+	info, err := os.Stat(parent)
+	if err != nil || !info.IsDir() {
+		return "", coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "download destination parent directory must exist")
+	}
+	return absPath, nil
+}
+
+func renderOptional(value, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return strings.TrimSpace(value)
+}

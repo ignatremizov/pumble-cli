@@ -1,0 +1,139 @@
+package sessionstore
+
+import (
+	"context"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	_ "modernc.org/sqlite"
+
+	"github.com/syndtr/goleveldb/leveldb"
+
+	"github.com/ignat/pumble-cli/internal/platform/paths"
+)
+
+func TestDesktopResolverReadsElectronStateAndCookies(t *testing.T) {
+	t.Parallel()
+
+	tempDir := t.TempDir()
+	leveldbDir := filepath.Join(tempDir, "leveldb")
+	cookieDB := filepath.Join(tempDir, "Cookies")
+	if err := os.MkdirAll(leveldbDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll(leveldbDir) error = %v", err)
+	}
+
+	db, err := leveldb.OpenFile(leveldbDir, nil)
+	if err != nil {
+		t.Fatalf("leveldb.OpenFile() error = %v", err)
+	}
+	token := fakeJWT(map[string]any{
+		"workspace":     "ws_123",
+		"workspaceUser": "wu_456",
+	})
+	payload := fixtureStatePayload(t, "desktop_state.json", token)
+	if err := db.Put(
+		[]byte("_https://app-desktop.pumble.com\x00\x01wspace_ws_123"),
+		append([]byte{1}, encodeUTF16LE(payload)...),
+		nil,
+	); err != nil {
+		t.Fatalf("db.Put() error = %v", err)
+	}
+	_ = db.Close()
+
+	createCookieDB(t, cookieDB, "cookies", "host_key", []cookieRow{
+		{name: "AuthToken", value: "cookie-token", host: "files.pumble.com"},
+	})
+
+	resolver := DesktopResolver{
+		PathProvider: func() (paths.LinuxSessionPaths, error) {
+			return paths.LinuxSessionPaths{
+				DesktopLevelDBDir: leveldbDir,
+				DesktopCookieDB:   cookieDB,
+			}, nil
+		},
+	}
+
+	source, err := resolver.Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if source.Kind != "desktop" {
+		t.Fatalf("source.Kind = %q, want %q", source.Kind, "desktop")
+	}
+	if source.StoreType != "electron-leveldb" {
+		t.Fatalf("source.StoreType = %q, want %q", source.StoreType, "electron-leveldb")
+	}
+	if source.AuthToken != token {
+		t.Fatalf("source.AuthToken = %q, want token", source.AuthToken)
+	}
+	if source.CookieHeader != "AuthToken=cookie-token" {
+		t.Fatalf("source.CookieHeader = %q, want AuthToken cookie", source.CookieHeader)
+	}
+	if source.WorkspaceID != "ws_123" {
+		t.Fatalf("source.WorkspaceID = %q, want %q", source.WorkspaceID, "ws_123")
+	}
+	if source.WorkspaceUserID != "wu_456" {
+		t.Fatalf("source.WorkspaceUserID = %q, want %q", source.WorkspaceUserID, "wu_456")
+	}
+}
+
+type cookieRow struct {
+	name  string
+	value string
+	host  string
+}
+
+func createCookieDB(t *testing.T, path string, table string, hostColumn string, rows []cookieRow) {
+	t.Helper()
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("sql.Open(%s) error = %v", path, err)
+	}
+	defer func() { _ = db.Close() }()
+
+	if _, err := db.Exec("create table " + table + " (name text, value text, " + hostColumn + " text)"); err != nil {
+		t.Fatalf("create table error = %v", err)
+	}
+	for _, row := range rows {
+		if _, err := db.Exec(
+			"insert into "+table+" (name, value, "+hostColumn+") values (?, ?, ?)",
+			row.name,
+			row.value,
+			row.host,
+		); err != nil {
+			t.Fatalf("insert cookie row error = %v", err)
+		}
+	}
+}
+
+func encodeUTF16LE(value string) []byte {
+	runes := []rune(value)
+	encoded := make([]byte, 0, len(runes)*2)
+	for _, r := range runes {
+		encoded = append(encoded, byte(r), byte(r>>8))
+	}
+	return encoded
+}
+
+func fakeJWT(claims map[string]any) string {
+	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none","typ":"JWT"}`))
+	payload, _ := json.Marshal(claims)
+	return header + "." + base64.RawURLEncoding.EncodeToString(payload) + ".signature"
+}
+
+func fixtureStatePayload(t *testing.T, fixtureName string, token string) string {
+	t.Helper()
+
+	path := filepath.Join("..", "..", "..", "test", "fixtures", "sessionstore", fixtureName)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile(%s) error = %v", path, err)
+	}
+	return strings.ReplaceAll(string(raw), "TOKEN_PLACEHOLDER", token)
+}

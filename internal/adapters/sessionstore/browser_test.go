@@ -1,0 +1,80 @@
+package sessionstore
+
+import (
+	"context"
+	"database/sql"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/golang/snappy"
+	_ "modernc.org/sqlite"
+
+	"github.com/ignat/pumble-cli/internal/platform/paths"
+)
+
+func TestBrowserResolverReadsFirefoxStateAndCookies(t *testing.T) {
+	t.Parallel()
+
+	rootDir := t.TempDir()
+	profileDir := filepath.Join(rootDir, "firefox.default")
+	storageDir := filepath.Join(profileDir, "storage", "default", "https+++app.pumble.com", "ls")
+	if err := os.MkdirAll(storageDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll(storageDir) error = %v", err)
+	}
+
+	stateDB := filepath.Join(storageDir, "data.sqlite")
+	state, err := sql.Open("sqlite", stateDB)
+	if err != nil {
+		t.Fatalf("sql.Open(stateDB) error = %v", err)
+	}
+	if _, err := state.Exec("create table data (value blob)"); err != nil {
+		t.Fatalf("create table data error = %v", err)
+	}
+	token := fakeJWT(map[string]any{
+		"workspace":     "ws_123",
+		"workspaceUser": "wu_456",
+	})
+	payload := fixtureStatePayload(t, "browser_state.json", token)
+	encoded := snappy.Encode(nil, []byte(payload))
+	if _, err := state.Exec("insert into data (value) values (?)", encoded); err != nil {
+		t.Fatalf("insert state error = %v", err)
+	}
+	_ = state.Close()
+
+	cookieDB := filepath.Join(profileDir, "cookies.sqlite")
+	createCookieDB(t, cookieDB, "moz_cookies", "host", []cookieRow{
+		{name: "AuthToken", value: "cookie-token", host: "files.pumble.com"},
+	})
+
+	resolver := BrowserResolver{
+		PathProvider: func() (paths.LinuxSessionPaths, error) {
+			return paths.LinuxSessionPaths{
+				FirefoxProfilesRootDirCandidates: []string{rootDir},
+			}, nil
+		},
+	}
+
+	source, err := resolver.Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if source.Kind != "browser" {
+		t.Fatalf("source.Kind = %q, want %q", source.Kind, "browser")
+	}
+	if source.StoreType != "firefox-local-storage" {
+		t.Fatalf("source.StoreType = %q, want %q", source.StoreType, "firefox-local-storage")
+	}
+	if source.AuthToken != token {
+		t.Fatalf("source.AuthToken = %q, want token", source.AuthToken)
+	}
+	if source.CookieHeader != "AuthToken=cookie-token" {
+		t.Fatalf("source.CookieHeader = %q, want AuthToken cookie", source.CookieHeader)
+	}
+	if source.WorkspaceID != "ws_123" {
+		t.Fatalf("source.WorkspaceID = %q, want %q", source.WorkspaceID, "ws_123")
+	}
+	if source.WorkspaceUserID != "wu_456" {
+		t.Fatalf("source.WorkspaceUserID = %q, want %q", source.WorkspaceUserID, "wu_456")
+	}
+}

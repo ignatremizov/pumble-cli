@@ -67,7 +67,7 @@ func (service EditService) Edit(ctx context.Context, request EditRequest) (EditR
 	if err != nil {
 		return EditResult{}, err
 	}
-	resolution, messageRef, err := resolveCanonicalMessageReference(ctx, service.Repository, request.MessageID, request.Channel, "edit requires an explicit channel message reference")
+	resolution, messageRef, err := ResolveCanonicalMessageReference(ctx, service.Repository, request.MessageID, request.Channel, "edit requires an explicit channel message reference")
 	if err != nil {
 		return EditResult{}, err
 	}
@@ -87,7 +87,8 @@ func (service EditService) Edit(ctx context.Context, request EditRequest) (EditR
 	return result, nil
 }
 
-func resolveCanonicalMessageReference(ctx context.Context, repository interface {
+// ResolveCanonicalMessageReference resolves one explicit channel-scoped message reference through a canonical visible channel selector.
+func ResolveCanonicalMessageReference(ctx context.Context, repository interface {
 	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
 }, messageID string, channel ChannelSelector, failureMessage string) (targeting.ResolutionResult, targeting.MessageReference, error) {
 	if err := channel.Validate(); err != nil {

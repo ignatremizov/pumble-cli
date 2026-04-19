@@ -15,6 +15,7 @@ type commandError struct {
 	err              error
 	mode             output.Mode
 	credentialSource *string
+	sessionSource    *output.SessionSource
 }
 
 func (err *commandError) Error() string {
@@ -70,15 +71,17 @@ func writeError(streams IOStreams, command string, err error, jsonMode bool) {
 
 	mode := output.ModeInspect
 	var credentialSource *string
+	var sessionSource *output.SessionSource
 	var routedErr *commandError
 	if coreerrors.As(err, &routedErr) {
 		mode = routedErr.mode
 		credentialSource = routedErr.credentialSource
+		sessionSource = routedErr.sessionSource
 		err = routedErr.err
 	}
 
 	if jsonMode {
-		envelope := output.FailureEnvelope(command, mode, credentialSource, nil, classifyCLIError(err))
+		envelope := output.FailureEnvelope(command, mode, credentialSource, sessionSource, classifyCLIError(err))
 		raw, marshalErr := output.MarshalJSONBytes(envelope)
 		if marshalErr == nil {
 			_, _ = streams.Out.Write(append(raw, '\n'))
@@ -122,6 +125,10 @@ func classifyCLIError(err error) error {
 }
 
 func commandFailure(err error, mode output.Mode, credentialSource *string) error {
+	return commandFailureWithSession(err, mode, credentialSource, nil)
+}
+
+func commandFailureWithSession(err error, mode output.Mode, credentialSource *string, sessionSource *output.SessionSource) error {
 	if err == nil {
 		return nil
 	}
@@ -129,6 +136,7 @@ func commandFailure(err error, mode output.Mode, credentialSource *string) error
 		err:              err,
 		mode:             mode,
 		credentialSource: credentialSource,
+		sessionSource:    sessionSource,
 	}
 }
 

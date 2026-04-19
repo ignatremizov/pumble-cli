@@ -31,7 +31,7 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 		writeErr := classifiedErr
 		var routedErr *commandError
 		if coreerrors.As(err, &routedErr) && routedErr != nil {
-			writeErr = commandFailure(classifiedErr, routedErr.mode, routedErr.credentialSource)
+			writeErr = commandFailureWithSession(classifiedErr, routedErr.mode, routedErr.credentialSource, routedErr.sessionSource)
 		}
 		writeError(streams, commandID, writeErr, jsonIntent || options.JSON)
 		return coreerrors.ExitCode(classifiedErr)
@@ -85,10 +85,7 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 		newMessageCommand(commandContext),
 		newThreadCommand(commandContext),
 		newReactionCommand(commandContext),
-		newNamespaceCommand("file", "Download or upload files", commandContext,
-			newPlaceholderCommand("download", "Download one file", "file download", commandContext),
-			newPlaceholderCommand("upload", "Upload one file", "file upload", commandContext),
-		),
+		newFileCommand(commandContext),
 	)
 
 	return root, options
@@ -110,21 +107,6 @@ func newNamespaceCommand(use, short string, commandContext *CommandContext, chil
 	cmd.AddCommand(children...)
 
 	return cmd
-}
-
-func newPlaceholderCommand(use, short, commandID string, commandContext *CommandContext) *cobra.Command {
-	return &cobra.Command{
-		Use:   use,
-		Short: short,
-		Args:  cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
-			if commandContext.Options.JSON {
-				return writePlaceholderEnvelope(commandContext.Streams.Out, commandID, output.ModeInspect, nil)
-			}
-			_, err := fmt.Fprintf(commandContext.Streams.Out, "%s is initialized but not yet implemented\n", commandID)
-			return err
-		},
-	}
 }
 
 func newHelpCommand(root *cobra.Command, commandContext *CommandContext) *cobra.Command {
@@ -418,14 +400,32 @@ func loadOptionalSavedProfile(ctx context.Context, store *configstore.Store) (*a
 }
 
 func renderCommandResult(commandContext *CommandContext, command string, mode output.Mode, credentialSource string, result any) error {
+	return renderCommandResultWithSession(commandContext, command, mode, credentialSource, nil, result)
+}
+
+func renderCommandResultWithSession(
+	commandContext *CommandContext,
+	command string,
+	mode output.Mode,
+	credentialSource string,
+	sessionSource *output.SessionSource,
+	result any,
+) error {
 	if commandContext.Options.JSON {
-		return writeSuccessEnvelope(commandContext, command, mode, credentialSource, result)
+		return writeSuccessEnvelope(commandContext, command, mode, credentialSource, sessionSource, result)
 	}
 	return output.DefaultHumanRenderer{}.Render(commandContext.Streams.Out, result)
 }
 
-func writeSuccessEnvelope(commandContext *CommandContext, command string, mode output.Mode, credentialSource string, result any) error {
-	envelope := output.SuccessEnvelope(command, mode, output.CredentialSourceValue(credentialSource), nil, result)
+func writeSuccessEnvelope(
+	commandContext *CommandContext,
+	command string,
+	mode output.Mode,
+	credentialSource string,
+	sessionSource *output.SessionSource,
+	result any,
+) error {
+	envelope := output.SuccessEnvelope(command, mode, output.CredentialSourceValue(credentialSource), sessionSource, result)
 	raw, err := output.MarshalJSONBytes(envelope)
 	if err != nil {
 		return err
