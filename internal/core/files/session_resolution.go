@@ -22,6 +22,11 @@ type SessionStore interface {
 	Resolve(ctx context.Context) (SessionSource, error)
 }
 
+// MultiSessionStore resolves zero or more concrete local session sources.
+type MultiSessionStore interface {
+	ResolveAll(ctx context.Context) ([]SessionSource, error)
+}
+
 // SessionResolutionService resolves desktop-first and browser-fallback session sources.
 type SessionResolutionService struct {
 	Desktop SessionStore
@@ -59,6 +64,24 @@ func (service SessionResolutionService) resolve(ctx context.Context, usable func
 		if candidate.store == nil {
 			continue
 		}
+		if multiStore, ok := candidate.store.(MultiSessionStore); ok {
+			sources, err := multiStore.ResolveAll(ctx)
+			if err != nil {
+				failures = append(failures, candidate.name+": "+err.Error())
+				continue
+			}
+			for _, source := range sources {
+				if usable(source) {
+					return source, nil
+				}
+				failures = append(failures, candidate.name+": missing required session data")
+			}
+			if len(sources) == 0 {
+				failures = append(failures, candidate.name+": missing required session data")
+			}
+			continue
+		}
+
 		source, err := candidate.store.Resolve(ctx)
 		if err != nil {
 			failures = append(failures, candidate.name+": "+err.Error())

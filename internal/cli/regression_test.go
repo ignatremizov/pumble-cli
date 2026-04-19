@@ -141,7 +141,7 @@ func TestFileUploadExplicitUserIDFailsOnLocalFileBeforeAddonAuth(t *testing.T) {
 	}
 }
 
-func TestDeriveDirectMessageGroupActorRejectsAmbiguousCallerIdentity(t *testing.T) {
+func TestDeriveDirectMessageGroupActorAllowsUnrelatedRecipientSetWhenCallerIsUnknown(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -179,12 +179,12 @@ func TestDeriveDirectMessageGroupActorRejectsAmbiguousCallerIdentity(t *testing.
 		t.Fatalf("newAddonClient() error = %v", err)
 	}
 
-	actor, err := deriveDirectMessageGroupActor(context.Background(), client, nil, nil)
-	if err == nil {
-		t.Fatal("deriveDirectMessageGroupActor() error = nil, want ambiguity rejection")
+	actor, err := deriveDirectMessageGroupActor(context.Background(), client, []string{"ann@example.com", "carol@example.com"}, nil)
+	if err != nil {
+		t.Fatalf("deriveDirectMessageGroupActor() error = %v, want nil for unrelated recipients", err)
 	}
 	if actor != (targeting.ParticipantRef{}) {
-		t.Fatalf("actor = %#v, want zero-value actor on error", actor)
+		t.Fatalf("actor = %#v, want zero-value best-effort actor", actor)
 	}
 }
 

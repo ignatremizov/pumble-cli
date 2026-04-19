@@ -33,36 +33,81 @@ type BrowserResolver struct {
 }
 
 // Resolve resolves one browser-backed source.
-func (resolver BrowserResolver) Resolve(context.Context) (files.SessionSource, error) {
+func (resolver BrowserResolver) Resolve(ctx context.Context) (files.SessionSource, error) {
+	sources, err := resolver.ResolveAll(ctx)
+	if err != nil {
+		return files.SessionSource{}, err
+	}
+	return pickBestBrowserSource(sources)
+}
+
+// ResolveAll resolves every browser-backed session source that exposes any usable local auth material.
+func (resolver BrowserResolver) ResolveAll(context.Context) ([]files.SessionSource, error) {
 	pathProvider := resolver.PathProvider
 	if pathProvider == nil {
 		pathProvider = defaultPathProvider
 	}
 	sessionPaths, err := pathProvider()
 	if err != nil {
-		return files.SessionSource{}, err
+		return nil, err
 	}
 
 	profiles := firefoxProfiles(sessionPaths.FirefoxProfilesRootDirCandidates)
+	sources := make([]files.SessionSource, 0, len(profiles)+len(sessionPaths.ChromiumCookieDBCandidates))
 	var failures []string
 	for _, profile := range profiles {
 		source, err := resolveFirefoxProfile(profile)
 		if err == nil {
-			return source, nil
+			sources = append(sources, source)
+			continue
 		}
 		failures = append(failures, fmt.Sprintf("%s: %v", profile, err))
 	}
 	for _, cookieDB := range sessionPaths.ChromiumCookieDBCandidates {
 		source, err := resolveChromiumProfile(cookieDB)
 		if err == nil {
-			return source, nil
+			sources = append(sources, source)
+			continue
 		}
 		failures = append(failures, fmt.Sprintf("%s: %v", cookieDB, err))
+	}
+	if len(sources) > 0 {
+		return sources, nil
 	}
 	if len(failures) == 0 {
 		failures = append(failures, "no Firefox or Chromium browser profiles with session data found")
 	}
-	return files.SessionSource{}, errors.New(strings.Join(failures, "; "))
+	return nil, errors.New(strings.Join(failures, "; "))
+}
+
+func pickBestBrowserSource(sources []files.SessionSource) (files.SessionSource, error) {
+	if len(sources) == 0 {
+		return files.SessionSource{}, errors.New("no Firefox or Chromium browser profiles with session data found")
+	}
+	bestIndex := 0
+	bestScore := browserSourceScore(sources[0])
+	for index := 1; index < len(sources); index++ {
+		score := browserSourceScore(sources[index])
+		if score > bestScore {
+			bestIndex = index
+			bestScore = score
+		}
+	}
+	return sources[bestIndex], nil
+}
+
+func browserSourceScore(source files.SessionSource) int {
+	score := 0
+	if strings.TrimSpace(source.AuthToken) != "" {
+		score += 4
+	}
+	if strings.TrimSpace(source.WorkspaceID) != "" && strings.TrimSpace(source.WorkspaceUserID) != "" {
+		score += 2
+	}
+	if strings.TrimSpace(source.CookieHeader) != "" {
+		score += 3
+	}
+	return score
 }
 
 func resolveChromiumProfile(cookieDB string) (files.SessionSource, error) {

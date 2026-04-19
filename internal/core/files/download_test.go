@@ -45,6 +45,28 @@ func (store stubSessionStore) Resolve(context.Context) (files.SessionSource, err
 	return store.source, nil
 }
 
+type stubMultiDownloadSessionStore struct {
+	sources []files.SessionSource
+	err     error
+}
+
+func (store stubMultiDownloadSessionStore) Resolve(context.Context) (files.SessionSource, error) {
+	if store.err != nil {
+		return files.SessionSource{}, store.err
+	}
+	if len(store.sources) == 0 {
+		return files.SessionSource{}, nil
+	}
+	return store.sources[0], nil
+}
+
+func (store stubMultiDownloadSessionStore) ResolveAll(context.Context) ([]files.SessionSource, error) {
+	if store.err != nil {
+		return nil, store.err
+	}
+	return append([]files.SessionSource(nil), store.sources...), nil
+}
+
 type stubDownloader struct {
 	fileURL      string
 	cookieHeader string
@@ -178,6 +200,60 @@ func TestDownloadServiceReturnsSessionSourceOnDownloaderFailure(t *testing.T) {
 	}
 	if sessionSource == nil || sessionSource.Kind != "desktop" {
 		t.Fatalf("sessionSource = %#v, want resolved session source on failure", sessionSource)
+	}
+}
+
+func TestResolveDownloadSourceSelectsUsableBrowserCandidate(t *testing.T) {
+	t.Parallel()
+
+	outputDir := t.TempDir()
+	downloader := &stubDownloader{}
+	service := files.DownloadService{
+		Repository: stubDownloadRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+			},
+			message: files.SourceMessageSnapshot{
+				ID: "m_123",
+				Files: []map[string]any{
+					{
+						"id":   "f_123",
+						"name": "design.pdf",
+						"path": "https://files.example/design.pdf",
+					},
+				},
+			},
+		},
+		SessionResolver: files.SessionResolutionService{
+			Browser: stubMultiDownloadSessionStore{
+				sources: []files.SessionSource{
+					{Kind: "browser", StoreType: "chromium-leveldb", AuthToken: "token-only", WorkspaceID: "ws_123", WorkspaceUserID: "wu_456"},
+					{Kind: "browser", StoreType: "firefox-local-storage", CookieHeader: "AuthToken=cookie-token"},
+				},
+			},
+		},
+		Downloader: downloader,
+	}
+
+	result, sessionSource, err := service.Download(context.Background(), files.DownloadRequest{
+		ChannelName: "bot",
+		MessageID:   "m_123",
+		FileID:      "f_123",
+		OutputPath:  filepath.Join(outputDir, "design.pdf"),
+	})
+	if err != nil {
+		t.Fatalf("Download() error = %v", err)
+	}
+	if sessionSource == nil || sessionSource.StoreType != "firefox-local-storage" {
+		t.Fatalf("sessionSource = %#v, want download-capable browser source", sessionSource)
+	}
+	if result.File.FileID != "f_123" {
+		t.Fatalf("result.File.FileID = %q, want %q", result.File.FileID, "f_123")
+	}
+	if downloader.cookieHeader != "AuthToken=cookie-token" {
+		t.Fatalf("downloader.cookieHeader = %q, want cookie header from usable browser source", downloader.cookieHeader)
 	}
 }
 

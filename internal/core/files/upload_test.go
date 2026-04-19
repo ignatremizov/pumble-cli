@@ -24,6 +24,28 @@ func (store stubUploadSessionStore) Resolve(context.Context) (files.SessionSourc
 	return store.source, nil
 }
 
+type stubMultiUploadSessionStore struct {
+	sources []files.SessionSource
+	err     error
+}
+
+func (store stubMultiUploadSessionStore) Resolve(context.Context) (files.SessionSource, error) {
+	if store.err != nil {
+		return files.SessionSource{}, store.err
+	}
+	if len(store.sources) == 0 {
+		return files.SessionSource{}, nil
+	}
+	return store.sources[0], nil
+}
+
+func (store stubMultiUploadSessionStore) ResolveAll(context.Context) ([]files.SessionSource, error) {
+	if store.err != nil {
+		return nil, store.err
+	}
+	return append([]files.SessionSource(nil), store.sources...), nil
+}
+
 type stubChannelUploadRepository struct {
 	stages []string
 }
@@ -265,6 +287,35 @@ func TestDirectMessageUploadServiceResolvesVisibleUser(t *testing.T) {
 	}
 	if result.Message.MessageID != "m_dm" {
 		t.Fatalf("result.Message.MessageID = %q, want %q", result.Message.MessageID, "m_dm")
+	}
+}
+
+func TestResolveUploadSourceSelectsUsableBrowserCandidate(t *testing.T) {
+	t.Parallel()
+
+	source, sessionSource, err := files.DirectMessageUploadService{
+		Repository: stubDirectUploadRepository{},
+		SessionResolver: files.SessionResolutionService{
+			Browser: stubMultiUploadSessionStore{
+				sources: []files.SessionSource{
+					{Kind: "browser", StoreType: "firefox-local-storage", CookieHeader: "AuthToken=cookie-only"},
+					{Kind: "browser", StoreType: "chromium-leveldb", AuthToken: "token", WorkspaceID: "ws_123", WorkspaceUserID: "wu_456"},
+				},
+			},
+		},
+	}.Upload(context.Background(), files.DirectMessageUploadRequest{
+		FilePath: writeUploadFixture(t),
+		Text:     "sharing the file",
+		Email:    "ann@example.com",
+	})
+	if err != nil {
+		t.Fatalf("Upload() error = %v", err)
+	}
+	if sessionSource == nil || sessionSource.StoreType != "chromium-leveldb" {
+		t.Fatalf("sessionSource = %#v, want upload-capable chromium source", sessionSource)
+	}
+	if source.Message.MessageID != "m_dm" {
+		t.Fatalf("messageId = %q, want %q", source.Message.MessageID, "m_dm")
 	}
 }
 

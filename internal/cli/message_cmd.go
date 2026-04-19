@@ -425,19 +425,10 @@ func sendMode(commandContext *CommandContext) output.Mode {
 	return output.ModeLive
 }
 
-func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client, _ []string, _ []string) (targeting.ParticipantRef, error) {
+func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client, emails []string, userIDs []string) (targeting.ParticipantRef, error) {
 	conversations, err := client.ListConversations(ctx)
 	if err != nil {
 		return targeting.ParticipantRef{}, err
-	}
-
-	candidateIDs := currentUserCandidateIDs(conversations)
-	if len(candidateIDs) != 1 {
-		return targeting.ParticipantRef{}, coreerrors.New(
-			coreerrors.CodeCLIInvalid,
-			coreerrors.StageResolution,
-			"direct-message-group caller identity is ambiguous; use a recipient set that does not include the caller",
-		)
 	}
 
 	users, err := client.ListUsers(ctx)
@@ -450,12 +441,132 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 		usersByID[strings.TrimSpace(user.ID)] = user
 	}
 
-	user := usersByID[candidateIDs[0]]
+	recipientEmails := normalizeRecipientEmails(emails)
+	recipientUserIDs := normalizeRecipientIDs(userIDs)
+	candidateIDs := actorCandidatesForRecipients(conversations, recipientEmails, recipientUserIDs)
+	if len(candidateIDs) == 1 {
+		return participantRefForUser(usersByID[candidateIDs[0]]), nil
+	}
+	currentUserIDs := currentUserCandidateIDs(conversations)
+	if len(currentUserIDs) == 1 && requestedRecipientsContainUser(currentUserIDs[0], recipientEmails, recipientUserIDs, usersByID) {
+		return participantRefForUser(usersByID[currentUserIDs[0]]), nil
+	}
+
+	return targeting.ParticipantRef{}, nil
+}
+
+func normalizeRecipientEmails(emails []string) map[string]struct{} {
+	result := make(map[string]struct{}, len(emails))
+	for _, email := range emails {
+		trimmed := strings.ToLower(strings.TrimSpace(email))
+		if trimmed == "" {
+			continue
+		}
+		result[trimmed] = struct{}{}
+	}
+	return result
+}
+
+func normalizeRecipientIDs(userIDs []string) map[string]struct{} {
+	result := make(map[string]struct{}, len(userIDs))
+	for _, userID := range userIDs {
+		trimmed := strings.TrimSpace(userID)
+		if trimmed == "" {
+			continue
+		}
+		result[trimmed] = struct{}{}
+	}
+	return result
+}
+
+func actorCandidatesForRecipients(
+	conversations []discovery.Conversation,
+	recipientEmails map[string]struct{},
+	recipientUserIDs map[string]struct{},
+) []string {
+	candidates := make(map[string]struct{})
+	for _, conversation := range conversations {
+		if conversation.Kind != discovery.ConversationKindDM || len(conversation.Participants) != 2 {
+			continue
+		}
+
+		matchIndex := -1
+		matchCount := 0
+		for index, participant := range conversation.Participants {
+			if participantMatchesRecipient(participant, recipientEmails, recipientUserIDs) {
+				matchIndex = index
+				matchCount++
+			}
+		}
+		if matchCount != 1 {
+			continue
+		}
+
+		otherIndex := 1 - matchIndex
+		candidateID := strings.TrimSpace(conversation.Participants[otherIndex].UserID)
+		if candidateID == "" && otherIndex < len(conversation.ParticipantIDs) {
+			candidateID = strings.TrimSpace(conversation.ParticipantIDs[otherIndex])
+		}
+		if candidateID != "" {
+			candidates[candidateID] = struct{}{}
+		}
+	}
+	return sortedKeys(candidates)
+}
+
+func participantMatchesRecipient(
+	participant targeting.ParticipantRef,
+	recipientEmails map[string]struct{},
+	recipientUserIDs map[string]struct{},
+) bool {
+	if len(recipientUserIDs) > 0 {
+		_, ok := recipientUserIDs[strings.TrimSpace(participant.UserID)]
+		return ok
+	}
+	if len(recipientEmails) > 0 {
+		_, ok := recipientEmails[strings.ToLower(strings.TrimSpace(participant.Email))]
+		return ok
+	}
+	return false
+}
+
+func sortedKeys(values map[string]struct{}) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+func participantRefForUser(user discovery.User) targeting.ParticipantRef {
 	return targeting.ParticipantRef{
-		UserID:      candidateIDs[0],
+		UserID:      strings.TrimSpace(user.ID),
 		Email:       strings.TrimSpace(user.Email),
 		DisplayName: strings.TrimSpace(user.Name),
-	}, nil
+	}
+}
+
+func requestedRecipientsContainUser(
+	userID string,
+	recipientEmails map[string]struct{},
+	recipientUserIDs map[string]struct{},
+	usersByID map[string]discovery.User,
+) bool {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return false
+	}
+	if _, ok := recipientUserIDs[userID]; ok {
+		return true
+	}
+	user := usersByID[userID]
+	email := strings.ToLower(strings.TrimSpace(user.Email))
+	if email == "" {
+		return false
+	}
+	_, ok := recipientEmails[email]
+	return ok
 }
 
 func currentUserCandidateIDs(conversations []discovery.Conversation) []string {
