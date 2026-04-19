@@ -6,13 +6,29 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ignat/pumble-cli/internal/adapters/addonapi"
+	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/files"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
+// ThreadReplyUploader combines optional addon-backed channel lookup with session-backed upload/send stages.
+type ThreadReplyUploader struct {
+	UploadClient
+	Addon *addonapi.Client
+}
+
+// GetChannel resolves one visible channel when thread-reply uploads start from --channel-name.
+func (uploader ThreadReplyUploader) GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error) {
+	if uploader.Addon == nil {
+		return discovery.Conversation{}, coreerrors.New(coreerrors.CodeCredentialMissing, coreerrors.StageAuth, "channel-name thread uploads require addon credentials to resolve the visible channel")
+	}
+	return uploader.Addon.GetChannel(ctx, channelID, channelName)
+}
+
 // SendThreadReplyUploadedMessage finalizes the inferred thread-reply upload flow.
-func (client UploadClient) SendThreadReplyUploadedMessage(
+func (uploader ThreadReplyUploader) SendThreadReplyUploadedMessage(
 	ctx context.Context,
 	source files.SessionSource,
 	messageRef targeting.MessageReference,
@@ -30,7 +46,7 @@ func (client UploadClient) SendThreadReplyUploadedMessage(
 	messageLocalID := localID()
 	lastUpdate := time.Now().UnixMilli()
 
-	draftRequest, err := client.newWebRequest(
+	draftRequest, err := uploader.newWebRequest(
 		ctx,
 		source,
 		http.MethodPost,
@@ -55,11 +71,11 @@ func (client UploadClient) SendThreadReplyUploadedMessage(
 		ID      string `json:"id"`
 		LocalID string `json:"localId"`
 	}
-	if err := client.doJSON(draftRequest, &draft); err != nil {
+	if err := uploader.doJSON(draftRequest, &draft); err != nil {
 		return targeting.MessageReference{}, err
 	}
 
-	sendRequest, err := client.newWebRequest(
+	sendRequest, err := uploader.newWebRequest(
 		ctx,
 		source,
 		http.MethodPost,
@@ -84,7 +100,7 @@ func (client UploadClient) SendThreadReplyUploadedMessage(
 		ID        string `json:"id"`
 		ChannelID string `json:"channelId"`
 	}
-	if err := client.doJSON(sendRequest, &response); err != nil {
+	if err := uploader.doJSON(sendRequest, &response); err != nil {
 		return targeting.MessageReference{}, err
 	}
 

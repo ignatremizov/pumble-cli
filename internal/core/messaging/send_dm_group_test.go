@@ -174,6 +174,27 @@ func TestDirectMessageGroupServiceRejectsInvalidRecipient(t *testing.T) {
 	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
 }
 
+func TestDirectMessageGroupServiceAcceptsOpaqueUserIDs(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubDirectMessageGroupRepository{}
+	service := messaging.DirectMessageGroupService{Repository: repository}
+
+	result, err := service.Send(context.Background(), messaging.DirectMessageGroupRequest{
+		UserIDs: []string{"user_owner", "user_bot"},
+		Text:    "hello",
+	})
+	if err != nil {
+		t.Fatalf("Send() error = %v", err)
+	}
+	if repository.sendCalls != 1 {
+		t.Fatalf("SendDirectMessageGroup() calls = %d, want 1", repository.sendCalls)
+	}
+	if got := result.Target.Participants[0].UserID; got != "user_owner" {
+		t.Fatalf("first participant userId = %q, want opaque upstream ID", got)
+	}
+}
+
 func assertAppError(t *testing.T, err error, wantCode coreerrors.Code, wantStage coreerrors.Stage) *coreerrors.Error {
 	t.Helper()
 

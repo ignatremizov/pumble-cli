@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/ignat/pumble-cli/internal/adapters/configstore"
 	"github.com/ignat/pumble-cli/internal/core/auth"
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 )
 
 func TestSelectorPrefersEnvironmentCredential(t *testing.T) {
@@ -99,6 +101,26 @@ func TestSelectorExplicitEmptyOverrideSuppressesProcessEnvironmentFallback(t *te
 	_, err := selector.Select(context.Background())
 	if err == nil {
 		t.Fatal("Select() error = nil, want explicit-empty override rejection")
+	}
+}
+
+func TestSelectorMissingSavedProfileReturnsCredentialMissing(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	store := configstore.NewStore(filepath.Join(dir, "missing"), func() time.Time { return time.Unix(100, 0).UTC() })
+	selector := auth.Selector{Saved: configstore.NewCredentialStore(store)}
+
+	_, err := selector.Select(context.Background())
+	if err == nil {
+		t.Fatal("Select() error = nil, want missing-credential failure")
+	}
+	var appErr *coreerrors.Error
+	if !errors.As(err, &appErr) {
+		t.Fatalf("error = %T, want *errors.Error", err)
+	}
+	if appErr.Code != coreerrors.CodeCredentialMissing || appErr.Stage != coreerrors.StageAuth {
+		t.Fatalf("error = %#v, want credential_missing/auth", appErr)
 	}
 }
 

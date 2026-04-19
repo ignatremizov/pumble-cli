@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/reactions"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
@@ -18,6 +19,10 @@ type stubRepository struct {
 	lastEmoji   string
 	addErr      error
 	removeErr   error
+}
+
+func (repository *stubRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
+	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
 }
 
 func (repository *stubRepository) AddReaction(_ context.Context, messageRef targeting.MessageReference, emoji string) error {

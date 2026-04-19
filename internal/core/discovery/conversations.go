@@ -271,9 +271,11 @@ func conversationMatchesQuery(conversation Conversation, query string) bool {
 		conversation.ChannelName,
 		conversation.DisplayLabel,
 	}
-	fields = append(fields, conversation.ParticipantIDs...)
-	for _, participant := range conversation.Participants {
-		fields = append(fields, participant.UserID, participant.Email, participant.DisplayName)
+	if conversationSupportsParticipantMatching(conversation.Kind) {
+		fields = append(fields, conversation.ParticipantIDs...)
+		for _, participant := range conversation.Participants {
+			fields = append(fields, participant.UserID, participant.Email, participant.DisplayName)
+		}
 	}
 
 	for _, field := range fields {
@@ -300,20 +302,26 @@ func conversationMatchesExact(conversation Conversation, query string) bool {
 			return true
 		}
 	}
-	for _, participantID := range conversation.ParticipantIDs {
-		if normalizeSearch(participantID) == needle {
-			return true
-		}
-	}
-	for _, participant := range conversation.Participants {
-		participantFields := []string{participant.UserID, participant.Email, participant.DisplayName}
-		for _, field := range participantFields {
-			if normalizeSearch(field) == needle {
+	if conversationSupportsParticipantMatching(conversation.Kind) {
+		for _, participantID := range conversation.ParticipantIDs {
+			if normalizeSearch(participantID) == needle {
 				return true
+			}
+		}
+		for _, participant := range conversation.Participants {
+			participantFields := []string{participant.UserID, participant.Email, participant.DisplayName}
+			for _, field := range participantFields {
+				if normalizeSearch(field) == needle {
+					return true
+				}
 			}
 		}
 	}
 	return false
+}
+
+func conversationSupportsParticipantMatching(kind ConversationKind) bool {
+	return kind == ConversationKindDM || kind == ConversationKindDMGroup
 }
 
 func compareConversations(left, right Conversation) int {

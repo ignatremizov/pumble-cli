@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/output"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
@@ -12,6 +13,7 @@ import (
 // ThreadReplyUploadRepository performs shared upload stages plus the inferred thread-reply final-send step.
 type ThreadReplyUploadRepository interface {
 	SharedUploadRepository
+	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
 	SendThreadReplyUploadedMessage(ctx context.Context, source SessionSource, messageRef targeting.MessageReference, text string, file Reference) (targeting.MessageReference, error)
 }
 
@@ -46,9 +48,9 @@ func (service ThreadReplyUploadService) Upload(ctx context.Context, request Thre
 		return UploadResult{}, nil, err
 	}
 
-	messageRef, err := resolveExplicitThreadReplyTarget(request.MessageID, request.ChannelID, request.ChannelName)
+	messageRef, err := resolveCanonicalThreadReplyTarget(ctx, service.Repository, request.MessageID, request.ChannelID, request.ChannelName)
 	if err != nil {
-		return UploadResult{}, sessionSource, err
+		return UploadResult{}, sessionSource, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
 	}
 
 	file, err := executeSharedUpload(ctx, service.Repository, source, localFile)
@@ -72,18 +74,55 @@ func (service ThreadReplyUploadService) Upload(ctx context.Context, request Thre
 func resolveExplicitThreadReplyTarget(messageID, channelID, channelName string) (targeting.MessageReference, error) {
 	channelID = strings.TrimSpace(channelID)
 	channelName = strings.TrimSpace(channelName)
-	if channelID == "" && channelName == "" {
+	switch {
+	case channelID == "" && channelName == "":
 		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "exactly one channel selector is required")
-	}
-	if channelID != "" && channelName != "" {
+	case channelID != "" && channelName != "":
 		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide only one of --channel-id or --channel-name")
 	}
 
-	resolution := targeting.Parser{}.ParseMessageReference(messageID, channelID, channelName)
+	resolution := targeting.Parser{}.ParseMessageReference(messageID, channelID, "")
 	if resolution.Status != targeting.StatusResolved || resolution.MessageRef == nil {
 		return targeting.MessageReference{}, coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reply requires an explicit channel message reference"),
 			map[string]any{"messageId": strings.TrimSpace(messageID), "channelId": channelID, "channel": channelName},
+		)
+	}
+	return *resolution.MessageRef, nil
+}
+
+func resolveCanonicalThreadReplyTarget(
+	ctx context.Context,
+	repository ThreadReplyUploadRepository,
+	messageID, channelID, channelName string,
+) (targeting.MessageReference, error) {
+	if strings.TrimSpace(channelName) == "" {
+		return resolveExplicitThreadReplyTarget(messageID, channelID, channelName)
+	}
+	if repository == nil {
+		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "thread upload repository is required")
+	}
+	trimmedMessageID := strings.TrimSpace(messageID)
+	if trimmedMessageID == "" {
+		return targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reply requires an explicit channel message reference"),
+			map[string]any{"messageId": "", "channelId": strings.TrimSpace(channelID), "channel": strings.TrimSpace(channelName)},
+		)
+	}
+	channel, err := repository.GetChannel(ctx, channelID, channelName)
+	if err != nil {
+		return targeting.MessageReference{}, err
+	}
+	resolvedChannelID := strings.TrimSpace(channel.ChannelID)
+	resolvedChannelName := strings.TrimSpace(channel.ChannelName)
+	if resolvedChannelID == "" && resolvedChannelName == "" {
+		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a canonical selector")
+	}
+	resolution := targeting.Parser{}.ParseMessageReference(trimmedMessageID, resolvedChannelID, resolvedChannelName)
+	if resolution.Status != targeting.StatusResolved || resolution.MessageRef == nil {
+		return targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reply requires an explicit channel message reference"),
+			map[string]any{"messageId": trimmedMessageID, "channelId": resolvedChannelID, "channel": resolvedChannelName},
 		)
 	}
 	return *resolution.MessageRef, nil

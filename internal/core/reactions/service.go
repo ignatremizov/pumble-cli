@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
@@ -73,6 +74,7 @@ func (result MutationResult) RenderHuman(w io.Writer) error {
 
 // Repository performs live reaction mutations against one explicit message reference.
 type Repository interface {
+	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
 	AddReaction(ctx context.Context, messageRef targeting.MessageReference, emoji string) error
 	RemoveReaction(ctx context.Context, messageRef targeting.MessageReference, emoji string) error
 }
@@ -95,7 +97,27 @@ func (service Service) Remove(ctx context.Context, request MutationRequest) (Mut
 }
 
 func (service Service) apply(ctx context.Context, request MutationRequest) (MutationResult, error) {
-	resolution, messageRef, err := resolveMessageReference(request.MessageID, request.ChannelID, request.ChannelName)
+	channelID := strings.TrimSpace(request.ChannelID)
+	channelName := strings.TrimSpace(request.ChannelName)
+	switch {
+	case channelID == "" && channelName == "":
+		return MutationResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "exactly one channel selector is required"),
+			map[string]any{"selectors": []string{"channelId", "channelName"}},
+		)
+	case channelID != "" && channelName != "":
+		return MutationResult{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide only one of --channel-id or --channel-name")
+	}
+	if strings.TrimSpace(request.MessageID) == "" {
+		return MutationResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reaction requires an explicit channel message reference"),
+			map[string]any{"messageId": "", "channelId": channelID, "channel": channelName},
+		)
+	}
+	if service.Repository == nil {
+		return MutationResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "reaction repository is required")
+	}
+	resolution, messageRef, err := resolveCanonicalMessageReference(ctx, service.Repository, request.MessageID, request.ChannelID, request.ChannelName)
 	if err != nil {
 		return MutationResult{}, err
 	}
@@ -114,9 +136,6 @@ func (service Service) apply(ctx context.Context, request MutationRequest) (Muta
 	}
 	if request.Preview {
 		return result, nil
-	}
-	if service.Repository == nil {
-		return MutationResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "reaction repository is required")
 	}
 
 	switch request.Action {
@@ -138,16 +157,46 @@ func (service Service) apply(ctx context.Context, request MutationRequest) (Muta
 	return result, nil
 }
 
-func resolveMessageReference(messageID, channelID, channelName string) (targeting.ResolutionResult, targeting.MessageReference, error) {
-	resolution := targeting.Parser{}.ParseMessageReference(messageID, channelID, channelName)
+func resolveCanonicalMessageReference(
+	ctx context.Context,
+	repository Repository,
+	messageID, channelID, channelName string,
+) (targeting.ResolutionResult, targeting.MessageReference, error) {
+	channelID = strings.TrimSpace(channelID)
+	channelName = strings.TrimSpace(channelName)
+	switch {
+	case channelID == "" && channelName == "":
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "exactly one channel selector is required"),
+			map[string]any{"selectors": []string{"channelId", "channelName"}},
+		)
+	case channelID != "" && channelName != "":
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide only one of --channel-id or --channel-name")
+	}
+
+	trimmedMessageID := strings.TrimSpace(messageID)
+	if trimmedMessageID == "" {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reaction requires an explicit channel message reference"),
+			map[string]any{"messageId": "", "channelId": channelID, "channel": channelName},
+		)
+	}
+
+	channel, err := repository.GetChannel(ctx, channelID, channelName)
+	if err != nil {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
+	}
+	resolvedChannelID := strings.TrimSpace(channel.ChannelID)
+	resolvedChannelName := strings.TrimSpace(channel.ChannelName)
+	if resolvedChannelID == "" && resolvedChannelName == "" {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a canonical selector")
+	}
+
+	resolution := targeting.Parser{}.ParseMessageReference(trimmedMessageID, resolvedChannelID, resolvedChannelName)
 	if resolution.Status != targeting.StatusResolved || resolution.MessageRef == nil {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reaction requires an explicit channel message reference"),
-			map[string]any{
-				"messageId": strings.TrimSpace(messageID),
-				"channelId": strings.TrimSpace(channelID),
-				"channel":   strings.TrimSpace(channelName),
-			},
+			map[string]any{"messageId": trimmedMessageID, "channelId": resolvedChannelID, "channel": resolvedChannelName},
 		)
 	}
 	return resolution, *resolution.MessageRef, nil

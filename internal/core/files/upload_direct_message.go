@@ -2,6 +2,7 @@ package files
 
 import (
 	"context"
+	"regexp"
 	"strings"
 
 	"github.com/ignat/pumble-cli/internal/core/discovery"
@@ -38,6 +39,8 @@ type DirectMessageUploadService struct {
 	Targets         DirectMessageUploadTargetResolver
 }
 
+var explicitUploadUserIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_]*$`)
+
 // Upload executes one direct-message upload flow.
 func (service DirectMessageUploadService) Upload(ctx context.Context, request DirectMessageUploadRequest) (UploadResult, *output.SessionSource, error) {
 	localFile, err := ValidateLocalInput(request.FilePath)
@@ -56,7 +59,7 @@ func (service DirectMessageUploadService) Upload(ctx context.Context, request Di
 
 	target, err := service.resolveRecipient(ctx, request)
 	if err != nil {
-		return UploadResult{}, sessionSource, err
+		return UploadResult{}, sessionSource, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
 	}
 	if strings.TrimSpace(target.UserID) == "" {
 		return UploadResult{}, sessionSource, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message upload requires a resolved userId")
@@ -106,6 +109,16 @@ func (service DirectMessageUploadService) resolveRecipient(ctx context.Context, 
 		input := email
 		if userID != "" {
 			input = userID
+		}
+		if userID != "" {
+			if !explicitUploadUserIDPattern.MatchString(strings.TrimSpace(input)) {
+				return targeting.ResolvedTarget{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid")
+			}
+			return targeting.ResolvedTarget{
+				Kind:         targeting.TargetUser,
+				UserID:       input,
+				DisplayLabel: input,
+			}, nil
 		}
 		parsed := targeting.Parser{}.ParseTarget(input)
 		if parsed.Status != targeting.StatusResolved || parsed.Selected.Kind != targeting.TargetUser {

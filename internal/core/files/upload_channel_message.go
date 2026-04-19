@@ -56,7 +56,7 @@ func (service ChannelMessageUploadService) Upload(ctx context.Context, request C
 
 	channel, err := service.resolveChannel(ctx, request)
 	if err != nil {
-		return UploadResult{}, sessionSource, err
+		return UploadResult{}, sessionSource, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
 	}
 
 	file, err := executeSharedUpload(ctx, service.Repository, source, localFile)

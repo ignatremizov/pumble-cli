@@ -169,8 +169,7 @@ func validateGroupInputs(request DirectMessageGroupRequest) (string, []string, e
 			continue
 		}
 
-		parsed := targeting.Parser{}.ParseTarget(input)
-		if parsed.Status != targeting.StatusResolved || parsed.Selected.Kind != targeting.TargetUser || parsed.Selected.UserID == "" {
+		if !isExplicitUserID(input) {
 			return "", nil, coreerrors.WithDetails(
 				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message-group userId recipient is invalid"),
 				map[string]any{"recipient": input},

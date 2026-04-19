@@ -17,6 +17,8 @@ func (client *Client) EditMessage(ctx context.Context, messageRef targeting.Mess
 	}
 	if channelID := strings.TrimSpace(messageRef.ChannelID); channelID != "" {
 		body["channelId"] = channelID
+	} else if channelName := strings.TrimSpace(messageRef.ChannelName); channelName != "" {
+		body["channel"] = channelName
 	}
 
 	request, err := client.NewRequest(ctx, http.MethodPost, "/editMessage", nil, body)

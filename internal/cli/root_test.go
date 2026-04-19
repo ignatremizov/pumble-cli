@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -139,6 +140,41 @@ func TestNewAddonClientPreservesSavedAPIBaseURLUnderFlagOverride(t *testing.T) {
 	}
 	if client.BaseURL() != "https://custom.example.com" {
 		t.Fatalf("client.BaseURL() = %q, want %q", client.BaseURL(), "https://custom.example.com")
+	}
+}
+
+func TestNewAddonClientEnvAuthIgnoresBrokenSavedProfileMetadata(t *testing.T) {
+	t.Parallel()
+
+	configDir := filepath.Join(t.TempDir(), "pumble-cli")
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  "https://custom.example.com",
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+	if err := os.Chmod(store.ProfilePath(), 0o644); err != nil {
+		t.Fatalf("Chmod(profile) error = %v", err)
+	}
+
+	client, credentials, err := newAddonClient(&CommandContext{
+		Context: context.Background(),
+		Streams: IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}},
+		Options: &GlobalOptions{
+			ConfigDir:      configDir,
+			APIKey:         "flag-override",
+			APIKeyProvided: true,
+		},
+	})
+	if err != nil {
+		t.Fatalf("newAddonClient() error = %v", err)
+	}
+	if credentials.Source.Kind != auth.CredentialSourceEnv {
+		t.Fatalf("credentials.Source.Kind = %q, want %q", credentials.Source.Kind, auth.CredentialSourceEnv)
+	}
+	if client.BaseURL() != auth.DefaultAPIBaseURL {
+		t.Fatalf("client.BaseURL() = %q, want default %q when saved profile metadata is unreadable", client.BaseURL(), auth.DefaultAPIBaseURL)
 	}
 }
 

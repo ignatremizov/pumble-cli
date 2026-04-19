@@ -27,6 +27,9 @@ type DeleteResult struct {
 // RenderHuman renders one delete preview or success result.
 func (result DeleteResult) RenderHuman(w io.Writer) error {
 	modeLabel := mutationActionLabel(result.Preview, "Deleted")
+	if result.Preview {
+		modeLabel = "Preview delete"
+	}
 	channelLabel := result.Message.ChannelName
 	if channelLabel == "" {
 		channelLabel = result.Message.ChannelID

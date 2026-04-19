@@ -179,7 +179,7 @@ func compareMessages(left, right messaging.InspectedMessage) int {
 	if leftTime.After(rightTime) {
 		return 1
 	}
-	return strings.Compare(left.Ref.MessageID, right.Ref.MessageID)
+	return 0
 }
 
 func messageTime(value *time.Time) time.Time {

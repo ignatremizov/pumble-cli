@@ -87,6 +87,13 @@ func (selector Selector) Select(ctx context.Context) (ActiveCredentials, error) 
 
 	apiKey, profile, err := selector.Saved.LoadSavedCredential(ctx)
 	if err != nil {
+		if isMissingSavedCredentialError(err) {
+			return ActiveCredentials{}, coreerrors.New(
+				coreerrors.CodeCredentialMissing,
+				coreerrors.StageAuth,
+				"no active credential source is configured",
+			)
+		}
 		return ActiveCredentials{}, err
 	}
 	apiKey = strings.TrimSpace(apiKey)
@@ -114,6 +121,14 @@ func (selector Selector) effectiveEnvAPIKey() string {
 		return value
 	}
 	return strings.TrimSpace(os.Getenv("PUMBLE_API_KEY"))
+}
+
+func isMissingSavedCredentialError(err error) bool {
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) || appErr == nil {
+		return false
+	}
+	return appErr.Cause != nil && os.IsNotExist(appErr.Cause)
 }
 
 // ErrInvalidProfile returns a profile validation error.

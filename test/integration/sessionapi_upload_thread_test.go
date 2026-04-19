@@ -35,7 +35,7 @@ func TestSessionAPIThreadUploadCarriesThreadRootFields(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := sessionapi.UploadClient{WebBaseURL: server.URL}
+	client := sessionapi.ThreadReplyUploader{UploadClient: sessionapi.UploadClient{WebBaseURL: server.URL}}
 	source := files.SessionSource{AuthToken: "session-token", WorkspaceID: "ws_123", WorkspaceUserID: "wu_456"}
 	file := files.Reference{FileID: "f_123", Name: "design.pdf"}
 	messageRef := targeting.MessageReference{MessageID: "m_root", ChannelID: "c_123", ChannelName: "bot"}

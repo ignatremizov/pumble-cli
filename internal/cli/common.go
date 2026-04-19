@@ -64,12 +64,12 @@ type CommandContext struct {
 	Options *GlobalOptions
 }
 
-func writeError(streams IOStreams, command string, err error, jsonMode bool) {
+func writeError(streams IOStreams, command string, modeHint output.Mode, err error, jsonMode bool) {
 	if err == nil {
 		return
 	}
 
-	mode := output.ModeInspect
+	mode := modeHint
 	var credentialSource *string
 	var sessionSource *output.SessionSource
 	var routedErr *commandError

@@ -6,17 +6,26 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/messaging"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
 type stubReplyRepository struct {
+	channel        discovery.Conversation
 	sendCalls      int
 	lastMessageRef targeting.MessageReference
 	lastText       string
 	sendResult     messaging.SourceMessage
 	sendErr        error
+}
+
+func (repository *stubReplyRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
+	if repository.channel.ChannelID == "" && repository.channel.ChannelName == "" {
+		return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
+	}
+	return repository.channel, nil
 }
 
 func (repository *stubReplyRepository) SendReply(_ context.Context, messageRef targeting.MessageReference, text string) (messaging.SourceMessage, error) {
@@ -32,7 +41,9 @@ func (repository *stubReplyRepository) SendReply(_ context.Context, messageRef t
 func TestReplyServicePreviewReturnsExplicitMessageReferenceWithoutSending(t *testing.T) {
 	t.Parallel()
 
-	repository := &stubReplyRepository{}
+	repository := &stubReplyRepository{
+		channel: discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"},
+	}
 	service := messaging.ReplyService{Repository: repository}
 
 	result, err := service.Reply(context.Background(), messaging.ReplyRequest{
@@ -53,7 +64,7 @@ func TestReplyServicePreviewReturnsExplicitMessageReferenceWithoutSending(t *tes
 	if result.Resolution.ResolutionSource != targeting.SourceExplicit {
 		t.Fatalf("resolution source = %q, want %q", result.Resolution.ResolutionSource, targeting.SourceExplicit)
 	}
-	if result.Message.MessageID != "m_root" || result.Message.ChannelName != "bot" {
+	if result.Message.MessageID != "m_root" || result.Message.ChannelID != "c_123" || result.Message.ChannelName != "" {
 		t.Fatalf("message = %#v, want explicit message reference", result.Message)
 	}
 	if result.Text != "@channel deploy complete" {

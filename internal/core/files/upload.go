@@ -19,6 +19,8 @@ const (
 	UploadStageValidateLocal UploadStage = "validate_local"
 	// UploadStageResolveSession resolves one compatible local desktop/browser session.
 	UploadStageResolveSession UploadStage = "resolve_session"
+	// UploadStageResolveTarget resolves one explicit upload target before any remote transfer begins.
+	UploadStageResolveTarget UploadStage = "resolve_target"
 	// UploadStageGetUploadToken acquires one short-lived upload token.
 	UploadStageGetUploadToken UploadStage = "get_upload_token"
 	// UploadStageUploadBytes streams the local file bytes to the file host.

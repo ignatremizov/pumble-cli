@@ -108,24 +108,27 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 				)
 			}
 
-			client, credentials, err := newAddonClient(commandContext)
-			if err != nil {
-				return commandFailure(err, output.ModeLive, nil)
-			}
-
 			sessionResolver := files.SessionResolutionService{
 				Desktop: sessionstore.DesktopResolver{},
 				Browser: sessionstore.BrowserResolver{},
 			}
-			aliasResolver, err := newAliasCommandService(commandContext)
-			if err != nil {
-				return commandFailure(err, output.ModeLive, output.CredentialSourceValue(string(credentials.Source.Kind)))
-			}
-
-			switch uploadTargetKind(channelID, channelName, channelTarget, messageID, email, userID, target) {
+			targetKind := uploadTargetKind(channelID, channelName, channelTarget, messageID, email, userID, target)
+			switch targetKind {
 			case files.UploadTargetThreadReply:
+				var client *sessionapi.ThreadReplyUploader
+				var credentialSource *string
+				if channelName != "" {
+					addon, credentials, err := newAddonClient(commandContext)
+					if err != nil {
+						return commandFailure(err, output.ModeLive, nil)
+					}
+					client = &sessionapi.ThreadReplyUploader{UploadClient: sessionapi.UploadClient{}, Addon: addon}
+					credentialSource = output.CredentialSourceValue(string(credentials.Source.Kind))
+				} else {
+					client = &sessionapi.ThreadReplyUploader{UploadClient: sessionapi.UploadClient{}}
+				}
 				result, sessionSource, err := (files.ThreadReplyUploadService{
-					Repository:      sessionapi.UploadClient{},
+					Repository:      client,
 					SessionResolver: sessionResolver,
 				}).Upload(commandContext.Context, files.ThreadReplyUploadRequest{
 					FilePath:    filePath,
@@ -135,14 +138,26 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 					MessageID:   messageID,
 				})
 				if err != nil {
-					return commandFailureWithSession(err, output.ModeLive, output.CredentialSourceValue(string(credentials.Source.Kind)), sessionSource)
+					return commandFailureWithSession(err, output.ModeLive, credentialSource, sessionSource)
 				}
-				return renderCommandResultWithSession(commandContext, "file upload", output.ModeLive, string(credentials.Source.Kind), sessionSource, result)
+				credentialSourceValue := ""
+				if credentialSource != nil {
+					credentialSourceValue = *credentialSource
+				}
+				return renderCommandResultWithSession(commandContext, "file upload", output.ModeLive, credentialSourceValue, sessionSource, result)
 			case files.UploadTargetDirectMessage:
+				addon, credentials, err := newAddonClient(commandContext)
+				if err != nil {
+					return commandFailure(err, output.ModeLive, nil)
+				}
+				aliasResolver, err := newAliasCommandService(commandContext)
+				if err != nil {
+					return commandFailure(err, output.ModeLive, output.CredentialSourceValue(string(credentials.Source.Kind)))
+				}
 				result, sessionSource, err := (files.DirectMessageUploadService{
 					Repository: sessionapi.DirectMessageUploader{
 						UploadClient: sessionapi.UploadClient{},
-						Addon:        client,
+						Addon:        addon,
 					},
 					SessionResolver: sessionResolver,
 					Targets:         aliasResolver,
@@ -158,10 +173,18 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 				}
 				return renderCommandResultWithSession(commandContext, "file upload", output.ModeLive, string(credentials.Source.Kind), sessionSource, result)
 			case files.UploadTargetChannelMessage:
+				addon, credentials, err := newAddonClient(commandContext)
+				if err != nil {
+					return commandFailure(err, output.ModeLive, nil)
+				}
+				aliasResolver, err := newAliasCommandService(commandContext)
+				if err != nil {
+					return commandFailure(err, output.ModeLive, output.CredentialSourceValue(string(credentials.Source.Kind)))
+				}
 				result, sessionSource, err := (files.ChannelMessageUploadService{
 					Repository: sessionapi.ChannelMessageUploader{
 						UploadClient: sessionapi.UploadClient{},
-						Addon:        client,
+						Addon:        addon,
 					},
 					SessionResolver: sessionResolver,
 					Targets:         aliasResolver,
@@ -180,7 +203,7 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 				return commandFailure(
 					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "file upload requires exactly one supported target kind"),
 					output.ModeLive,
-					output.CredentialSourceValue(string(credentials.Source.Kind)),
+					nil,
 				)
 			}
 		},

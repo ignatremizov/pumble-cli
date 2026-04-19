@@ -188,3 +188,41 @@ func TestSendChannelServiceAllowsMissingMessageIDFromRemoteResponse(t *testing.T
 		t.Fatalf("message = %#v, want nil when upstream omits message ID", result.Message)
 	}
 }
+
+func TestSendChannelServiceRejectsWrongSelectorType(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubChannelSendRepository{
+		conversations: []discovery.Conversation{
+			{Kind: discovery.ConversationKindChannel, ConversationID: "c_123", ChannelID: "c_123", ChannelName: "bot", DisplayLabel: "#bot"},
+		},
+	}
+	service := messaging.SendChannelService{Repository: repository}
+
+	_, err := service.Send(context.Background(), messaging.SendChannelRequest{
+		Channel: messaging.ChannelSelector{ChannelID: "bot"},
+		Text:    "hello",
+	})
+	if err == nil {
+		t.Fatal("Send() error = nil, want wrong-selector-type rejection")
+	}
+	appErr := assertChannelAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
+	if got := appErr.Details["inputKind"]; got != "channelId" {
+		t.Fatalf("details.inputKind = %#v, want channelId", got)
+	}
+	if repository.sendCalls != 0 {
+		t.Fatalf("SendChannelMessage() calls = %d, want 0", repository.sendCalls)
+	}
+}
+
+func assertChannelAppError(t *testing.T, err error, wantCode coreerrors.Code, wantStage coreerrors.Stage) *coreerrors.Error {
+	t.Helper()
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) {
+		t.Fatalf("error = %T, want *errors.Error", err)
+	}
+	if appErr.Code != wantCode || appErr.Stage != wantStage {
+		t.Fatalf("error = %#v, want %s/%s", appErr, wantCode, wantStage)
+	}
+	return appErr
+}

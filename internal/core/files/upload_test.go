@@ -58,6 +58,10 @@ func (repository *stubChannelUploadRepository) SendChannelUploadedMessage(contex
 
 type stubThreadUploadRepository struct{}
 
+func (stubThreadUploadRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
+	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
+}
+
 func (stubThreadUploadRepository) GetUploadToken(context.Context, files.SessionSource, files.LocalInput) (string, error) {
 	return "upload-token", nil
 }
@@ -157,10 +161,10 @@ func TestThreadReplyUploadServicePreservesThreadRoot(t *testing.T) {
 	}
 
 	result, _, err := service.Upload(context.Background(), files.ThreadReplyUploadRequest{
-		FilePath:    filePath,
-		Text:        "reply with attachment",
-		ChannelName: "bot",
-		MessageID:   "m_root",
+		FilePath:  filePath,
+		Text:      "reply with attachment",
+		ChannelID: "c_123",
+		MessageID: "m_root",
 	})
 	if err != nil {
 		t.Fatalf("Upload() error = %v", err)

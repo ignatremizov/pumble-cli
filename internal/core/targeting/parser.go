@@ -9,6 +9,7 @@ import (
 var (
 	userIDPattern    = regexp.MustCompile(`^u_[0-9]+$`)
 	channelIDPattern = regexp.MustCompile(`^c_[0-9]+$`)
+	opaqueHexID      = regexp.MustCompile(`^[a-f0-9]{24}$`)
 )
 
 // Parser identifies syntactically canonical target inputs before alias lookup.
@@ -106,24 +107,5 @@ func isChannelID(input string) bool {
 }
 
 func isOpaqueChannelID(input string) bool {
-	if len(input) < 6 {
-		return false
-	}
-
-	hasLetter := false
-	hasDigit := false
-	for _, r := range input {
-		switch {
-		case r >= 'a' && r <= 'z':
-			hasLetter = true
-		case r >= 'A' && r <= 'Z':
-			hasLetter = true
-		case r >= '0' && r <= '9':
-			hasDigit = true
-		default:
-			return false
-		}
-	}
-
-	return hasLetter && hasDigit
+	return opaqueHexID.MatchString(strings.ToLower(strings.TrimSpace(input)))
 }

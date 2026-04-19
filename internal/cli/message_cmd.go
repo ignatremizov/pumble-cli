@@ -416,7 +416,7 @@ func sendMode(commandContext *CommandContext) output.Mode {
 	return output.ModeLive
 }
 
-func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client, emails []string, userIDs []string) (targeting.ParticipantRef, error) {
+func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client, _ []string, _ []string) (targeting.ParticipantRef, error) {
 	conversations, err := client.ListConversations(ctx)
 	if err != nil {
 		return targeting.ParticipantRef{}, err
@@ -433,14 +433,8 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 	}
 
 	usersByID := make(map[string]discovery.User, len(users))
-	candidateEmails := make([]string, 0, len(candidateIDs))
 	for _, user := range users {
 		usersByID[strings.TrimSpace(user.ID)] = user
-	}
-	for _, candidateID := range candidateIDs {
-		if email := strings.ToLower(strings.TrimSpace(usersByID[candidateID].Email)); email != "" {
-			candidateEmails = append(candidateEmails, email)
-		}
 	}
 
 	if len(candidateIDs) == 1 {
@@ -450,16 +444,6 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 			Email:       strings.TrimSpace(user.Email),
 			DisplayName: strings.TrimSpace(user.Name),
 		}, nil
-	}
-
-	if requestOverlapsCurrentUserCandidates(emails, userIDs, candidateIDs, candidateEmails) {
-		return targeting.ParticipantRef{}, coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "could not derive caller identity safely for direct-message-group validation"),
-			map[string]any{
-				"candidateUserIds": candidateIDs,
-				"candidateEmails":  candidateEmails,
-			},
-		)
 	}
 
 	return targeting.ParticipantRef{}, nil
@@ -514,28 +498,4 @@ func intersectStrings(left, right []string) []string {
 		}
 	}
 	return intersection
-}
-
-func requestOverlapsCurrentUserCandidates(emails, userIDs, candidateIDs, candidateEmails []string) bool {
-	candidateUserIDSet := make(map[string]struct{}, len(candidateIDs))
-	for _, value := range candidateIDs {
-		candidateUserIDSet[strings.TrimSpace(value)] = struct{}{}
-	}
-	for _, value := range userIDs {
-		if _, ok := candidateUserIDSet[strings.TrimSpace(value)]; ok {
-			return true
-		}
-	}
-
-	candidateEmailSet := make(map[string]struct{}, len(candidateEmails))
-	for _, value := range candidateEmails {
-		candidateEmailSet[strings.ToLower(strings.TrimSpace(value))] = struct{}{}
-	}
-	for _, value := range emails {
-		if _, ok := candidateEmailSet[strings.ToLower(strings.TrimSpace(value))]; ok {
-			return true
-		}
-	}
-
-	return false
 }

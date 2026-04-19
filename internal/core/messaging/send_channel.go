@@ -89,7 +89,7 @@ func (service SendChannelService) Send(ctx context.Context, request SendChannelR
 		return SendChannelResult{}, err
 	}
 
-	channel, err := service.resolveVisibleChannel(ctx, lookupQuery)
+	channel, err := service.resolveVisibleChannel(ctx, resolution, lookupQuery)
 	if err != nil {
 		return SendChannelResult{}, err
 	}
@@ -221,7 +221,7 @@ func (service SendChannelService) resolveInput(ctx context.Context, request Send
 	}, target, nil
 }
 
-func (service SendChannelService) resolveVisibleChannel(ctx context.Context, query string) (discovery.Conversation, error) {
+func (service SendChannelService) resolveVisibleChannel(ctx context.Context, resolution targeting.ResolutionResult, query string) (discovery.Conversation, error) {
 	lookupResult, err := discovery.ConversationService{Repository: sendChannelConversationRepository{repository: service.Repository}}.LookupConversation(ctx, discovery.ConversationLookupRequest{
 		Kind:  discovery.ConversationKindChannel,
 		Query: query,
@@ -259,6 +259,9 @@ func (service SendChannelService) resolveVisibleChannel(ctx context.Context, que
 				},
 			)
 		}
+		if err := ensureResolutionMatchesSelector(resolution, channel); err != nil {
+			return discovery.Conversation{}, err
+		}
 		return channel, nil
 	case targeting.StatusAmbiguous:
 		return discovery.Conversation{}, coreerrors.WithDetails(
@@ -285,6 +288,26 @@ func (service SendChannelService) resolveVisibleChannel(ctx context.Context, que
 			},
 		)
 	}
+}
+
+func ensureResolutionMatchesSelector(resolution targeting.ResolutionResult, channel discovery.Conversation) error {
+	switch resolution.InputKind {
+	case "channelId":
+		if input := strings.TrimSpace(resolution.Input); input != "" && strings.TrimSpace(channel.ChannelID) != input {
+			return coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+				map[string]any{"input": input, "inputKind": resolution.InputKind},
+			)
+		}
+	case "channelName":
+		if input := strings.TrimSpace(resolution.Input); input != "" && !strings.EqualFold(strings.TrimSpace(channel.ChannelName), input) {
+			return coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+				map[string]any{"input": input, "inputKind": resolution.InputKind},
+			)
+		}
+	}
+	return nil
 }
 
 type sendChannelConversationRepository struct {

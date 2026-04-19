@@ -44,7 +44,7 @@ func newThreadGetCommand(commandContext *CommandContext) *cobra.Command {
 				Limit:     limit,
 			})
 			if err != nil {
-				return err
+				return commandFailure(err, output.ModeInspect, output.CredentialSourceValue(string(credentials.Source.Kind)))
 			}
 			return renderCommandResult(commandContext, "thread get", output.ModeInspect, string(credentials.Source.Kind), result)
 		},

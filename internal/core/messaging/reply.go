@@ -6,12 +6,14 @@ import (
 	"io"
 	"strings"
 
+	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
 // ReplyRepository performs one live reply mutation against an explicit channel message reference.
 type ReplyRepository interface {
+	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
 	SendReply(ctx context.Context, messageRef targeting.MessageReference, text string) (SourceMessage, error)
 }
 
@@ -75,7 +77,23 @@ type ReplyService struct {
 
 // Reply executes one preview or live reply request.
 func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (ReplyResult, error) {
-	resolution, messageRef, err := resolveReplyMessageReference(request.MessageID, request.Channel)
+	if err := request.Channel.Validate(); err != nil {
+		return ReplyResult{}, err
+	}
+	if strings.TrimSpace(request.MessageID) == "" {
+		return ReplyResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reply requires an explicit channel message reference"),
+			map[string]any{
+				"messageId": "",
+				"channelId": strings.TrimSpace(request.Channel.ChannelID),
+				"channel":   strings.TrimSpace(request.Channel.ChannelName),
+			},
+		)
+	}
+	if service.Repository == nil {
+		return ReplyResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "reply repository is required")
+	}
+	resolution, messageRef, err := ResolveCanonicalMessageReference(ctx, service.Repository, request.MessageID, request.Channel, "reply requires an explicit channel message reference")
 	if err != nil {
 		return ReplyResult{}, err
 	}
@@ -95,10 +113,6 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 		return result, nil
 	}
 
-	if service.Repository == nil {
-		return ReplyResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "reply repository is required")
-	}
-
 	replyMessage, err := service.Repository.SendReply(ctx, messageRef, text)
 	if err != nil {
 		return ReplyResult{}, err
@@ -116,24 +130,4 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 	}
 
 	return result, nil
-}
-
-func resolveReplyMessageReference(messageID string, channel ChannelSelector) (targeting.ResolutionResult, targeting.MessageReference, error) {
-	if err := channel.Validate(); err != nil {
-		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
-	}
-
-	resolution := targeting.Parser{}.ParseMessageReference(messageID, channel.ChannelID, channel.ChannelName)
-	if resolution.Status != targeting.StatusResolved || resolution.MessageRef == nil {
-		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reply requires an explicit channel message reference"),
-			map[string]any{
-				"messageId": strings.TrimSpace(messageID),
-				"channelId": strings.TrimSpace(channel.ChannelID),
-				"channel":   strings.TrimSpace(channel.ChannelName),
-			},
-		)
-	}
-
-	return resolution, *resolution.MessageRef, nil
 }

@@ -69,14 +69,17 @@ func TestAddonClientReactionsFollowDocumentedContracts(t *testing.T) {
 	if got := addBodies[0]["messageId"]; got != "m_123" {
 		t.Fatalf("add body messageId = %#v, want %q", got, "m_123")
 	}
+	if got := addBodies[0]["channelId"]; got != "c_123" {
+		t.Fatalf("add body channelId = %#v, want %q", got, "c_123")
+	}
 	if got := addBodies[0]["reaction"]; got != ":wave:" {
 		t.Fatalf("add body reaction = %#v, want %q", got, ":wave:")
 	}
 	if len(removeQueries) != 1 {
 		t.Fatalf("removeQueries count = %d, want 1", len(removeQueries))
 	}
-	if got := removeQueries[0]; got != "messageId=m_123&reaction=%3Awave%3A" {
-		t.Fatalf("remove raw query = %q, want encoded messageId/reaction", got)
+	if got := removeQueries[0]; got != "channelId=c_123&messageId=m_123&reaction=%3Awave%3A" {
+		t.Fatalf("remove raw query = %q, want encoded channelId/messageId/reaction", got)
 	}
 }
 

@@ -19,7 +19,12 @@ func TestCLIMessageReplyReturnsConcreteCommandIdentifier(t *testing.T) {
 
 	var replyBody map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/sendReply" {
+		switch r.URL.Path {
+		case "/getChannel":
+			_, _ = w.Write([]byte(`{"channel":{"id":"c_123","name":"bot","channelType":"PUBLIC"}}`))
+			return
+		case "/sendReply":
+		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
 		if err := json.NewDecoder(r.Body).Decode(&replyBody); err != nil {
@@ -96,10 +101,18 @@ func TestCLIMessageReplyReturnsConcreteCommandIdentifier(t *testing.T) {
 func TestCLIReactionRemovePreviewReturnsConcreteCommandIdentifier(t *testing.T) {
 	t.Parallel()
 
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/getChannel" {
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"channel":{"id":"c_123","name":"bot","channelType":"PUBLIC"}}`))
+	}))
+	defer server.Close()
+
 	configDir := t.TempDir()
 	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
 	if err := store.SaveProfile(context.Background(), auth.Profile{
-		APIBaseURL:  "https://example.invalid",
+		APIBaseURL:  server.URL,
 		SavedAPIKey: "saved-key",
 	}); err != nil {
 		t.Fatalf("SaveProfile() error = %v", err)
@@ -110,7 +123,7 @@ func TestCLIReactionRemovePreviewReturnsConcreteCommandIdentifier(t *testing.T) 
 	exitCode := cli.Execute(context.Background(), []string{
 		"--config-dir", configDir,
 		"reaction", "remove",
-		"--channel-name", "bot",
+		"--channel-id", "c_123",
 		"--message-id", "m_123",
 		"--emoji", ":wave:",
 		"--preview",
@@ -127,8 +140,8 @@ func TestCLIReactionRemovePreviewReturnsConcreteCommandIdentifier(t *testing.T) 
 			Action  string `json:"action"`
 			Emoji   string `json:"emoji"`
 			Message struct {
-				MessageID   string `json:"messageId"`
-				ChannelName string `json:"channelName"`
+				MessageID string `json:"messageId"`
+				ChannelID string `json:"channelId"`
 			} `json:"message"`
 		} `json:"data"`
 	}
@@ -144,7 +157,7 @@ func TestCLIReactionRemovePreviewReturnsConcreteCommandIdentifier(t *testing.T) 
 	if envelope.Data.Action != "remove" || envelope.Data.Emoji != ":wave:" {
 		t.Fatalf("data = %#v, want remove/:wave:", envelope.Data)
 	}
-	if envelope.Data.Message.MessageID != "m_123" || envelope.Data.Message.ChannelName != "bot" {
+	if envelope.Data.Message.MessageID != "m_123" || envelope.Data.Message.ChannelID != "c_123" {
 		t.Fatalf("message = %#v, want explicit message reference", envelope.Data.Message)
 	}
 }

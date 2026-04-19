@@ -333,3 +333,45 @@ func TestConversationLookupRenderHumanIncludesCanonicalIDs(t *testing.T) {
 		t.Fatalf("RenderHuman(ambiguous) output = %q, want canonical IDs for matches", ambiguousOutput.String())
 	}
 }
+
+func TestConversationLookupDoesNotMatchChannelParticipants(t *testing.T) {
+	t.Parallel()
+
+	service := discovery.ConversationService{
+		Repository: stubConversationRepository{
+			conversations: []discovery.Conversation{
+				{
+					Kind:           discovery.ConversationKindChannel,
+					ConversationID: "c_shared",
+					ChannelID:      "c_shared",
+					ChannelName:    "engineering",
+					DisplayLabel:   "#engineering",
+					Participants: []targeting.ParticipantRef{
+						{UserID: "u_ann", Email: "ann@example.com", DisplayName: "Ann"},
+					},
+					ParticipantIDs: []string{"u_ann"},
+				},
+				{
+					Kind:           discovery.ConversationKindDM,
+					ConversationID: "dm_ann",
+					DisplayLabel:   "DM (Ann <ann@example.com>)",
+					Participants: []targeting.ParticipantRef{
+						{UserID: "u_ann", Email: "ann@example.com", DisplayName: "Ann"},
+					},
+					ParticipantIDs: []string{"u_ann"},
+				},
+			},
+		},
+	}
+
+	result, err := service.LookupConversation(context.Background(), discovery.ConversationLookupRequest{
+		Kind:  discovery.ConversationKindAll,
+		Query: "ann@example.com",
+	})
+	if err != nil {
+		t.Fatalf("LookupConversation() error = %v", err)
+	}
+	if result.Status != targeting.StatusResolved || result.Selected == nil || result.Selected.ConversationID != "dm_ann" {
+		t.Fatalf("LookupConversation() = %#v, want only the DM match", result)
+	}
+}

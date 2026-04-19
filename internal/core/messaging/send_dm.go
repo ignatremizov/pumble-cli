@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/ignat/pumble-cli/internal/core/discovery"
@@ -129,6 +130,8 @@ type DirectMessageService struct {
 	Targets    DirectMessageTargetInputResolver
 }
 
+var explicitUserIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_]*$`)
+
 // Send resolves one intended recipient and performs the live send unless preview-only.
 func (service DirectMessageService) Send(ctx context.Context, request DirectMessageRequest) (DirectMessageResult, error) {
 	if err := request.Recipient.Validate(); err != nil {
@@ -167,28 +170,38 @@ func (service DirectMessageService) Send(ctx context.Context, request DirectMess
 func (service DirectMessageService) resolveRecipient(ctx context.Context, selector DirectMessageSelector) (targeting.ResolutionResult, error) {
 	input, inputKind := selector.input()
 	if inputKind != "target" {
-		parsed := targeting.Parser{}.ParseTarget(input)
-		switch parsed.Status {
-		case targeting.StatusResolved:
-			if parsed.Selected.Kind != targeting.TargetUser {
+		if inputKind == "userId" {
+			if !isExplicitUserID(input) {
 				return targeting.ResolutionResult{}, coreerrors.WithDetails(
-					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target must resolve to a user"),
-					map[string]any{
-						"input": input,
-						"kind":  string(parsed.Selected.Kind),
-					},
+					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
+					map[string]any{"input": input, "inputKind": inputKind},
 				)
 			}
-			if parsed.InputKind == "" {
-				parsed.InputKind = inputKind
-			}
-			return parsed, nil
-		default:
+			return targeting.ResolutionResult{
+				Input:            input,
+				InputKind:        inputKind,
+				SelectedInput:    input,
+				ResolutionSource: targeting.SourceExplicit,
+				Status:           targeting.StatusResolved,
+				Selected: targeting.ResolvedTarget{
+					Kind:         targeting.TargetUser,
+					UserID:       input,
+					DisplayLabel: input,
+				},
+			}, nil
+		}
+
+		parsed := targeting.Parser{}.ParseTarget(input)
+		if parsed.Status != targeting.StatusResolved || parsed.Selected.Kind != targeting.TargetUser {
 			return targeting.ResolutionResult{}, coreerrors.WithDetails(
 				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
 				map[string]any{"input": input, "inputKind": inputKind},
 			)
 		}
+		if parsed.InputKind == "" {
+			parsed.InputKind = inputKind
+		}
+		return parsed, nil
 	}
 
 	parsed := targeting.Parser{}.ParseTarget(input)
@@ -284,6 +297,10 @@ func (service DirectMessageService) resolveRecipient(ctx context.Context, select
 			map[string]any{"input": input},
 		)
 	}
+}
+
+func isExplicitUserID(input string) bool {
+	return explicitUserIDPattern.MatchString(strings.TrimSpace(input))
 }
 
 type dmUserRepository struct {

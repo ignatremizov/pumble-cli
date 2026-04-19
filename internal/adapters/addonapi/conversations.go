@@ -114,13 +114,15 @@ func shapeConversation(payload conversationPayload, participantIDs []string, use
 		conversation.ChannelName = payload.Name
 	}
 
-	for _, participantID := range participantIDs {
-		participant := targeting.ParticipantRef{UserID: participantID}
-		if user, ok := usersByID[participantID]; ok {
-			participant.Email = user.Email
-			participant.DisplayName = user.Name
+	if kind == discovery.ConversationKindDM || kind == discovery.ConversationKindDMGroup {
+		for _, participantID := range participantIDs {
+			participant := targeting.ParticipantRef{UserID: participantID}
+			if user, ok := usersByID[participantID]; ok {
+				participant.Email = user.Email
+				participant.DisplayName = user.Name
+			}
+			conversation.Participants = append(conversation.Participants, participant)
 		}
-		conversation.Participants = append(conversation.Participants, participant)
 	}
 
 	switch kind {

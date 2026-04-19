@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
@@ -41,14 +42,28 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 		)
 	}
 
-	file, err := os.Create(outputPath)
+	tempFile, err := os.CreateTemp(filepath.Dir(outputPath), ".pumble-download-*")
 	if err != nil {
 		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to create download destination", err)
 	}
-	defer func() { _ = file.Close() }()
+	tempPath := tempFile.Name()
+	success := false
+	defer func() {
+		_ = tempFile.Close()
+		if !success {
+			_ = os.Remove(tempPath)
+		}
+	}()
 
-	if _, err := io.Copy(file, response.Body); err != nil {
+	if _, err := io.Copy(tempFile, response.Body); err != nil {
 		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to save downloaded file", err)
 	}
+	if err := tempFile.Close(); err != nil {
+		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to finalize downloaded file", err)
+	}
+	if err := os.Rename(tempPath, outputPath); err != nil {
+		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to move downloaded file into place", err)
+	}
+	success = true
 	return nil
 }

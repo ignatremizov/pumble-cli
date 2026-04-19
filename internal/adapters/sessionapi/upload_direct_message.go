@@ -101,6 +101,5 @@ func (uploader DirectMessageUploader) SendDirectMessageUploaded(
 	return targeting.MessageReference{
 		MessageID:        strings.TrimSpace(response.ID),
 		ConversationKind: "dm",
-		AuthorUserID:     userID,
 	}, nil
 }

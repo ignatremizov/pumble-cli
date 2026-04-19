@@ -33,7 +33,7 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 		if coreerrors.As(err, &routedErr) && routedErr != nil {
 			writeErr = commandFailureWithSession(classifiedErr, routedErr.mode, routedErr.credentialSource, routedErr.sessionSource)
 		}
-		writeError(streams, commandID, writeErr, jsonIntent || options.JSON)
+		writeError(streams, commandID, inferCommandMode(args), writeErr, jsonIntent || options.JSON)
 		return coreerrors.ExitCode(classifiedErr)
 	}
 
@@ -374,9 +374,10 @@ func newAddonClient(commandContext *CommandContext) (*addonapi.Client, auth.Acti
 	if credentials.Profile == nil {
 		profile, profileErr := loadOptionalSavedProfile(commandContext.Context, store)
 		if profileErr != nil {
-			return nil, auth.ActiveCredentials{}, profileErr
-		}
-		if profile != nil {
+			if credentials.Source.Kind == auth.CredentialSourceSaved {
+				return nil, auth.ActiveCredentials{}, profileErr
+			}
+		} else if profile != nil {
 			credentials.Profile = profile
 		}
 	}
@@ -397,6 +398,20 @@ func loadOptionalSavedProfile(ctx context.Context, store *configstore.Store) (*a
 	}
 
 	return nil, err
+}
+
+func inferCommandMode(args []string) output.Mode {
+	for _, arg := range args {
+		if arg == "--preview" || strings.HasPrefix(arg, "--preview=") {
+			return output.ModePreview
+		}
+	}
+
+	if len(args) >= 2 && args[0] == "config" && args[1] == "validate" {
+		return output.ModeValidate
+	}
+
+	return output.ModeInspect
 }
 
 func renderCommandResult(commandContext *CommandContext, command string, mode output.Mode, credentialSource string, result any) error {

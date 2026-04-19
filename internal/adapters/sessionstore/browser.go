@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/golang/snappy"
+	"github.com/syndtr/goleveldb/leveldb"
 	_ "modernc.org/sqlite" // Register the pure-Go SQLite driver for copied browser/session databases.
 
 	"github.com/ignat/pumble-cli/internal/core/files"
@@ -26,7 +27,7 @@ func defaultPathProvider() (paths.LinuxSessionPaths, error) {
 	return paths.DefaultLinuxSessionPaths()
 }
 
-// BrowserResolver resolves browser-backed local session data, preferring Firefox.
+// BrowserResolver resolves browser-backed local session data, preferring Firefox and then Chromium-family profiles.
 type BrowserResolver struct {
 	PathProvider pathProvider
 }
@@ -51,10 +52,83 @@ func (resolver BrowserResolver) Resolve(context.Context) (files.SessionSource, e
 		}
 		failures = append(failures, fmt.Sprintf("%s: %v", profile, err))
 	}
+	for _, cookieDB := range sessionPaths.ChromiumCookieDBCandidates {
+		source, err := resolveChromiumProfile(cookieDB)
+		if err == nil {
+			return source, nil
+		}
+		failures = append(failures, fmt.Sprintf("%s: %v", cookieDB, err))
+	}
 	if len(failures) == 0 {
-		failures = append(failures, "no Firefox profiles with session data found")
+		failures = append(failures, "no Firefox or Chromium browser profiles with session data found")
 	}
 	return files.SessionSource{}, errors.New(strings.Join(failures, "; "))
+}
+
+func resolveChromiumProfile(cookieDB string) (files.SessionSource, error) {
+	cookieDB = strings.TrimSpace(cookieDB)
+	if cookieDB == "" {
+		return files.SessionSource{}, errors.New("chromium cookie database path is empty")
+	}
+	stateDir := filepath.Join(filepath.Dir(cookieDB), "Local Storage", "leveldb")
+	state, err := loadChromiumState(stateDir)
+	if err != nil {
+		return files.SessionSource{}, err
+	}
+	cookieHeader, err := loadSQLiteCookieHeader(cookieDB, "files.pumble.com", "cookies")
+	if err != nil {
+		return files.SessionSource{}, err
+	}
+
+	authToken := strings.TrimSpace(mapString(state, "token"))
+	claims := parseJWTClaims(authToken)
+	return files.SessionSource{
+		Kind:            "browser",
+		StoreType:       "chromium-leveldb",
+		AuthToken:       authToken,
+		CookieHeader:    cookieHeader,
+		WorkspaceID:     firstNonEmpty(mapString(state, "id"), mapString(claims, "workspace")),
+		WorkspaceUserID: strings.TrimSpace(mapString(claims, "workspaceUser")),
+	}, nil
+}
+
+func loadChromiumState(leveldbDir string) (map[string]any, error) {
+	tmpDir, cleanup, err := copyLevelDBDir(leveldbDir)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+
+	db, err := leveldb.OpenFile(tmpDir, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = db.Close() }()
+
+	iter := db.NewIterator(nil, nil)
+	defer iter.Release()
+
+	merged := make(map[string]any)
+	for iter.Next() {
+		key := string(iter.Key())
+		if !strings.HasPrefix(key, "_https://app.pumble.com") {
+			continue
+		}
+		payload, err := decodeElectronValue(iter.Value())
+		if err != nil {
+			continue
+		}
+		for name, value := range payload {
+			merged[name] = value
+		}
+	}
+	if err := iter.Error(); err != nil {
+		return nil, err
+	}
+	if len(merged) == 0 {
+		return nil, errors.New("no Chromium local-storage session state found")
+	}
+	return merged, nil
 }
 
 func copyToTemp(path string) (string, func(), error) {
