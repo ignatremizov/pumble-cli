@@ -118,6 +118,38 @@ func TestHistoryServiceShapesExplicitReferencesAndVisibleMetadata(t *testing.T) 
 	}
 }
 
+func TestHistoryServicePreservesExplicitZeroReplyCount(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubHistoryRepository{
+		channel: discovery.Conversation{
+			Kind:        discovery.ConversationKindChannel,
+			ChannelID:   "c_123",
+			ChannelName: "bot",
+		},
+		messages: []messaging.SourceMessage{
+			{
+				ID:             "m_root",
+				ChannelID:      "c_123",
+				Text:           "root",
+				ThreadRootInfo: map[string]any{"repliesCount": 0},
+			},
+		},
+	}
+	service := messaging.HistoryService{Repository: repository}
+
+	result, err := service.History(context.Background(), messaging.HistoryRequest{
+		Channel: messaging.ChannelSelector{ChannelID: "c_123"},
+		Limit:   10,
+	})
+	if err != nil {
+		t.Fatalf("History() error = %v", err)
+	}
+	if result.Messages[0].ReplyCount == nil || *result.Messages[0].ReplyCount != 0 {
+		t.Fatalf("replyCount = %#v, want explicit zero", result.Messages[0].ReplyCount)
+	}
+}
+
 func TestSearchServiceRequiresScopedQuery(t *testing.T) {
 	t.Parallel()
 

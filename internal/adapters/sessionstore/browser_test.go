@@ -197,7 +197,7 @@ func TestBrowserResolverPrefersHostCookieAndSkipsExpiredRows(t *testing.T) {
 	_ = state.Close()
 
 	cookieDB := filepath.Join(profileDir, "cookies.sqlite")
-	createCookieDB(t, cookieDB, "moz_cookies", "host", []cookieRow{
+	createFirefoxCookieDB(t, cookieDB, []cookieRow{
 		{name: "AuthToken", value: "expired-token", host: "files.pumble.com", expiresUTC: time.Now().Add(-time.Hour).Unix()},
 		{name: "AuthToken", value: "domain-token", host: ".files.pumble.com", expiresUTC: time.Now().Add(time.Hour).Unix()},
 		{name: "AuthToken", value: "host-token", host: "files.pumble.com", expiresUTC: time.Now().Add(time.Hour).Unix()},
@@ -218,6 +218,31 @@ func TestBrowserResolverPrefersHostCookieAndSkipsExpiredRows(t *testing.T) {
 	}
 	if source.CookieHeader != "AuthToken=host-token; Other=other-token" {
 		t.Fatalf("source.CookieHeader = %q, want host-preferred non-expired cookies", source.CookieHeader)
+	}
+}
+
+func createFirefoxCookieDB(t *testing.T, path string, rows []cookieRow) {
+	t.Helper()
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("sql.Open(%s) error = %v", path, err)
+	}
+	defer func() { _ = db.Close() }()
+
+	if _, err := db.Exec("create table moz_cookies (name text, value text, host text, expiry integer)"); err != nil {
+		t.Fatalf("create table moz_cookies error = %v", err)
+	}
+	for _, row := range rows {
+		if _, err := db.Exec(
+			"insert into moz_cookies (name, value, host, expiry) values (?, ?, ?, ?)",
+			row.name,
+			row.value,
+			row.host,
+			row.expiresUTC,
+		); err != nil {
+			t.Fatalf("insert Firefox cookie row error = %v", err)
+		}
 	}
 }
 

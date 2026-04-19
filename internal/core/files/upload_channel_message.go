@@ -119,10 +119,14 @@ func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, r
 	if !hasTarget {
 		channel, err := service.Repository.GetChannel(ctx, channelID, channelName)
 		if err != nil {
-			return discovery.Conversation{}, coreerrors.WithDetails(
-				coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid", err),
-				map[string]any{"input": firstNonEmpty(channelID, channelName)},
-			)
+			var appErr *coreerrors.Error
+			if coreerrors.As(err, &appErr) && (appErr.Code != coreerrors.CodeRemoteFailure && appErr.Code != coreerrors.CodeCredentialMissing && appErr.Code != coreerrors.CodeCredentialStorage) {
+				return discovery.Conversation{}, coreerrors.WithDetails(
+					coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid", err),
+					map[string]any{"input": firstNonEmpty(channelID, channelName)},
+				)
+			}
+			return discovery.Conversation{}, err
 		}
 		return channel, nil
 	}

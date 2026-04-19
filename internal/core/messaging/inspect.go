@@ -31,7 +31,7 @@ type SourceMessage struct {
 func ShapeInspectedMessage(message SourceMessage, channel ChannelContext, authorDisplay string) InspectedMessage {
 	replyCount := message.ReplyCount
 	if replyCount == nil {
-		if repliesCount := mapInt(message.ThreadRootInfo, "repliesCount"); repliesCount > 0 {
+		if repliesCount, ok := mapIntWithPresence(message.ThreadRootInfo, "repliesCount"); ok {
 			replyCount = ptrInt(repliesCount)
 		}
 	}
@@ -235,6 +235,30 @@ func mapInt(source map[string]any, key string) int {
 		}
 	}
 	return 0
+}
+
+func mapIntWithPresence(source map[string]any, key string) (int, bool) {
+	if source == nil {
+		return 0, false
+	}
+	value, ok := source[key]
+	if !ok || value == nil {
+		return 0, false
+	}
+	switch typed := value.(type) {
+	case float64:
+		return int(typed), true
+	case int:
+		return typed, true
+	case int64:
+		return int(typed), true
+	case string:
+		parsed, err := strconv.Atoi(strings.TrimSpace(typed))
+		if err == nil {
+			return parsed, true
+		}
+	}
+	return 0, false
 }
 
 func mapBoolPtr(source map[string]any, key string) (*bool, bool) {

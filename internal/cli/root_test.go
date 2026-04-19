@@ -163,6 +163,56 @@ func TestLeafHelpFlagWithLeafFlagsReturnsHelpEnvelope(t *testing.T) {
 	}
 }
 
+func TestExplicitHelpTopicWithHelpFlagPreservesTopic(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "user", "--help", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Command string         `json:"command"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help user" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help user")
+	}
+	if envelope.Data["topic"] != "help user" {
+		t.Fatalf("data.topic = %v, want %q", envelope.Data["topic"], "help user")
+	}
+}
+
+func TestNamespaceHelpJSONPreservesCommandGrammar(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "user", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Data map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Data["usage"] != "pumble user [command]" {
+		t.Fatalf("data.usage = %v, want %q", envelope.Data["usage"], "pumble user [command]")
+	}
+}
+
 func TestNewAddonClientPreservesSavedAPIBaseURLUnderFlagOverride(t *testing.T) {
 	t.Parallel()
 
@@ -230,6 +280,37 @@ func TestNewAddonClientEnvAuthRejectsBrokenSavedProfileMetadata(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "0600") {
 		t.Fatalf("newAddonClient() error = %q, want saved-profile permission failure", err.Error())
+	}
+}
+
+func TestNewAddonClientEnvAuthIgnoresNonPrivateDirWhenProfileIsAbsent(t *testing.T) {
+	t.Parallel()
+
+	configDir := filepath.Join(t.TempDir(), "pumble-cli")
+	if err := os.MkdirAll(configDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+
+	client, credentials, err := newAddonClient(&CommandContext{
+		Context: context.Background(),
+		Streams: IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}},
+		Options: &GlobalOptions{
+			ConfigDir:      configDir,
+			APIKey:         "flag-override",
+			APIKeyProvided: true,
+		},
+	})
+	if err != nil {
+		t.Fatalf("newAddonClient() error = %v", err)
+	}
+	if credentials.Source.Kind != auth.CredentialSourceEnv {
+		t.Fatalf("credentials.Source.Kind = %q, want %q", credentials.Source.Kind, auth.CredentialSourceEnv)
+	}
+	if credentials.Profile != nil {
+		t.Fatalf("credentials.Profile = %#v, want nil without saved profile", credentials.Profile)
+	}
+	if client.BaseURL() != auth.DefaultAPIBaseURL {
+		t.Fatalf("client.BaseURL() = %q, want %q", client.BaseURL(), auth.DefaultAPIBaseURL)
 	}
 }
 

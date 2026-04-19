@@ -260,7 +260,7 @@ func directMessageUploadNeedsAddonLookup(
 		return false, err
 	}
 	if resolution.Status != targeting.StatusResolved {
-		return false, nil
+		return true, nil
 	}
 	return strings.TrimSpace(resolution.Selected.UserID) == "", nil
 }

@@ -21,6 +21,7 @@ import (
 
 // Execute builds and runs the CLI root command, then returns the exit code.
 func Execute(ctx context.Context, args []string, streams IOStreams) int {
+	args = normalizeExplicitHelpArgs(args)
 	root, options := NewRootCommand(ctx, streams)
 	jsonIntent := hasJSONIntent(root, args)
 	options.APIKeyProvided = hasAPIKeyIntent(root, args)
@@ -42,6 +43,22 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 	}
 
 	return 0
+}
+
+func normalizeExplicitHelpArgs(args []string) []string {
+	if len(args) == 0 || strings.TrimSpace(args[0]) != "help" {
+		return args
+	}
+	normalized := make([]string, 0, len(args))
+	for _, arg := range args {
+		switch arg {
+		case "--help", "-h":
+			continue
+		default:
+			normalized = append(normalized, arg)
+		}
+	}
+	return normalized
 }
 
 // NewRootCommand constructs the root command and shared command namespaces.
@@ -72,13 +89,28 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 	defaultHelpFunc := root.HelpFunc()
 	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
 		if options.JSON {
-			_ = writeHelpEnvelope(streams.Out, helpCommandID(commandIDForCommand(root, cmd)), output.ModeInspect, cmd)
+			targetCommand := cmd
+			commandID := helpCommandID(commandIDForCommand(root, cmd))
+			helpArgs := args
+			if len(helpArgs) == 0 && cmd != nil {
+				helpArgs = cmd.Flags().Args()
+			}
+			if cmd != nil && (cmd.Name() == "__help" || cmd.Name() == "help" || cmd.CalledAs() == "help") && len(helpArgs) > 0 {
+				if inferred, inferredCommandID, exact := inferExactCommand(root, helpArgs); exact {
+					targetCommand = inferred
+					commandID = helpCommandID(inferredCommandID)
+				}
+			}
+			_ = writeHelpEnvelope(streams.Out, commandID, output.ModeInspect, targetCommand)
 			return
 		}
 		defaultHelpFunc(cmd, args)
 	})
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		if !options.Help {
+			return nil
+		}
+		if cmd != nil && (cmd.Name() == "help" || cmd.Name() == "__help" || cmd.CalledAs() == "help" || cmd.CommandPath() == "pumble help") {
 			return nil
 		}
 		if options.JSON {
@@ -190,21 +222,15 @@ func normalizedCommandUsage(target *cobra.Command) string {
 	if target == nil {
 		return "pumble"
 	}
-
-	commandPath := strings.TrimSpace(target.CommandPath())
-	if commandPath == "" {
-		commandPath = "pumble"
+	usage := strings.TrimSpace(target.UseLine())
+	if usage == "" {
+		return "pumble"
 	}
-	use := strings.TrimSpace(target.Use)
-	if use == "" {
-		return commandPath
+	usage = strings.ReplaceAll(usage, " [flags]", "")
+	if len(visibleCommandNames(target.Commands())) > 0 && !strings.Contains(usage, "[command") {
+		usage += " [command]"
 	}
-
-	fields := strings.Fields(use)
-	if len(fields) <= 1 {
-		return commandPath
-	}
-	return commandPath + " " + strings.Join(fields[1:], " ")
+	return usage
 }
 
 func writePlaceholderEnvelope(w interface{ Write([]byte) (int, error) }, command string, mode output.Mode, subcommands []*cobra.Command) error {
@@ -360,6 +386,10 @@ func inferHelpFlagCommandID(root *cobra.Command, args []string) (string, bool) {
 				if hasInlineValue {
 					return "", false
 				}
+				if current != nil && current.Name() == "help" {
+					_, targetCommandID := inferRequestedCommand(root, helpTargetArgs(root, args))
+					return targetCommandID, true
+				}
 				return commandIDForCommand(root, current), true
 			}
 			if known, consumesValue := classifyFlagForCommand(current, arg); known && consumesValue && index+1 < len(args) {
@@ -484,6 +514,9 @@ func newAddonClient(commandContext *CommandContext) (*addonapi.Client, auth.Acti
 }
 
 func loadOptionalSavedProfile(ctx context.Context, store *configstore.Store) (*auth.Profile, error) {
+	if !store.ProfileExists() {
+		return nil, nil
+	}
 	profile, err := store.LoadProfile(ctx)
 	if err == nil {
 		return profile, nil

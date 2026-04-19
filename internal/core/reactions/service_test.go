@@ -23,6 +23,7 @@ type stubRepository struct {
 	addErr          error
 	removeErr       error
 	fetchErr        error
+	fetchResult     messaging.SourceMessage
 }
 
 func (repository *stubRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
@@ -34,6 +35,9 @@ func (repository *stubRepository) FetchMessage(_ context.Context, _ messaging.Ch
 	repository.fetchCalls++
 	if repository.fetchErr != nil {
 		return messaging.SourceMessage{}, repository.fetchErr
+	}
+	if repository.fetchResult.ID != "" || repository.fetchResult.ThreadReplyInfo != nil {
+		return repository.fetchResult, nil
 	}
 	return messaging.SourceMessage{ID: "m_123"}, nil
 }
@@ -219,6 +223,25 @@ func TestServiceRejectsMissingTargetMessageBeforeMutation(t *testing.T) {
 		t.Fatal("Add() error = nil, want message lookup failure")
 	}
 	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageRemote)
+}
+
+func TestServiceRejectsFetchedMessageIDMismatch(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubRepository{
+		fetchResult: messaging.SourceMessage{ID: "m_other"},
+	}
+	service := reactions.Service{Repository: repository}
+
+	_, err := service.Add(context.Background(), reactions.MutationRequest{
+		MessageID:   "m_123",
+		ChannelName: "bot",
+		Emoji:       ":wave:",
+	})
+	if err == nil {
+		t.Fatal("Add() error = nil, want fetched-id mismatch failure")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
 }
 
 func assertAppError(t *testing.T, err error, wantCode coreerrors.Code, wantStage coreerrors.Stage) *coreerrors.Error {

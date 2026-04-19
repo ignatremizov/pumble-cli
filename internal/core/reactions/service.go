@@ -226,7 +226,10 @@ func resolveCanonicalMessageReference(
 	if err != nil {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
 	}
-	messageRef := messaging.ShapeResolvedMessageReference(sourceMessage, channel)
+	messageRef, err := messaging.ShapeResolvedMessageReference(trimmedMessageID, sourceMessage, channel)
+	if err != nil {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
+	}
 	resolution.MessageRef = &messageRef
 	return resolution, messageRef, nil
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -264,6 +265,46 @@ func TestLoadAliasesRejectsSymlinkedAliasCatalog(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "must not use symlinked paths") {
 		t.Fatalf("LoadAliases() error = %q, want symlink message", err.Error())
+	}
+}
+
+func TestLoadAliasesRejectsNonRegularAliasCatalog(t *testing.T) {
+	base := t.TempDir()
+	storeDir := filepath.Join(base, "pumble-cli")
+	if err := os.MkdirAll(storeDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(storeDir, "aliases.json"), 0o600); err != nil {
+		t.Fatalf("Mkfifo() error = %v", err)
+	}
+
+	store := NewStore(storeDir, time.Now)
+	_, err := store.LoadAliases(context.Background())
+	if err == nil {
+		t.Fatal("LoadAliases() error = nil, want non-regular-file rejection")
+	}
+	if !strings.Contains(err.Error(), "regular file") {
+		t.Fatalf("LoadAliases() error = %q, want regular-file message", err.Error())
+	}
+}
+
+func TestSaveProfileRejectsNonRegularExistingProfile(t *testing.T) {
+	base := t.TempDir()
+	storeDir := filepath.Join(base, "pumble-cli")
+	if err := os.MkdirAll(storeDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(storeDir, "profile.json"), 0o600); err != nil {
+		t.Fatalf("Mkfifo() error = %v", err)
+	}
+
+	store := NewStore(storeDir, time.Now)
+	err := store.SaveProfile(context.Background(), auth.Profile{SavedAPIKey: "saved-key"})
+	if err == nil {
+		t.Fatal("SaveProfile() error = nil, want non-regular-file rejection")
+	}
+	if !strings.Contains(err.Error(), "regular file") {
+		t.Fatalf("SaveProfile() error = %q, want regular-file message", err.Error())
 	}
 }
 

@@ -50,6 +50,7 @@ func (store stubMultiUploadSessionStore) ResolveAll(context.Context) ([]files.Se
 type stubChannelUploadRepository struct {
 	stages        []string
 	conversations []discovery.Conversation
+	getChannelErr error
 }
 
 type stubResolvedChannelTarget struct {
@@ -92,6 +93,9 @@ func (repository *stubChannelUploadRepository) GetChannel(_ context.Context, cha
 }
 
 func (repository *stubChannelUploadRepository) getChannel(channelID, channelName string) (discovery.Conversation, error) {
+	if repository.getChannelErr != nil {
+		return discovery.Conversation{}, repository.getChannelErr
+	}
 	if len(repository.conversations) > 0 {
 		for _, conversation := range repository.conversations {
 			if channelID != "" && conversation.ChannelID == channelID {
@@ -584,6 +588,40 @@ func TestChannelMessageUploadServiceDoesNotSubstringMatchExplicitChannelName(t *
 	}
 	if len(repository.stages) != 0 {
 		t.Fatalf("stages = %#v, want no upload stages before exact-match failure", repository.stages)
+	}
+}
+
+func TestChannelMessageUploadServicePreservesRemoteGetChannelError(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	repository := &stubChannelUploadRepository{
+		getChannelErr: coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "channel lookup unavailable"),
+	}
+	service := files.ChannelMessageUploadService{
+		Repository: repository,
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	_, _, err := service.Upload(context.Background(), files.ChannelMessageUploadRequest{
+		FilePath:    filePath,
+		Text:        "latest draft",
+		ChannelName: "bot",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want remote getChannel failure")
+	}
+	appErr := assertUploadError(t, err)
+	if appErr.Code != coreerrors.CodeRemoteFailure {
+		t.Fatalf("code = %q, want %q", appErr.Code, coreerrors.CodeRemoteFailure)
 	}
 }
 

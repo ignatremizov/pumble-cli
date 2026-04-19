@@ -153,15 +153,29 @@ func ResolveCanonicalMessageReference(ctx context.Context, repository interface 
 	if err != nil {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
 	}
-	messageRef := ShapeResolvedMessageReference(sourceMessage, resolvedChannel)
+	messageRef, err := ShapeResolvedMessageReference(trimmedMessageID, sourceMessage, resolvedChannel)
+	if err != nil {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
+	}
 	resolution.MessageRef = &messageRef
 	return resolution, messageRef, nil
 }
 
-// ShapeResolvedMessageReference builds one canonical message reference from the fetched message payload.
-func ShapeResolvedMessageReference(message SourceMessage, channel discovery.Conversation) targeting.MessageReference {
+// ShapeResolvedMessageReference builds one canonical message reference from the explicit message id plus fetched payload metadata.
+func ShapeResolvedMessageReference(explicitMessageID string, message SourceMessage, channel discovery.Conversation) (targeting.MessageReference, error) {
+	explicitMessageID = strings.TrimSpace(explicitMessageID)
+	fetchedMessageID := strings.TrimSpace(message.ID)
+	switch {
+	case explicitMessageID == "":
+		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "message reference is missing a canonical message id")
+	case fetchedMessageID != "" && fetchedMessageID != explicitMessageID:
+		return targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message id did not match the requested message"),
+			map[string]any{"messageId": explicitMessageID, "fetchedMessageId": fetchedMessageID},
+		)
+	}
 	messageRef := targeting.MessageReference{
-		MessageID:        strings.TrimSpace(message.ID),
+		MessageID:        explicitMessageID,
 		ConversationKind: "channel",
 		ChannelID:        strings.TrimSpace(channel.ChannelID),
 		ChannelName:      strings.TrimSpace(channel.ChannelName),
@@ -175,5 +189,5 @@ func ShapeResolvedMessageReference(message SourceMessage, channel discovery.Conv
 		messageRef.ConversationKind = "thread_reply"
 		messageRef.ThreadRootMessageID = threadRootID
 	}
-	return messageRef
+	return messageRef, nil
 }

@@ -50,6 +50,12 @@ func (store *Store) ProfilePath() string {
 	return filepath.Join(store.dir, profileFilename)
 }
 
+// ProfileExists reports whether a saved profile path currently exists.
+func (store *Store) ProfileExists() bool {
+	_, err := os.Stat(store.ProfilePath())
+	return err == nil
+}
+
 // AliasesPath returns the alias catalog path.
 func (store *Store) AliasesPath() string {
 	return filepath.Join(store.dir, aliasesFilename)
@@ -279,6 +285,12 @@ func validateExistingWritablePrivateFile(path, label string, requiredMode os.Fil
 			map[string]any{"path": path, "mode": fmt.Sprintf("%#o", info.Mode().Perm())},
 		)
 	}
+	if !info.Mode().IsRegular() {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, fmt.Sprintf("%s must be a regular file before rewrite", label)),
+			map[string]any{"path": path, "mode": info.Mode().String()},
+		)
+	}
 	return validateLocalOwnership(path, info)
 }
 
@@ -294,6 +306,12 @@ func validateOptionalPrivateFile(path, label string) error {
 		return coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, fmt.Sprintf("%s must use 0600 permissions", label)),
 			map[string]any{"path": path, "mode": fmt.Sprintf("%#o", info.Mode().Perm())},
+		)
+	}
+	if !info.Mode().IsRegular() {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, fmt.Sprintf("%s must be a regular file", label)),
+			map[string]any{"path": path, "mode": info.Mode().String()},
 		)
 	}
 	if err := validateLocalOwnership(path, info); err != nil {

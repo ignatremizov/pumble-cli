@@ -22,6 +22,7 @@ type stubEditRepository struct {
 	getChannelErr   error
 	editErr         error
 	fetchErr        error
+	fetchResult     messaging.SourceMessage
 }
 
 func (repository *stubEditRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
@@ -36,6 +37,9 @@ func (repository *stubEditRepository) FetchMessage(_ context.Context, selector m
 	repository.fetchCalls++
 	if repository.fetchErr != nil {
 		return messaging.SourceMessage{}, repository.fetchErr
+	}
+	if repository.fetchResult.ID != "" || repository.fetchResult.ThreadReplyInfo != nil {
+		return repository.fetchResult, nil
 	}
 	return messaging.SourceMessage{ID: messageID, ChannelID: selector.ChannelID}, nil
 }
@@ -108,6 +112,26 @@ func TestEditServiceLiveUsesCanonicalChannelID(t *testing.T) {
 	if repository.lastText != "replacement" {
 		t.Fatalf("lastText = %q, want %q", repository.lastText, "replacement")
 	}
+}
+
+func TestEditServiceRejectsMismatchedFetchedMessageID(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubEditRepository{
+		channel:     discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"},
+		fetchResult: messaging.SourceMessage{ID: "m_other", ChannelID: "c_123"},
+	}
+	service := messaging.EditService{Repository: repository}
+
+	_, err := service.Edit(context.Background(), messaging.EditRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_123",
+		Text:      "replacement",
+	})
+	if err == nil {
+		t.Fatal("Edit() error = nil, want fetched-id mismatch failure")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
 }
 
 func TestEditServiceRenderHumanUsesPreviewLabel(t *testing.T) {

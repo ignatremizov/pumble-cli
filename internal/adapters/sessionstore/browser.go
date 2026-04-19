@@ -237,13 +237,21 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 	}
 	defer func() { _ = db.Close() }()
 
+	expiryColumn := "expires_utc"
 	expiryExpr := "0"
 	hasExpiryColumn, err := sqliteTableHasColumn(db, table, "expires_utc")
 	if err != nil {
 		return "", err
 	}
+	if table == "moz_cookies" {
+		expiryColumn = "expiry"
+		hasExpiryColumn, err = sqliteTableHasColumn(db, table, "expiry")
+		if err != nil {
+			return "", err
+		}
+	}
 	if hasExpiryColumn {
-		expiryExpr = "expires_utc"
+		expiryExpr = expiryColumn
 	}
 	valueExpr := "value, ''"
 	hasEncryptedValueColumn, err := sqliteTableHasColumn(db, table, "encrypted_value")
