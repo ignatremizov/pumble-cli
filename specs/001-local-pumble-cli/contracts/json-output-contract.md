@@ -59,6 +59,24 @@ All commands that support `--json` return the same top-level envelope.
 
 ## Core success payload shapes
 
+### Help payload
+
+```json
+{
+  "topic": "help message send-dm",
+  "usage": "pumble message send-dm",
+  "short": "Send one direct message",
+  "availableSubcommands": []
+}
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `topic` | string | Stable help command identifier, matching the top-level `command` field. |
+| `usage` | string | User-facing usage line with the `pumble` prefix and any `[command]` grammar for namespace commands. |
+| `short` | string | Short command description. |
+| `availableSubcommands` | array of strings | Visible subcommands for namespace commands, or an empty array for leaf commands. |
+
 ### Resolution result
 
 ```json
