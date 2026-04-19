@@ -111,11 +111,13 @@ When implementing any task slice:
 - Alias rename conflicts should fail as direct local alias-validation errors, and alias metadata timestamps should only change for entries that actually changed.
 - No-op alias updates should keep `UpdatedAt` unchanged.
 - Alias update must reject conflicting selector pairs like `--user-id` with `--email` or `--channel-id` with `--channel-name`.
+- Saved profile and alias catalog trust checks must require regular locally owned files; sockets, devices, FIFOs, and other non-regular files are not valid trusted config inputs.
 - When adding worker slices, reuse these foundations instead of introducing parallel config, output, or resolution helpers.
 - Discovery/history foundations now live in:
   - `internal/core/discovery/` for visibility-scoped user and conversation list/lookup results
   - `internal/core/messaging/{history,search,inspect}.go` for channel-only history/search plus explicit message-reference shaping
   - `internal/core/files/inspect.go` for visible file/attachment shaping used by message inspection
+- `/listUsers` enrichment is best-effort for conversation listing. Channel discovery must stay usable when visible-user enrichment is unavailable, and DM/DM-group rows may degrade to participant IDs instead of display metadata in that case.
 - Thread inspection foundations now live in:
   - `internal/core/threads/get.go` for root/reply thread shaping with explicit relationship preservation
   - `internal/adapters/addonapi/threads.go` for the documented `/fetchMessage` and `/fetchThreadReplies` addon endpoints

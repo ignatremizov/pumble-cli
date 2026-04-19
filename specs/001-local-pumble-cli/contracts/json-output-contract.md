@@ -55,7 +55,7 @@ All commands that support `--json` return the same top-level envelope.
 | `code` | string | Stable machine-readable code. |
 | `message` | string | Human-actionable explanation. |
 | `stage` | string | `config`, `auth`, `resolution`, `preview`, `remote`, `download`, `upload`, or `local_fs`. |
-| `details` | object | Optional context safe for logs and scripts. Staged file-upload failures include `uploadStage`. |
+| `details` | object | Optional context safe for logs and scripts. Staged file-upload failures include `uploadStage`; file-transfer auth failures may also include `attempts` describing each probed local session source. |
 
 ## Core success payload shapes
 

@@ -44,6 +44,7 @@ This document records implementation-facing notes established by the dependency-
 - Unauthenticated placeholder or local-only responses keep `credentialSource` present as explicit `null` to preserve the documented schema.
 - The CLI intentionally exposes `help` as a supported helper command; JSON help uses `help` for root help and `help <command path>` for targeted help command identifiers.
 - JSON help for implemented commands is not placeholder data; it returns a concrete help payload with topic, usage, and visible subcommands while preserving the shared envelope.
+- The help payload must use stable command grammar in `usage`; moving `--json` between the root command and the help target must not change the reported usage string.
 - The reserved command tree now registers the documented concrete leaf command identifiers so placeholder JSON responses can report stable command IDs like `config validate` or `message send-dm`.
 - The config and alias command slice now emits live JSON/human output for `config init|show|validate` and `alias add|update|list|remove`; the remaining reserved leaves still use placeholder output.
 - Central CLI failures that happen before command execution, including Cobra flag parsing errors, also emit the shared failure envelope in JSON mode.
@@ -55,6 +56,7 @@ This document records implementation-facing notes established by the dependency-
 - `config validate` uses `mode: "validate"` in both success and failure JSON envelopes.
 - The CLI wires `config validate` through the addon request validator, so saved base-URL issues fail during request construction rather than silently passing a non-empty-key check.
 - That validation rule still applies when auth selection prefers `PUMBLE_API_KEY` or `--api-key`; env override does not hide invalid saved-profile base-URL metadata when saved profile metadata is still being consulted.
+- If saved profile metadata exists but fails trust validation or cannot be read, addon-backed commands fail fast instead of silently dropping back to the default addon API base URL.
 - Successful `config show` also lifts the known active credential source into the top-level JSON `credentialSource` field, while empty-state `config show` and local-only alias operations keep it explicit `null`.
 - `config show` tolerates an absent local profile/config directory and still returns the visible config/profile paths plus default config state.
 - When `--api-key` is explicitly provided but unusable after trimming, `config show` does not fall back to reporting `saved` as the active credential source for that invocation.

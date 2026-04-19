@@ -32,6 +32,7 @@ Highlights:
 - `pumble config validate` reports the active credential source as `saved` or `env` and validates local addon-request readiness without exposing the API key value.
 - `pumble config validate` exercises real addon request construction using the selected base URL and credential source; malformed saved base URLs fail there even when the key is non-empty.
 - an env or `--api-key` credential override does not mask invalid saved-profile base-URL metadata when validation still consults that saved profile for request-construction readiness
+- addon-backed commands also fail fast when saved-profile metadata exists but is unreadable or untrusted; env or `--api-key` override does not silently fall back to the default addon base URL in that case
 - env or `--api-key` credential override also preserves a trusted saved non-default `apiBaseURL` for addon-backed commands outside the config command surface
 - `pumble alias` CRUD persists local aliases separately from remote Pumble data.
 - Alias-backed target resolution keeps canonical IDs authoritative; alias lookup only runs when the input is not already a valid canonical identifier.
@@ -62,6 +63,7 @@ Highlights:
 - `message send-dm-group` accepts one homogeneous repeated recipient set via `--email` or `--user-id`, rejects mixed identifier kinds, and rejects duplicate recipients before mutation.
 - `message send-channel` supports exactly one selector from `--channel-name`, `--channel-id`, or `--target`.
 - `message send-channel --target` resolves canonical/alias-backed inputs and then sends through one canonical visible channel selector, preferring `channelId` when available.
+- explicit `message send-channel --channel-id/--channel-name` and `file upload --channel-id/--channel-name` resolve through exact `/getChannel` lookup instead of depending on `/listUsers` enrichment.
 - `--preview` now runs the real resolution and validation path for these send commands and returns preview envelopes instead of placeholder output.
 - Live `message send-channel` responses include an explicit sent-message reference when upstream returns a message ID.
 - `message reply` requires one explicit channel message reference via `--message-id` plus channel context and returns the acted-on message plus the created reply reference when upstream returns a reply ID.

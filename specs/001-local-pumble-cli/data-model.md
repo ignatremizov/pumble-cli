@@ -23,7 +23,7 @@ Represents the one saved local Pumble context.
 - Exactly one saved profile is supported.
 - Secret-bearing storage requires `0700` parent directory permissions and `0600` file permissions.
 - Environment variable override wins over `savedApiKey` for a given invocation.
-- Persisted config roots, profile files, and alias catalogs must stay inside non-symlinked locally owned paths; symlinked config directories, symlinked files, or ownership/permission violations invalidate the saved profile for command use.
+- Persisted config roots, profile files, and alias catalogs must stay inside non-symlinked locally owned paths; symlinked config directories, symlinked files, non-regular files, or ownership/permission violations invalidate the saved profile for command use.
 
 ### 2. Alias Entry
 
@@ -65,7 +65,7 @@ Describes the active addon-API auth source for one command run.
 **Trust rules**
 
 - `saved` credentials are only eligible when the config root, parent directories, and secret-bearing files satisfy the documented local ownership and permission checks.
-- `env` credentials can override the saved secret, but saved profile metadata may still be consulted when it remains readable and trusted.
+- `env` credentials can override the saved secret, but saved profile metadata may still be consulted when it remains readable and trusted. If saved metadata exists but is unreadable or untrusted, addon-backed commands fail instead of silently falling back to the default addon base URL.
 
 ### 4. Session Source
 
