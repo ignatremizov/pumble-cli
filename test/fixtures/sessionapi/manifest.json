@@ -8,5 +8,5 @@
     "channel_draft_live.json",
     "channel_message_live.json"
   ],
-  "notes": "These redacted captures ground the validated channel-upload flow. Thread-reply and direct-message final-send payloads remain inferred and are not yet represented by live captures."
+  "notes": "These redacted captures ground the validated channel-upload flow. get_upload_token_live.json is a separate precursor token-acquisition capture from Demo2; the remaining channel-upload fixtures come from one coherent Demo3 run. Thread-reply and direct-message final-send payloads remain inferred and are not yet represented by live captures."
 }

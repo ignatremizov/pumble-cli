@@ -131,7 +131,7 @@ When implementing any task slice:
 - The addon API discovery surface is now grounded against the generated addon OpenAPI at `/api-docs`, including `/listUsers`, `/listChannels`, `/getChannel`, `/listMessages`, and `/searchMessages`.
 - `message history` and `message search` are intentionally channel-scoped only in v1. Do not imply DM history/search or workspace-wide search.
 - Discovery and inspection outputs are visibility-scoped. They reflect only the subset exposed to the configured API key and must preserve explicit message and file references rather than opaque local handles.
-- Synthetic addon contract fixtures now exist under `test/fixtures/addonapi/` for discovery/history coverage, but `T065` remains pending until real redacted live captures are curated in-tree.
+- Real redacted live captures now exist under `test/fixtures/addonapi/` and `test/fixtures/sessionapi/`; keep future adapter and contract tests aligned with those captures and update the manifests when new ones land.
 
 ## Preferred structure
 

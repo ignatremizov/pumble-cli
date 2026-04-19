@@ -190,7 +190,7 @@ Delete a message:
 ./bin/pumble file download \
   --channel-name bot \
   --message-id m_123 \
-  --file-index 0 \
+  --file-index 1 \
   --output /tmp/design.pdf \
   --json
 ```

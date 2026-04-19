@@ -408,7 +408,7 @@ Uploads one local file and sends it into one supported target.
 - one target mode:
   - channel message: `--channel-id`, `--channel-name`, or `--channel-target` + `--text`
   - channel-thread reply: channel context + `--message-id` + `--text`
-  - direct message: `--email` or `--user-id` or supported target resolver + `--text`
+  - direct message: `--email`, `--user-id`, or `--target` + `--text`
 
 **Contract**
 

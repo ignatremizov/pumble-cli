@@ -24,6 +24,8 @@ This directory now contains redacted live captures for the validated channel-upl
 - channel draft request
 - channel final-send request/response
 
+The `get_upload_token_live.json` capture is intentionally preserved as a nearby precursor capture from a separate upload attempt (`Demo2`) because it documents the validated token-acquisition shape. The remaining live channel-upload captures (`Demo3`) come from one coherent later run.
+
 Thread-reply and direct-message final-send payloads are still inferred from the web app flow and are not yet represented by live captures in-tree.
 
 When additional live captures land, add them here only after redaction and update `manifest.json` in the same change.

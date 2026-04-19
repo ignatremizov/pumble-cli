@@ -68,7 +68,7 @@ Describes the active local session store used for file transfer.
 | Field | Type | Notes |
 |---|---|---|
 | `kind` | enum(`desktop`,`browser`) | Desktop is preferred; browser is fallback. |
-| `storeType` | enum(`electron-leveldb`,`electron-cookies`,`chromium-cookies`,`firefox-local-storage`,`firefox-cookies`) | Concrete backing store. |
+| `storeType` | enum(`electron-leveldb`,`chromium-leveldb`,`firefox-local-storage`) | Concrete backing store. |
 | `authToken` | string | Internal only; never rendered. |
 | `cookieHeader` | string | Internal only; never rendered. |
 | `workspaceID` | string | Captured when derivable from session payloads. |
@@ -214,8 +214,7 @@ Normalized request object for file download or upload.
 | `fileRef` | FileReference | Required for download. |
 | `localFile` | LocalFileInput | Required for upload. |
 | `destinationPath` | string | Required for download. |
-| `uploadTargetKind` | enum(`channel_message`,`channel_thread_reply`,`direct_message`) | Required for upload. |
-| `uploadTarget` | ResolvedTarget or MessageReference | Required for upload; `ResolvedTarget` for channel/direct-message uploads, `MessageReference` for thread-reply uploads. |
+| `targetKind` | enum(`channel_message`,`channel_thread_reply`,`direct_message`) | Required for upload. |
 | `uploadStage` | enum(`validate_local`,`resolve_session`,`resolve_target`,`get_upload_token`,`upload_bytes`,`finalize_upload`,`send_channel_message`,`send_thread_reply`,`send_direct_message`) | Used for stage-specific reporting and tests. |
 
 ## State Transitions

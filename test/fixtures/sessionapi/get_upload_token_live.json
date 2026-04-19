@@ -1,6 +1,7 @@
 {
   "capturedAt": "2026-04-18",
   "endpoint": "POST /workspaces/{workspaceId}/workspaceUsers/{workspaceUserId}/files/getUploadToken",
+  "notes": "Separate precursor capture from a Demo2 upload attempt; kept because it documents the live token-acquisition shape even though the remaining validated channel-upload fixtures come from a later Demo3 run.",
   "request": {
     "filename": "Example document for Demo2.pdf",
     "length": 15696

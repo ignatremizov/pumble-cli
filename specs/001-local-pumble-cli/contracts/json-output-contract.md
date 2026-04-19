@@ -455,11 +455,12 @@ Thread replies must retain the explicit `threadRootMessageId` link to the select
 
 ```json
 {
-  "uploadTargetKind": "channel_message",
-  "target": {
-    "kind": "channel",
-    "channelId": "c_123",
-    "channelName": "bot"
+  "targetKind": "channel_message",
+  "localFile": {
+    "path": "/tmp/design.pdf",
+    "name": "design.pdf",
+    "sizeBytes": 15453,
+    "mimeType": "application/pdf"
   },
   "message": {
     "messageId": "m_123",
@@ -470,6 +471,7 @@ Thread replies must retain the explicit `threadRootMessageId` link to the select
   "file": {
     "fileId": "f_123",
     "name": "design.pdf",
+    "mimeType": "application/pdf",
     "path": "https://files.pumble.com/..."
   }
 }
