@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ignat/pumble-cli/internal/core/discovery"
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/files"
 	"github.com/ignat/pumble-cli/internal/core/messaging"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
@@ -163,6 +164,55 @@ func TestSearchServiceRequiresScopedQuery(t *testing.T) {
 	}
 }
 
+func TestHistoryServiceRejectsMismatchedResolvedChannel(t *testing.T) {
+	t.Parallel()
+
+	service := messaging.HistoryService{
+		Repository: &stubHistoryRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_other",
+				ChannelName: "other",
+			},
+		},
+	}
+
+	_, err := service.History(context.Background(), messaging.HistoryRequest{
+		Channel: messaging.ChannelSelector{ChannelID: "c_123"},
+		Limit:   10,
+	})
+	if err == nil {
+		t.Fatal("History() error = nil, want mismatched-channel rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
+}
+
+func TestHistoryServiceRejectsMessageFromDifferentChannel(t *testing.T) {
+	t.Parallel()
+
+	service := messaging.HistoryService{
+		Repository: &stubHistoryRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+			},
+			messages: []messaging.SourceMessage{
+				{ID: "m_123", ChannelID: "c_other", Text: "hello"},
+			},
+		},
+	}
+
+	_, err := service.History(context.Background(), messaging.HistoryRequest{
+		Channel: messaging.ChannelSelector{ChannelID: "c_123"},
+		Limit:   10,
+	})
+	if err == nil {
+		t.Fatal("History() error = nil, want mixed-channel rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
+}
+
 func TestHistoryServiceRejectsNonPositiveLimit(t *testing.T) {
 	t.Parallel()
 
@@ -269,6 +319,32 @@ func TestSearchServiceContinuesWhenAuthorEnrichmentFails(t *testing.T) {
 	}
 }
 
+func TestSearchServiceRejectsMessageFromDifferentChannel(t *testing.T) {
+	t.Parallel()
+
+	service := messaging.SearchService{
+		Repository: &stubHistoryRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+			},
+			messages: []messaging.SourceMessage{
+				{ID: "m_123", ChannelID: "c_other", Text: "hello"},
+			},
+		},
+	}
+
+	_, err := service.Search(context.Background(), messaging.SearchRequest{
+		Channel: messaging.ChannelSelector{ChannelID: "c_123"},
+		Query:   "hello",
+	})
+	if err == nil {
+		t.Fatal("Search() error = nil, want mixed-channel rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
+}
+
 func TestSearchServiceRequiresRepository(t *testing.T) {
 	t.Parallel()
 
@@ -301,7 +377,7 @@ func TestHistoryServiceUsesResolvedChannelSelectorDownstream(t *testing.T) {
 	}
 
 	_, err := service.History(context.Background(), messaging.HistoryRequest{
-		Channel: messaging.ChannelSelector{ChannelName: "  friendly-bot  "},
+		Channel: messaging.ChannelSelector{ChannelName: "bot"},
 		Limit:   10,
 	})
 	if err != nil {
@@ -333,7 +409,7 @@ func TestSearchServiceUsesResolvedChannelSelectorDownstream(t *testing.T) {
 	}
 
 	_, err := service.Search(context.Background(), messaging.SearchRequest{
-		Channel: messaging.ChannelSelector{ChannelName: "  friendly-bot  "},
+		Channel: messaging.ChannelSelector{ChannelName: "bot"},
 		Query:   "hello",
 	})
 	if err != nil {

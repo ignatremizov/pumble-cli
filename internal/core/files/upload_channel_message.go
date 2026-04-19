@@ -59,6 +59,9 @@ func (service ChannelMessageUploadService) Upload(ctx context.Context, request C
 	if err != nil {
 		return UploadResult{}, sessionSource, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
 	}
+	if err := ensureUploadWorkspaceMatches(source, channel.WorkspaceID, "channel target"); err != nil {
+		return UploadResult{}, sessionSource, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
+	}
 
 	file, err := executeSharedUpload(ctx, service.Repository, source, localFile)
 	if err != nil {
@@ -83,6 +86,25 @@ func (service ChannelMessageUploadService) Upload(ctx context.Context, request C
 		File:       file,
 		Message:    messageRef,
 	}, sessionSource, nil
+}
+
+func ensureUploadWorkspaceMatches(source SessionSource, targetWorkspaceID, targetKind string) error {
+	targetWorkspaceID = strings.TrimSpace(targetWorkspaceID)
+	if targetWorkspaceID == "" {
+		return nil
+	}
+	sourceWorkspaceID := strings.TrimSpace(source.WorkspaceID)
+	if sourceWorkspaceID == "" || sourceWorkspaceID == targetWorkspaceID {
+		return nil
+	}
+	return coreerrors.WithDetails(
+		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageAuth, "resolved target belongs to a different workspace than the active local session"),
+		map[string]any{
+			"sessionWorkspaceId": sourceWorkspaceID,
+			"targetWorkspaceId":  targetWorkspaceID,
+			"targetKind":         targetKind,
+		},
+	)
 }
 
 func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, request ChannelMessageUploadRequest) (discovery.Conversation, error) {

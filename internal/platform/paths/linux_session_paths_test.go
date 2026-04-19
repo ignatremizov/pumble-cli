@@ -15,6 +15,9 @@ func TestDefaultLinuxSessionPathsIncludesCommonBrowserFallbackCandidates(t *test
 	if len(got.ChromiumCookieDBCandidates) < 2 {
 		t.Fatalf("ChromiumCookieDBCandidates = %v, want at least chrome and chromium", got.ChromiumCookieDBCandidates)
 	}
+	if len(got.ChromiumProfileRootDirCandidates) < 2 {
+		t.Fatalf("ChromiumProfileRootDirCandidates = %v, want at least chrome and chromium profile roots", got.ChromiumProfileRootDirCandidates)
+	}
 	if len(got.FirefoxProfilesRootDirCandidates) < 2 {
 		t.Fatalf("FirefoxProfilesRootDirCandidates = %v, want distro and snap paths", got.FirefoxProfilesRootDirCandidates)
 	}

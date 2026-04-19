@@ -127,7 +127,7 @@ func (store *Store) LoadAliases(_ context.Context) (*alias.Catalog, error) {
 		}
 		return nil, err
 	}
-	preparedCatalog, err := prepareAliasCatalog(catalog, time.Time{})
+	preparedCatalog, err := prepareAliasCatalog(catalog, store.now())
 	if err != nil {
 		return nil, err
 	}

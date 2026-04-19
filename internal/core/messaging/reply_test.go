@@ -258,6 +258,27 @@ func TestReplyServiceRejectsMissingTargetMessageBeforeMutation(t *testing.T) {
 	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageRemote)
 }
 
+func TestReplyServiceRejectsFetchedMessageFromDifferentChannel(t *testing.T) {
+	t.Parallel()
+
+	service := messaging.ReplyService{
+		Repository: &stubReplyRepository{
+			fetchResult: messaging.SourceMessage{ID: "m_root", ChannelID: "c_other"},
+		},
+	}
+
+	_, err := service.Reply(context.Background(), messaging.ReplyRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_root",
+		Text:      "hello",
+		Preview:   true,
+	})
+	if err == nil {
+		t.Fatal("Reply() error = nil, want channel mismatch rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
+}
+
 func TestReplyResultRenderHumanIncludesActedOnAndCreatedReplyReferences(t *testing.T) {
 	t.Parallel()
 

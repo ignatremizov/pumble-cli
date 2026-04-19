@@ -174,6 +174,9 @@ func ShapeResolvedMessageReference(explicitMessageID string, message SourceMessa
 			map[string]any{"messageId": explicitMessageID, "fetchedMessageId": fetchedMessageID},
 		)
 	}
+	if err := EnsureMessageBelongsToChannel(message.ChannelID, channel.ChannelID, explicitMessageID); err != nil {
+		return targeting.MessageReference{}, err
+	}
 	messageRef := targeting.MessageReference{
 		MessageID:        explicitMessageID,
 		ConversationKind: "channel",

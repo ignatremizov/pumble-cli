@@ -37,7 +37,7 @@ type SessionResolutionService struct {
 func (service SessionResolutionService) ResolveDownloadSource(ctx context.Context) (SessionSource, error) {
 	return service.resolve(ctx, func(source SessionSource) bool {
 		return strings.TrimSpace(source.CookieHeader) != ""
-	}, "compatible local session for file download is required")
+	}, downloadSessionSourceScore, "compatible local session for file download is required")
 }
 
 // ResolveUploadSource resolves one source with a usable auth token and workspace metadata.
@@ -46,10 +46,10 @@ func (service SessionResolutionService) ResolveUploadSource(ctx context.Context)
 		return strings.TrimSpace(source.AuthToken) != "" &&
 			strings.TrimSpace(source.WorkspaceID) != "" &&
 			strings.TrimSpace(source.WorkspaceUserID) != ""
-	}, "compatible local session for file upload is required")
+	}, uploadSessionSourceScore, "compatible local session for file upload is required")
 }
 
-func (service SessionResolutionService) resolve(ctx context.Context, usable func(SessionSource) bool, message string) (SessionSource, error) {
+func (service SessionResolutionService) resolve(ctx context.Context, usable func(SessionSource) bool, score func(SessionSource) int, message string) (SessionSource, error) {
 	type candidate struct {
 		name  string
 		store SessionStore
@@ -78,10 +78,10 @@ func (service SessionResolutionService) resolve(ctx context.Context, usable func
 						failures = append(failures, candidate.name+": missing required session data")
 						continue
 					}
-					score := sessionSourceScore(source)
-					if score > bestScore {
+					sourceScore := score(source)
+					if sourceScore > bestScore {
 						bestSourceIndex = index
-						bestScore = score
+						bestScore = sourceScore
 					}
 				}
 				if bestSourceIndex >= 0 {
@@ -118,7 +118,7 @@ func (service SessionResolutionService) resolve(ctx context.Context, usable func
 	)
 }
 
-func sessionSourceScore(source SessionSource) int {
+func uploadSessionSourceScore(source SessionSource) int {
 	score := 0
 	if strings.TrimSpace(source.AuthToken) != "" {
 		score += 4
@@ -126,6 +126,11 @@ func sessionSourceScore(source SessionSource) int {
 	if strings.TrimSpace(source.WorkspaceID) != "" && strings.TrimSpace(source.WorkspaceUserID) != "" {
 		score += 2
 	}
+	return score
+}
+
+func downloadSessionSourceScore(source SessionSource) int {
+	score := uploadSessionSourceScore(source)
 	if strings.TrimSpace(source.CookieHeader) != "" {
 		score += 3
 	}

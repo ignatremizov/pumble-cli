@@ -179,6 +179,34 @@ func TestServiceGetRejectsFetchedRootIDMismatch(t *testing.T) {
 	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
 }
 
+func TestServiceGetRejectsFetchedRootFromDifferentChannel(t *testing.T) {
+	t.Parallel()
+
+	service := threads.Service{
+		Repository: &stubRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+			},
+			root: messaging.SourceMessage{
+				ID:        "m_root",
+				ChannelID: "c_other",
+				Text:      "root",
+			},
+		},
+	}
+
+	_, err := service.Get(context.Background(), threads.GetRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_root",
+	})
+	if err == nil {
+		t.Fatal("Get() error = nil, want fetched-root channel mismatch rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
+}
+
 func TestServiceGetRejectsReplyMessageAsThreadRoot(t *testing.T) {
 	t.Parallel()
 

@@ -20,6 +20,7 @@ type conversationPayload struct {
 	Name        string `json:"name"`
 	ChannelType string `json:"channelType"`
 	IsArchived  bool   `json:"isArchived"`
+	WorkspaceID string `json:"workspaceId"`
 }
 
 type getChannelResponse struct {
@@ -109,6 +110,7 @@ func shapeConversation(payload conversationPayload, participantIDs []string, use
 	conversation := discovery.Conversation{
 		Kind:           kind,
 		ConversationID: payload.ID,
+		WorkspaceID:    strings.TrimSpace(payload.WorkspaceID),
 		ParticipantIDs: append([]string(nil), participantIDs...),
 		IsArchived:     payload.IsArchived,
 	}

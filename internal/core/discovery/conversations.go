@@ -29,6 +29,7 @@ const (
 type Conversation struct {
 	Kind           ConversationKind           `json:"kind"`
 	ConversationID string                     `json:"conversationId,omitempty"`
+	WorkspaceID    string                     `json:"workspaceId,omitempty"`
 	ChannelID      string                     `json:"channelId,omitempty"`
 	ChannelName    string                     `json:"channelName,omitempty"`
 	DisplayLabel   string                     `json:"displayLabel,omitempty"`

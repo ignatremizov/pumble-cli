@@ -57,6 +57,7 @@ type ParticipantRef struct {
 // ResolvedTarget stores a canonical target selected by resolution.
 type ResolvedTarget struct {
 	Kind           TargetKind       `json:"kind"`
+	WorkspaceID    string           `json:"workspaceId,omitempty"`
 	UserID         string           `json:"userId,omitempty"`
 	Email          string           `json:"email,omitempty"`
 	ChannelID      string           `json:"channelId,omitempty"`

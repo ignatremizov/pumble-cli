@@ -23,9 +23,26 @@ import (
 func Execute(ctx context.Context, args []string, streams IOStreams) int {
 	root, options := NewRootCommand(ctx, streams)
 	args = normalizeExplicitHelpArgs(root, args)
+	options.RawArgs = append([]string(nil), args...)
 	jsonIntent := hasJSONIntent(root, args)
 	options.APIKeyProvided = hasAPIKeyIntent(root, args)
 	commandID := requestedCommandID(root, args)
+	if helpTargetCommandID, ok := inferHelpFlagCommandID(root, args); ok {
+		if targetArgs := helpFlagTargetArgs(root, args); len(targetArgs) > 0 {
+			_, targetCommandID, exact := inferExactCommand(root, targetArgs)
+			if !exact {
+				err := coreerrors.WithDetails(
+					coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "help topic is invalid", nil),
+					map[string]any{
+						"command": helpCommandID(targetCommandID),
+						"topic":   strings.Join(targetArgs, " "),
+					},
+				)
+				writeError(streams, helpCommandID(helpTargetCommandID), output.ModeInspect, err, jsonIntent || options.JSON)
+				return coreerrors.ExitCode(err)
+			}
+		}
+	}
 	root.SetArgs(args)
 	if err := root.Execute(); err != nil {
 		var handledErr handledCommandError
@@ -136,16 +153,40 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 		if cmd != nil && (cmd.Name() == "help" || cmd.Name() == "__help" || cmd.CalledAs() == "help" || cmd.CommandPath() == "pumble help") {
 			return nil
 		}
+		targetArgs := helpFlagTargetArgs(root, options.RawArgs)
+		var (
+			targetCommand   *cobra.Command
+			targetCommandID string
+			err             error
+		)
+		if len(targetArgs) > 0 {
+			var exact bool
+			targetCommand, targetCommandID, exact = inferExactCommand(root, targetArgs)
+			if !exact {
+				return coreerrors.WithDetails(
+					coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "help topic is invalid", nil),
+					map[string]any{
+						"command": helpCommandID(targetCommandID),
+						"topic":   strings.Join(targetArgs, " "),
+					},
+				)
+			}
+		} else {
+			targetCommand, targetCommandID, err = resolveHelpFlagTarget(root, cmd)
+			if err != nil {
+				return err
+			}
+		}
 		if options.JSON {
 			if err := writeHelpEnvelope(
 				streams.Out,
-				helpCommandID(commandIDForCommand(root, cmd)),
+				helpCommandID(targetCommandID),
 				output.ModeInspect,
-				cmd,
+				targetCommand,
 			); err != nil {
 				return err
 			}
-		} else if err := cmd.Help(); err != nil {
+		} else if err := targetCommand.Help(); err != nil {
 			return err
 		}
 		return handledCommandError{}
@@ -222,6 +263,78 @@ func newHelpCommand(root *cobra.Command, commandContext *CommandContext) *cobra.
 			return targetCommand.Help()
 		},
 	}
+}
+
+func resolveHelpFlagTarget(root, cmd *cobra.Command) (*cobra.Command, string, error) {
+	if cmd == nil {
+		return root, commandIDForCommand(root, root), nil
+	}
+	args := cmd.Flags().Args()
+	if len(args) == 0 {
+		return cmd, commandIDForCommand(root, cmd), nil
+	}
+	targetArgs := append(strings.Fields(commandIDForCommand(root, cmd)), args...)
+	targetCommand, targetCommandID, exact := inferExactCommand(root, targetArgs)
+	if !exact {
+		return nil, "", coreerrors.WithDetails(
+			coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "help topic is invalid", nil),
+			map[string]any{
+				"command": helpCommandID(targetCommandID),
+				"topic":   strings.Join(targetArgs, " "),
+			},
+		)
+	}
+	return targetCommand, targetCommandID, nil
+}
+
+func helpFlagTargetArgs(root *cobra.Command, args []string) []string {
+	current := root
+	commandPath := make([]string, 0, 4)
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "-") {
+			flagName, hasInlineValue := parseFlagName(arg)
+			known, consumesValue := classifyFlagForCommand(current, arg)
+			if (flagName == "help" || flagName == "h") && known && !hasInlineValue {
+				remaining := make([]string, 0, len(commandPath)+len(args[index+1:]))
+				remaining = append(remaining, commandPath...)
+				afterHelp := false
+				for tailIndex := index + 1; tailIndex < len(args); tailIndex++ {
+					tailArg := args[tailIndex]
+					if afterHelp {
+						remaining = append(remaining, tailArg)
+						continue
+					}
+					if tailArg == "--" {
+						afterHelp = true
+						remaining = append(remaining, tailArg)
+						continue
+					}
+					if strings.HasPrefix(tailArg, "-") {
+						tailKnown, tailConsumesValue := classifyFlagForCommand(current, tailArg)
+						if tailKnown && tailConsumesValue && tailIndex+1 < len(args) {
+							tailIndex++
+						}
+						continue
+					}
+					remaining = append(remaining, tailArg)
+				}
+				return remaining
+			}
+			if known && consumesValue && index+1 < len(args) {
+				index++
+			}
+			continue
+		}
+		if next := childCommand(current, arg); next != nil {
+			commandPath = append(commandPath, next.Name())
+			current = next
+		}
+	}
+	return nil
 }
 
 func writeHelpEnvelope(w interface{ Write([]byte) (int, error) }, command string, mode output.Mode, target *cobra.Command) error {
@@ -540,8 +653,11 @@ func newAddonClient(commandContext *CommandContext) (*addonapi.Client, auth.Acti
 }
 
 func loadOptionalSavedProfile(ctx context.Context, store *configstore.Store) (*auth.Profile, error) {
-	if !store.ProfileExists() {
-		return nil, nil
+	if _, err := os.Lstat(store.ProfilePath()); err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "failed to inspect saved profile", err)
 	}
 	profile, err := store.LoadProfile(ctx)
 	if err == nil {

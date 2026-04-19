@@ -10,6 +10,7 @@ type LinuxSessionPaths struct {
 	DesktopLevelDBDir                string
 	DesktopCookieDB                  string
 	ChromiumCookieDBCandidates       []string
+	ChromiumProfileRootDirCandidates []string
 	FirefoxProfilesRootDirCandidates []string
 }
 
@@ -26,6 +27,10 @@ func DefaultLinuxSessionPaths() (LinuxSessionPaths, error) {
 		ChromiumCookieDBCandidates: []string{
 			filepath.Join(home, ".config", "google-chrome", "Default", "Cookies"),
 			filepath.Join(home, ".config", "chromium", "Default", "Cookies"),
+		},
+		ChromiumProfileRootDirCandidates: []string{
+			filepath.Join(home, ".config", "google-chrome"),
+			filepath.Join(home, ".config", "chromium"),
 		},
 		FirefoxProfilesRootDirCandidates: []string{
 			filepath.Join(home, ".mozilla", "firefox"),

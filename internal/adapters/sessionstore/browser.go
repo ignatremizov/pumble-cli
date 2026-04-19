@@ -65,7 +65,7 @@ func (resolver BrowserResolver) ResolveAll(context.Context) ([]files.SessionSour
 		}
 		failures = append(failures, fmt.Sprintf("%s: %v", profile, err))
 	}
-	for _, cookieDB := range sessionPaths.ChromiumCookieDBCandidates {
+	for _, cookieDB := range chromiumCookieDBCandidates(sessionPaths) {
 		source, err := resolveChromiumProfile(cookieDB)
 		if err == nil {
 			sources = append(sources, source)
@@ -80,6 +80,44 @@ func (resolver BrowserResolver) ResolveAll(context.Context) ([]files.SessionSour
 		failures = append(failures, "no Firefox or Chromium browser profiles with session data found")
 	}
 	return nil, errors.New(strings.Join(failures, "; "))
+}
+
+func chromiumCookieDBCandidates(sessionPaths paths.LinuxSessionPaths) []string {
+	candidates := append([]string(nil), sessionPaths.ChromiumCookieDBCandidates...)
+	for _, rootDir := range sessionPaths.ChromiumProfileRootDirCandidates {
+		rootDir = strings.TrimSpace(rootDir)
+		if rootDir == "" {
+			continue
+		}
+		entries, err := os.ReadDir(rootDir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				continue
+			}
+			name := strings.TrimSpace(entry.Name())
+			if name != "Default" && !strings.HasPrefix(name, "Profile ") {
+				continue
+			}
+			candidates = append(candidates, filepath.Join(rootDir, name, "Cookies"))
+		}
+	}
+	seen := make(map[string]struct{}, len(candidates))
+	unique := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		candidate = strings.TrimSpace(candidate)
+		if candidate == "" {
+			continue
+		}
+		if _, ok := seen[candidate]; ok {
+			continue
+		}
+		seen[candidate] = struct{}{}
+		unique = append(unique, candidate)
+	}
+	return unique
 }
 
 func pickBestBrowserSource(sources []files.SessionSource) (files.SessionSource, error) {

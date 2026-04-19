@@ -109,6 +109,9 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 			map[string]any{"requestedRootMessageId": messageID, "fetchedMessageId": fetchedRootID},
 		)
 	}
+	if err := messaging.EnsureMessageBelongsToChannel(root.ChannelID, channel.ChannelID, messageID); err != nil {
+		return View{}, err
+	}
 	inspectedRoot := messaging.ShapeInspectedMessage(root, messaging.ChannelContext{
 		ChannelID:   firstNonEmpty(channel.ChannelID, request.Channel.ChannelID),
 		ChannelName: firstNonEmpty(channel.ChannelName, request.Channel.ChannelName),
@@ -137,6 +140,9 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 
 	replyViews := make([]messaging.InspectedMessage, 0, len(replies))
 	for _, reply := range replies {
+		if err := messaging.EnsureMessageBelongsToChannel(reply.ChannelID, channel.ChannelID, reply.ID); err != nil {
+			return View{}, err
+		}
 		replyView := messaging.ShapeInspectedMessage(reply, channelContext, authorDisplays[reply.Author])
 		replyRootID := strings.TrimSpace(replyView.Ref.ThreadRootMessageID)
 		switch {

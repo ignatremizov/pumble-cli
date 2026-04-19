@@ -244,6 +244,25 @@ func TestServiceRejectsFetchedMessageIDMismatch(t *testing.T) {
 	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
 }
 
+func TestServiceRejectsFetchedMessageFromDifferentChannel(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubRepository{
+		fetchResult: messaging.SourceMessage{ID: "m_123", ChannelID: "c_other"},
+	}
+	service := reactions.Service{Repository: repository}
+
+	_, err := service.Add(context.Background(), reactions.MutationRequest{
+		MessageID:   "m_123",
+		ChannelName: "bot",
+		Emoji:       ":wave:",
+	})
+	if err == nil {
+		t.Fatal("Add() error = nil, want fetched-channel mismatch failure")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
+}
+
 func assertAppError(t *testing.T, err error, wantCode coreerrors.Code, wantStage coreerrors.Stage) *coreerrors.Error {
 	t.Helper()
 

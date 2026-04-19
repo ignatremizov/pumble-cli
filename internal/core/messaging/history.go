@@ -152,6 +152,9 @@ func (service HistoryService) History(ctx context.Context, request HistoryReques
 	if err != nil {
 		return HistoryResult{}, err
 	}
+	if err := ensureChannelSelectorMatchesExact(request.Channel, channel, "history/search require a resolved channel"); err != nil {
+		return HistoryResult{}, err
+	}
 	resolvedSelector, err := resolvedChannelSelector(channel)
 	if err != nil {
 		return HistoryResult{}, err
@@ -169,6 +172,9 @@ func (service HistoryService) History(ctx context.Context, request HistoryReques
 	}
 	messages := make([]InspectedMessage, 0, len(rawMessages))
 	for _, rawMessage := range rawMessages {
+		if err := EnsureMessageBelongsToChannel(rawMessage.ChannelID, channel.ChannelID, rawMessage.ID); err != nil {
+			return HistoryResult{}, err
+		}
 		messages = append(messages, ShapeInspectedMessage(rawMessage, channelContext, authorDisplays[rawMessage.Author]))
 	}
 
@@ -200,3 +206,33 @@ func (service HistoryService) authorDisplayIndex(ctx context.Context) map[string
 }
 
 const discoveryVisibleScope = "visible subset only"
+
+func ensureChannelSelectorMatchesExact(selector ChannelSelector, channel discovery.Conversation, failureMessage string) error {
+	switch {
+	case strings.TrimSpace(selector.ChannelID) != "" && strings.TrimSpace(channel.ChannelID) != strings.TrimSpace(selector.ChannelID):
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, failureMessage),
+			map[string]any{"channelId": strings.TrimSpace(selector.ChannelID)},
+		)
+	case strings.TrimSpace(selector.ChannelName) != "" && !strings.EqualFold(strings.TrimSpace(channel.ChannelName), strings.TrimSpace(selector.ChannelName)):
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, failureMessage),
+			map[string]any{"channel": strings.TrimSpace(selector.ChannelName)},
+		)
+	default:
+		return nil
+	}
+}
+
+// EnsureMessageBelongsToChannel rejects fetched message payloads that point at a different channel than the selected one.
+func EnsureMessageBelongsToChannel(messageChannelID, channelID, messageID string) error {
+	messageChannelID = strings.TrimSpace(messageChannelID)
+	channelID = strings.TrimSpace(channelID)
+	if messageChannelID == "" || channelID == "" || messageChannelID == channelID {
+		return nil
+	}
+	return coreerrors.WithDetails(
+		coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message belongs to a different channel than the selected channel"),
+		map[string]any{"messageId": strings.TrimSpace(messageID), "fetchedChannelId": messageChannelID, "channelId": channelID},
+	)
+}

@@ -163,6 +163,39 @@ func TestLeafHelpFlagWithLeafFlagsReturnsHelpEnvelope(t *testing.T) {
 	}
 }
 
+func TestHelpFlagRejectsUnexpectedTopicOperands(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"message", "--help", "foo", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help message" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help message")
+	}
+	if envelope.Error.Code != "cli_invalid" {
+		t.Fatalf("error.code = %q, want cli_invalid", envelope.Error.Code)
+	}
+}
+
 func TestExplicitHelpTopicWithHelpFlagPreservesTopic(t *testing.T) {
 	t.Parallel()
 
@@ -338,6 +371,34 @@ func TestNewAddonClientEnvAuthIgnoresNonPrivateDirWhenProfileIsAbsent(t *testing
 	}
 	if client.BaseURL() != auth.DefaultAPIBaseURL {
 		t.Fatalf("client.BaseURL() = %q, want %q", client.BaseURL(), auth.DefaultAPIBaseURL)
+	}
+}
+
+func TestNewAddonClientEnvAuthRejectsBrokenSavedProfileSymlink(t *testing.T) {
+	t.Parallel()
+
+	configDir := filepath.Join(t.TempDir(), "pumble-cli")
+	if err := os.MkdirAll(configDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := os.Symlink(filepath.Join(configDir, "missing-profile.json"), filepath.Join(configDir, "profile.json")); err != nil {
+		t.Fatalf("Symlink() error = %v", err)
+	}
+
+	_, _, err := newAddonClient(&CommandContext{
+		Context: context.Background(),
+		Streams: IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}},
+		Options: &GlobalOptions{
+			ConfigDir:      configDir,
+			APIKey:         "flag-override",
+			APIKeyProvided: true,
+		},
+	})
+	if err == nil {
+		t.Fatal("newAddonClient() error = nil, want broken-profile trust failure")
+	}
+	if !strings.Contains(err.Error(), "symlinked paths") {
+		t.Fatalf("newAddonClient() error = %q, want symlink trust failure", err.Error())
 	}
 }
 

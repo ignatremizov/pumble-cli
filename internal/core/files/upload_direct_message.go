@@ -61,6 +61,9 @@ func (service DirectMessageUploadService) Upload(ctx context.Context, request Di
 	if err != nil {
 		return UploadResult{}, sessionSource, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
 	}
+	if err := ensureUploadWorkspaceMatches(source, target.WorkspaceID, "direct-message target"); err != nil {
+		return UploadResult{}, sessionSource, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
+	}
 	if strings.TrimSpace(target.UserID) == "" {
 		return UploadResult{}, sessionSource, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message upload requires a resolved userId")
 	}
@@ -134,6 +137,7 @@ func (service DirectMessageUploadService) resolveRecipient(ctx context.Context, 
 			}
 			return targeting.ResolvedTarget{
 				Kind:         targeting.TargetUser,
+				WorkspaceID:  strings.TrimSpace(user.WorkspaceID),
 				UserID:       strings.TrimSpace(user.ID),
 				Email:        strings.TrimSpace(user.Email),
 				DisplayLabel: firstNonEmpty(strings.TrimSpace(user.Name), strings.TrimSpace(user.Email), strings.TrimSpace(user.ID)),
@@ -188,6 +192,7 @@ func (service DirectMessageUploadService) resolveRecipient(ctx context.Context, 
 		}
 		return targeting.ResolvedTarget{
 			Kind:         targeting.TargetUser,
+			WorkspaceID:  strings.TrimSpace(result.Selected.WorkspaceID),
 			UserID:       strings.TrimSpace(result.Selected.ID),
 			Email:        strings.TrimSpace(result.Selected.Email),
 			DisplayLabel: firstNonEmpty(strings.TrimSpace(result.Selected.Name), strings.TrimSpace(result.Selected.Email), strings.TrimSpace(result.Selected.ID)),

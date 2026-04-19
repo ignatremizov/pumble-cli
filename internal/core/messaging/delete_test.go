@@ -21,6 +21,7 @@ type stubDeleteRepository struct {
 	getChannelErr   error
 	deleteErr       error
 	fetchErr        error
+	fetchResult     messaging.SourceMessage
 }
 
 func (repository *stubDeleteRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
@@ -35,6 +36,9 @@ func (repository *stubDeleteRepository) FetchMessage(_ context.Context, selector
 	repository.fetchCalls++
 	if repository.fetchErr != nil {
 		return messaging.SourceMessage{}, repository.fetchErr
+	}
+	if repository.fetchResult.ID != "" {
+		return repository.fetchResult, nil
 	}
 	return messaging.SourceMessage{ID: messageID, ChannelID: selector.ChannelID}, nil
 }
@@ -97,6 +101,25 @@ func TestDeleteServiceLiveUsesCanonicalMessageReference(t *testing.T) {
 	if repository.lastMessageRef.ChannelID != "c_123" || repository.lastMessageRef.MessageID != "m_123" {
 		t.Fatalf("lastMessageRef = %#v, want canonical message ref", repository.lastMessageRef)
 	}
+}
+
+func TestDeleteServiceRejectsFetchedMessageFromDifferentChannel(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubDeleteRepository{
+		channel:     discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"},
+		fetchResult: messaging.SourceMessage{ID: "m_123", ChannelID: "c_other"},
+	}
+	service := messaging.DeleteService{Repository: repository}
+
+	_, err := service.Delete(context.Background(), messaging.DeleteRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_123",
+	})
+	if err == nil {
+		t.Fatal("Delete() error = nil, want fetched-channel mismatch failure")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
 }
 
 func TestDeleteResultRenderHumanStaysTruthfulAboutDeletionOnly(t *testing.T) {

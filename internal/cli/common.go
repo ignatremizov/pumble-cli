@@ -56,6 +56,7 @@ type GlobalOptions struct {
 	ConfigDir      string
 	APIKey         string
 	APIKeyProvided bool
+	RawArgs        []string
 }
 
 type handledCommandError struct{}

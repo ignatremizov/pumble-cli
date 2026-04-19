@@ -134,6 +134,26 @@ func TestEditServiceRejectsMismatchedFetchedMessageID(t *testing.T) {
 	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
 }
 
+func TestEditServiceRejectsFetchedMessageFromDifferentChannel(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubEditRepository{
+		channel:     discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"},
+		fetchResult: messaging.SourceMessage{ID: "m_123", ChannelID: "c_other"},
+	}
+	service := messaging.EditService{Repository: repository}
+
+	_, err := service.Edit(context.Background(), messaging.EditRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_123",
+		Text:      "replacement",
+	})
+	if err == nil {
+		t.Fatal("Edit() error = nil, want fetched-channel mismatch failure")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
+}
+
 func TestEditServiceRenderHumanUsesPreviewLabel(t *testing.T) {
 	t.Parallel()
 

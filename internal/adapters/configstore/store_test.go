@@ -434,6 +434,33 @@ func TestSaveAndLoadAliasesPreservesResolutionFields(t *testing.T) {
 	}
 }
 
+func TestLoadAliasesBackfillsMissingTimestamps(t *testing.T) {
+	base := t.TempDir()
+	stampTime := time.Date(2026, time.April, 20, 9, 30, 0, 0, time.UTC)
+	store := NewStore(filepath.Join(base, "pumble-cli"), func() time.Time { return stampTime })
+	if err := os.MkdirAll(store.Dir(), 0o700); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := os.WriteFile(store.AliasesPath(), []byte(`{"entries":[{"alias":"ann","kind":"user","canonicalUserId":"u_1","normalizedAlias":"ann"}]}`), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	loadedCatalog, err := store.LoadAliases(context.Background())
+	if err != nil {
+		t.Fatalf("LoadAliases() error = %v", err)
+	}
+	if len(loadedCatalog.Entries) != 1 {
+		t.Fatalf("LoadAliases() entries = %d, want 1", len(loadedCatalog.Entries))
+	}
+	entry := loadedCatalog.Entries[0]
+	if !entry.CreatedAt.Equal(stampTime) {
+		t.Fatalf("CreatedAt = %v, want %v", entry.CreatedAt, stampTime)
+	}
+	if !entry.UpdatedAt.Equal(stampTime) {
+		t.Fatalf("UpdatedAt = %v, want %v", entry.UpdatedAt, stampTime)
+	}
+}
+
 func TestSaveAliasesPreservesUpdatedAtForUntouchedEntries(t *testing.T) {
 	base := t.TempDir()
 	initialTime := time.Date(2026, time.April, 19, 9, 30, 0, 0, time.UTC)

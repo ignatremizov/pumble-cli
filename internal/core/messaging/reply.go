@@ -124,6 +124,9 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 	if err != nil {
 		return ReplyResult{}, err
 	}
+	if err := EnsureMessageBelongsToChannel(targetMessage.ChannelID, messageRef.ChannelID, messageRef.MessageID); err != nil {
+		return ReplyResult{}, err
+	}
 
 	replyMessage, err := service.Repository.SendReply(ctx, messageRef, text)
 	if err != nil {
@@ -135,6 +138,7 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 		threadRootID := firstNonEmpty(
 			mapString(targetMessage.ThreadReplyInfo, "threadRootId"),
 			mapString(targetMessage.ThreadReplyInfo, "threadRootMessageId"),
+			messageRef.ThreadRootMessageID,
 			messageRef.MessageID,
 		)
 		result.Reply = &targeting.MessageReference{

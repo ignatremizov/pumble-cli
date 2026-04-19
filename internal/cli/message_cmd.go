@@ -293,6 +293,9 @@ func newMessageReplyCommand(commandContext *CommandContext) *cobra.Command {
 		Args:    cobra.NoArgs,
 		Example: "pumble message reply --channel-name bot --message-id m_root --text 'deploy complete'",
 		RunE: func(_ *cobra.Command, _ []string) error {
+			if err := validateReplyCommandInput(channelID, channelName, messageID, text); err != nil {
+				return commandFailure(err, sendMode(commandContext), nil)
+			}
 			client, credentials, err := newAddonClient(commandContext)
 			if err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
@@ -336,6 +339,9 @@ func newMessageEditCommand(commandContext *CommandContext) *cobra.Command {
 		Args:    cobra.NoArgs,
 		Example: "pumble message edit --channel-name bot --message-id m_123 --text 'replacement'",
 		RunE: func(_ *cobra.Command, _ []string) error {
+			if err := validateEditCommandInput(channelID, channelName, messageID, text); err != nil {
+				return commandFailure(err, sendMode(commandContext), nil)
+			}
 			client, credentials, err := newAddonClient(commandContext)
 			if err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
@@ -378,6 +384,9 @@ func newMessageDeleteCommand(commandContext *CommandContext) *cobra.Command {
 		Args:    cobra.NoArgs,
 		Example: "pumble message delete --channel-name bot --message-id m_123 --preview",
 		RunE: func(_ *cobra.Command, _ []string) error {
+			if err := validateDeleteCommandInput(channelID, channelName, messageID); err != nil {
+				return commandFailure(err, sendMode(commandContext), nil)
+			}
 			client, credentials, err := newAddonClient(commandContext)
 			if err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
@@ -404,6 +413,47 @@ func newMessageDeleteCommand(commandContext *CommandContext) *cobra.Command {
 	command.Flags().StringVar(&channelID, "channel-id", "", "Exact visible channel ID")
 	_ = command.MarkFlagRequired("message-id")
 	return command
+}
+
+func validateReplyCommandInput(channelID, channelName, messageID, text string) error {
+	if err := (messaging.ChannelSelector{ChannelID: channelID, ChannelName: channelName}).Validate(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(messageID) == "" {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reply requires an explicit channel message reference"),
+			map[string]any{"messageId": "", "channelId": strings.TrimSpace(channelID), "channel": strings.TrimSpace(channelName)},
+		)
+	}
+	_, err := messaging.PrepareAuthoredText(text, "reply text is required")
+	return err
+}
+
+func validateEditCommandInput(channelID, channelName, messageID, text string) error {
+	if err := (messaging.ChannelSelector{ChannelID: channelID, ChannelName: channelName}).Validate(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(messageID) == "" {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "edit requires an explicit channel message reference"),
+			map[string]any{"messageId": "", "channelId": strings.TrimSpace(channelID), "channel": strings.TrimSpace(channelName)},
+		)
+	}
+	_, err := messaging.PrepareAuthoredText(text, "replacement message text is required")
+	return err
+}
+
+func validateDeleteCommandInput(channelID, channelName, messageID string) error {
+	if err := (messaging.ChannelSelector{ChannelID: channelID, ChannelName: channelName}).Validate(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(messageID) == "" {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "delete requires an explicit channel message reference"),
+			map[string]any{"messageId": "", "channelId": strings.TrimSpace(channelID), "channel": strings.TrimSpace(channelName)},
+		)
+	}
+	return nil
 }
 
 func newAliasCommandService(commandContext *CommandContext) (*alias.CommandService, error) {

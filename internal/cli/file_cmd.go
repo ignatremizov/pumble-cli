@@ -259,10 +259,28 @@ func directMessageUploadNeedsAddonLookup(
 	if err != nil {
 		return false, err
 	}
-	if resolution.Status != targeting.StatusResolved {
+	switch resolution.Status {
+	case targeting.StatusResolved:
+		if resolution.Selected.Kind != targeting.TargetUser {
+			return false, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message upload requires a user target"),
+				map[string]any{"input": target, "resolvedKind": string(resolution.Selected.Kind)},
+			)
+		}
+		return strings.TrimSpace(resolution.Selected.UserID) == "", nil
+	case targeting.StatusAmbiguous:
+		return false, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "direct-message target matched multiple visible users"),
+			map[string]any{"input": target, "matches": resolution.Matches},
+		)
+	case targeting.StatusInvalid:
+		return false, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
+			map[string]any{"input": target},
+		)
+	default:
 		return true, nil
 	}
-	return strings.TrimSpace(resolution.Selected.UserID) == "", nil
 }
 
 func uploadTargetKind(

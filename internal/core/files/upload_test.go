@@ -132,9 +132,13 @@ func (repository *stubChannelUploadRepository) SendChannelUploadedMessage(contex
 
 type stubThreadUploadRepository struct {
 	message files.SourceMessageSnapshot
+	channel discovery.Conversation
 }
 
-func (stubThreadUploadRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
+func (repository stubThreadUploadRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
+	if repository.channel.ChannelID != "" || repository.channel.ChannelName != "" || repository.channel.WorkspaceID != "" || repository.channel.Kind != "" {
+		return repository.channel, nil
+	}
 	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
 }
 
@@ -294,6 +298,114 @@ func TestThreadReplyUploadServiceNormalizesReplyTargetToThreadRoot(t *testing.T)
 	}
 }
 
+func TestThreadReplyUploadServiceRejectsFetchedMessageIDMismatchBeforeUploadStages(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	service := files.ThreadReplyUploadService{
+		Repository: stubThreadUploadRepository{
+			message: files.SourceMessageSnapshot{ID: "m_other", ChannelID: "c_123"},
+		},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	_, _, err := service.Upload(context.Background(), files.ThreadReplyUploadRequest{
+		FilePath:  filePath,
+		Text:      "reply with attachment",
+		ChannelID: "c_123",
+		MessageID: "m_root",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want fetched-id mismatch rejection")
+	}
+	appErr := assertUploadError(t, err)
+	if appErr.Stage != coreerrors.StageResolution {
+		t.Fatalf("stage = %q, want %q", appErr.Stage, coreerrors.StageResolution)
+	}
+}
+
+func TestChannelMessageUploadServiceRejectsWorkspaceMismatchBeforeUploadStages(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	repository := &stubChannelUploadRepository{
+		conversations: []discovery.Conversation{
+			{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot", WorkspaceID: "ws_other"},
+		},
+	}
+	service := files.ChannelMessageUploadService{
+		Repository: repository,
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	_, _, err := service.Upload(context.Background(), files.ChannelMessageUploadRequest{
+		FilePath:    filePath,
+		Text:        "latest draft",
+		ChannelName: "bot",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want workspace mismatch rejection")
+	}
+	if len(repository.stages) != 0 {
+		t.Fatalf("stages = %#v, want no upload stages before workspace failure", repository.stages)
+	}
+	appErr := assertUploadError(t, err)
+	if got := appErr.Details["targetWorkspaceId"]; got != "ws_other" {
+		t.Fatalf("details.targetWorkspaceId = %#v, want ws_other", got)
+	}
+}
+
+func TestThreadReplyUploadServiceRejectsWorkspaceMismatchBeforeUploadStages(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	service := files.ThreadReplyUploadService{
+		Repository: stubThreadUploadRepository{
+			channel: discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot", WorkspaceID: "ws_other"},
+			message: files.SourceMessageSnapshot{ID: "m_root", ChannelID: "c_123"},
+		},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	_, _, err := service.Upload(context.Background(), files.ThreadReplyUploadRequest{
+		FilePath:  filePath,
+		Text:      "reply with attachment",
+		ChannelID: "c_123",
+		MessageID: "m_root",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want workspace mismatch rejection")
+	}
+	appErr := assertUploadError(t, err)
+	if got := appErr.Details["targetWorkspaceId"]; got != "ws_other" {
+		t.Fatalf("details.targetWorkspaceId = %#v, want ws_other", got)
+	}
+}
+
 func TestThreadReplyUploadServiceRejectsConflictingChannelSelectors(t *testing.T) {
 	t.Parallel()
 
@@ -410,8 +522,8 @@ func TestResolveUploadSourcePrefersBestUsableBrowserCandidate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Upload() error = %v", err)
 	}
-	if sessionSource == nil || sessionSource.StoreType != "chromium-leveldb" {
-		t.Fatalf("sessionSource = %#v, want highest-ranked usable browser source", sessionSource)
+	if sessionSource == nil || sessionSource.StoreType != "firefox-local-storage" {
+		t.Fatalf("sessionSource = %#v, want first highest-ranked usable browser source when upload scoring ignores cookies", sessionSource)
 	}
 }
 
@@ -525,6 +637,37 @@ func TestDirectMessageUploadServiceDoesNotSubstringMatchExplicitEmail(t *testing
 	appErr := assertUploadError(t, err)
 	if got := appErr.Details["input"]; got != "ann@example.com" {
 		t.Fatalf("details.input = %#v, want ann@example.com", got)
+	}
+}
+
+func TestDirectMessageUploadServiceRejectsWorkspaceMismatchBeforeUploadStages(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	service := files.DirectMessageUploadService{
+		Repository: directUploadRepositoryUsers{users: []discovery.User{{ID: "u_123", Email: "ann@example.com", Name: "Ann", WorkspaceID: "ws_other"}}},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	_, _, err := service.Upload(context.Background(), files.DirectMessageUploadRequest{
+		FilePath: filePath,
+		Text:     "sharing the file",
+		Email:    "ann@example.com",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want workspace mismatch rejection")
+	}
+	appErr := assertUploadError(t, err)
+	if got := appErr.Details["targetWorkspaceId"]; got != "ws_other" {
+		t.Fatalf("details.targetWorkspaceId = %#v, want ws_other", got)
 	}
 }
 

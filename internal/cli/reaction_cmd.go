@@ -1,8 +1,12 @@
 package cli
 
 import (
+	"strings"
+
 	"github.com/spf13/cobra"
 
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+	"github.com/ignat/pumble-cli/internal/core/messaging"
 	"github.com/ignat/pumble-cli/internal/core/output"
 	"github.com/ignat/pumble-cli/internal/core/reactions"
 )
@@ -45,6 +49,9 @@ func newReactionMutationCommand(commandContext *CommandContext, action reactions
 		Args:    cobra.NoArgs,
 		Example: example,
 		RunE: func(_ *cobra.Command, _ []string) error {
+			if err := validateReactionCommandInput(messageID, channelID, channelName, emoji); err != nil {
+				return commandFailure(err, sendMode(commandContext), nil)
+			}
 			client, credentials, err := newAddonClient(commandContext)
 			if err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
@@ -80,4 +87,20 @@ func newReactionMutationCommand(commandContext *CommandContext, action reactions
 	_ = command.MarkFlagRequired("message-id")
 	_ = command.MarkFlagRequired("emoji")
 	return command
+}
+
+func validateReactionCommandInput(messageID, channelID, channelName, emoji string) error {
+	if err := (messaging.ChannelSelector{ChannelID: channelID, ChannelName: channelName}).Validate(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(messageID) == "" {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reaction requires an explicit channel message reference"),
+			map[string]any{"messageId": "", "channelId": strings.TrimSpace(channelID), "channel": strings.TrimSpace(channelName)},
+		)
+	}
+	if strings.TrimSpace(emoji) == "" {
+		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "reaction emoji is required")
+	}
+	return nil
 }

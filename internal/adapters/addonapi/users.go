@@ -9,6 +9,7 @@ import (
 
 type userResponse struct {
 	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
 	Email       string `json:"email"`
 	Name        string `json:"name"`
 	Title       string `json:"title"`
@@ -34,6 +35,7 @@ func (client *Client) ListUsers(ctx context.Context) ([]discovery.User, error) {
 	for _, rawUser := range response {
 		users = append(users, discovery.User{
 			ID:          rawUser.ID,
+			WorkspaceID: rawUser.WorkspaceID,
 			Email:       rawUser.Email,
 			Name:        rawUser.Name,
 			Title:       rawUser.Title,

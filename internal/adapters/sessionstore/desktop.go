@@ -249,6 +249,7 @@ func matchingWorkspacePayload(root map[string]any, payloads []map[string]any) ma
 				return cloneMap(payload)
 			}
 		}
+		return nil
 	}
 	if len(payloads) == 1 {
 		return cloneMap(payloads[0])
