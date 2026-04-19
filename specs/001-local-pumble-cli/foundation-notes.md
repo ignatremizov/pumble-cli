@@ -83,6 +83,6 @@ This document records implementation-facing notes established by the dependency-
 
 - `test/fixtures/addonapi/` is reserved for addon-API endpoint payloads.
 - `test/fixtures/sessionapi/` is reserved for staged session-backed transfer payloads.
-- Both directories are currently scaffold-only; manifests must not claim authoritative payload files until those redacted captures actually exist in-tree.
+- Both directories now contain redacted live captures and remain the authoritative in-tree source for the validated payload shapes they document.
 - Use the existing Python scripts only as capture aids and payload-shape references.
 - Redact secrets and workspace-private values while preserving request/response field structure.

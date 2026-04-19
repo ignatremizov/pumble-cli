@@ -130,6 +130,115 @@ Opaque mixed alphanumeric channel identifiers such as `"abc123"` are valid canon
 
 For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only fields like `channelId` and `channelName` remain absent.
 
+### Config payloads
+
+`config init`
+
+```json
+{
+  "configDir": "/home/user/.config/pumble-cli",
+  "profilePath": "/home/user/.config/pumble-cli/profile.json",
+  "workspaceLabel": "primary",
+  "savedCredentialPresent": true,
+  "apiBaseURL": "https://pumble-api-keys.addons.marketplace.cake.com"
+}
+```
+
+`config show`
+
+```json
+{
+  "configDir": "/home/user/.config/pumble-cli",
+  "profilePath": "/home/user/.config/pumble-cli/profile.json",
+  "workspaceLabel": "primary",
+  "savedCredentialPresent": true,
+  "apiBaseURL": "https://pumble-api-keys.addons.marketplace.cake.com",
+  "credentialSource": "saved"
+}
+```
+
+`config validate`
+
+```json
+{
+  "configDir": "/home/user/.config/pumble-cli",
+  "profilePath": "/home/user/.config/pumble-cli/profile.json",
+  "credentialSource": "saved",
+  "valid": true
+}
+```
+
+### Alias payloads
+
+```json
+{
+  "entry": {
+    "alias": "ann",
+    "normalizedAlias": "ann",
+    "kind": "user",
+    "canonicalUserID": "u_123",
+    "canonicalEmail": "ann@example.com",
+    "displayName": "Ann Morrison",
+    "shorthandKeys": [
+      "ann"
+    ]
+  }
+}
+```
+
+`alias list` returns:
+
+```json
+{
+  "entries": [
+    {
+      "alias": "ann",
+      "normalizedAlias": "ann",
+      "kind": "user",
+      "canonicalUserID": "u_123",
+      "canonicalEmail": "ann@example.com",
+      "displayName": "Ann Morrison",
+      "shorthandKeys": [
+        "ann"
+      ]
+    }
+  ]
+}
+```
+
+### User lookup payload
+
+```json
+{
+  "query": "ann",
+  "status": "resolved",
+  "selected": {
+    "id": "u_123",
+    "email": "ann@example.com",
+    "name": "Ann Morrison"
+  },
+  "visibilityScope": "visible subset only"
+}
+```
+
+### Conversation lookup payload
+
+```json
+{
+  "kind": "channel",
+  "query": "bot",
+  "status": "resolved",
+  "selected": {
+    "kind": "channel",
+    "conversationId": "c_123",
+    "channelId": "c_123",
+    "channelName": "bot",
+    "displayLabel": "#bot"
+  },
+  "visibilityScope": "visible subset only"
+}
+```
+
 ### Message reference
 
 ```json
@@ -216,6 +325,87 @@ For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only
     "channelId": "c_123",
     "channelName": "bot"
   }
+}
+```
+
+### Direct-message-group payload
+
+```json
+{
+  "preview": false,
+  "inputKind": "email",
+  "inputs": [
+    "ann@example.com",
+    "ben@example.com"
+  ],
+  "resolutionSource": "explicit",
+  "target": {
+    "kind": "dm_group",
+    "participants": [
+      {
+        "userId": "u_123",
+        "email": "ann@example.com",
+        "displayName": "Ann Morrison"
+      },
+      {
+        "userId": "u_456",
+        "email": "ben@example.com",
+        "displayName": "Ben Carter"
+      }
+    ],
+    "displayLabel": "Ann Morrison <ann@example.com>, Ben Carter <ben@example.com>"
+  },
+  "text": "team sync in 10"
+}
+```
+
+### Thread payload
+
+```json
+{
+  "root": {
+    "ref": {
+      "messageId": "m_root",
+      "conversationKind": "channel",
+      "channelId": "c_123",
+      "channelName": "bot"
+    },
+    "text": "root text"
+  },
+  "replies": [
+    {
+      "ref": {
+        "messageId": "m_reply",
+        "conversationKind": "thread_reply",
+        "channelId": "c_123",
+        "channelName": "bot",
+        "threadRootMessageId": "m_root"
+      },
+      "text": "reply text"
+    }
+  ],
+  "visibilityScope": "visible replies only"
+}
+```
+
+### File-download payload
+
+```json
+{
+  "message": {
+    "messageId": "m_123",
+    "conversationKind": "channel",
+    "channelId": "c_123",
+    "channelName": "bot"
+  },
+  "file": {
+    "fileId": "f_123",
+    "name": "design.pdf",
+    "mimeType": "application/pdf",
+    "path": "https://files.pumble.com/...",
+    "locatorState": "present"
+  },
+  "savedTo": "/tmp/design.pdf"
 }
 ```
 

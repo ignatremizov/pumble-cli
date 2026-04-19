@@ -12,6 +12,7 @@
 |---|---|---|
 | `--json` | core commands | Return the shared JSON envelope instead of human-readable output. |
 | `--preview` | confirmed in-scope remote-mutating messaging commands | Run full resolution and validation, then stop before remote mutation. |
+| `--help`, `-h` | all commands | Route through the same supported help surface as `pumble help ...`; in `--json` mode this must still return the shared help envelope instead of plain text. |
 | `--config-dir` | all commands | Override the default XDG config directory for testing or advanced usage. |
 | `--api-key` | optional testing/diagnostic alias if implemented | Explicit invocation-scoped credential input; when present it overrides `PUMBLE_API_KEY`, and when omitted `PUMBLE_API_KEY` remains the supported environment override. |
 
@@ -67,6 +68,7 @@ Returns human help text by default and the shared JSON help envelope in `--json`
 
 - `pumble help --json` uses `command: "help"` in the shared JSON envelope.
 - `pumble help <command path> --json` uses `command: "help <command path>"`, for example `help message send-dm`.
+- `pumble <command path> --help --json` and `pumble <command path> -h --json` must return the same shared help envelope as the explicit `help` command path.
 - The `help` command is a supported command path and should appear in CLI help output.
 
 ## Command contracts
@@ -302,6 +304,7 @@ Returns the thread root and visible ordered replies.
 **Contract**
 
 - the command fetches the root and replies from one resolved visible channel only
+- explicit `--limit` values must be greater than zero; zero or negative explicit values are rejected locally instead of widening reply retrieval
 - output preserves the explicit root message reference plus reply `threadRootMessageId` relationships
 - visible reactions and files remain explicit in root/reply output when upstream exposes them
 
@@ -318,6 +321,7 @@ Replies to a channel message.
 **Contract**
 
 - preview validates the explicit message reference and preserves the authored body exactly as entered
+- preview and live execution both confirm that the acted-on message is still visible in the selected visible channel before mutation
 - live execution returns the acted-on message reference and, when upstream provides it, the created reply reference
 - message body text is not locally rewritten, mention-expanded, alias-expanded, or mention-validated
 - mention-like tokens are preserved as authored and do not imply notification guarantees
@@ -335,6 +339,7 @@ Adds one reaction to a selected channel message.
 **Contract**
 
 - preview validates the explicit message reference and emoji without mutating upstream state
+- preview and live execution both confirm that the acted-on message is still visible in the selected visible channel before mutation
 - live execution preserves the acted-on explicit message reference in human and JSON output
 
 ### `pumble reaction remove`
@@ -350,6 +355,7 @@ Removes one reaction from a selected channel message.
 **Contract**
 
 - preview validates the explicit message reference and emoji without mutating upstream state
+- preview and live execution both confirm that the acted-on message is still visible in the selected visible channel before mutation
 - live execution fails with a structured remote error when the reaction cannot be removed upstream
 
 ### `pumble message edit`
@@ -365,6 +371,7 @@ Edits one message.
 **Contract**
 
 - preview validates the explicit message reference and replacement body without mutating upstream state
+- preview and live execution both confirm that the acted-on message is still visible in the selected visible channel before mutation
 - live execution resolves channel context to one canonical visible channel selector before calling `/editMessage`
 
 ### `pumble message delete`
@@ -379,6 +386,7 @@ Deletes one message.
 **Contract**
 
 - preview validates the explicit message reference without mutating upstream state
+- preview and live execution both confirm that the acted-on message is still visible in the selected visible channel before mutation
 - live execution confirms only the acted-on message reference and must not imply attached files remain retrievable after deletion
 
 ### `pumble file download`
@@ -396,7 +404,7 @@ Downloads one file from inspected message metadata.
 
 - command fails if visible message metadata does not uniquely identify one file
 - command reports active session source when relevant
-- command reports a structured failure when the selected local destination is invalid
+- command reports a structured failure when the selected local destination is invalid or becomes unsafe before final placement
 
 ### `pumble file upload`
 
@@ -416,6 +424,7 @@ Uploads one local file and sends it into one supported target.
 - validates the local file before any remote mutation
 - requires a compatible local desktop or browser session
 - resolves one explicit upload target kind before any remote transfer begins
+- thread-reply upload requires explicit channel context via `--channel-id` or `--channel-name`; `--channel-target` is channel-message-only in v1
 - uses one of three distinct final-send paths after upload finalization:
   - channel message with attachment
   - channel-thread reply with attachment
@@ -428,9 +437,9 @@ Uploads one local file and sends it into one supported target.
 
 | Exit code | Meaning |
 |---:|---|
-| `0` | Success, including successful preview-only execution |
+| `0` | Success, including successful preview-only execution and successful help output in text or JSON mode |
 | `2` | Local validation or configuration failure |
-| `3` | Authentication or session-source failure |
+| `3` | Authentication or session-source failure, including missing compatible local session state for file transfer |
 | `4` | Resolution failure, ambiguity, not found, or inaccessible target/reference |
 | `5` | Remote API failure or remote file-transfer stage failure |
 | `6` | Local filesystem failure |

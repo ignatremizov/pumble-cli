@@ -42,3 +42,4 @@ When additional live captures land, add them here only after redaction and updat
 
 - `sessionSource`: `desktop`
 - `storeType`: `electron-leveldb`
+- file download remains validated outside the fixture tree; no redacted live download payload is in-tree yet
