@@ -15,10 +15,12 @@ import (
 type stubDeleteRepository struct {
 	channel         discovery.Conversation
 	getChannelCalls int
+	fetchCalls      int
 	deleteCalls     int
 	lastMessageRef  targeting.MessageReference
 	getChannelErr   error
 	deleteErr       error
+	fetchErr        error
 }
 
 func (repository *stubDeleteRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
@@ -27,6 +29,14 @@ func (repository *stubDeleteRepository) GetChannel(context.Context, string, stri
 		return discovery.Conversation{}, repository.getChannelErr
 	}
 	return repository.channel, nil
+}
+
+func (repository *stubDeleteRepository) FetchMessage(_ context.Context, selector messaging.ChannelSelector, messageID string) (messaging.SourceMessage, error) {
+	repository.fetchCalls++
+	if repository.fetchErr != nil {
+		return messaging.SourceMessage{}, repository.fetchErr
+	}
+	return messaging.SourceMessage{ID: messageID, ChannelID: selector.ChannelID}, nil
 }
 
 func (repository *stubDeleteRepository) DeleteMessage(_ context.Context, messageRef targeting.MessageReference) error {

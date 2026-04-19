@@ -22,11 +22,16 @@ import (
 // Execute builds and runs the CLI root command, then returns the exit code.
 func Execute(ctx context.Context, args []string, streams IOStreams) int {
 	root, options := NewRootCommand(ctx, streams)
+	args = rewriteHelpArgs(root, args)
 	jsonIntent := hasJSONIntent(root, args)
 	options.APIKeyProvided = hasAPIKeyIntent(root, args)
 	commandID := requestedCommandID(root, args)
 	root.SetArgs(args)
 	if err := root.Execute(); err != nil {
+		var handledErr handledCommandError
+		if coreerrors.As(err, &handledErr) {
+			return 0
+		}
 		classifiedErr := classifyCLIError(err)
 		writeErr := classifiedErr
 		var routedErr *commandError
@@ -65,6 +70,24 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 	root.SetContext(ctx)
 	root.SetOut(streams.Out)
 	root.SetErr(streams.ErrOut)
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		if !options.Help {
+			return nil
+		}
+		if options.JSON {
+			if err := writePlaceholderEnvelope(
+				streams.Out,
+				helpCommandID(commandIDForCommand(root, cmd)),
+				output.ModeInspect,
+				cmd.Commands(),
+			); err != nil {
+				return err
+			}
+		} else if err := cmd.Help(); err != nil {
+			return err
+		}
+		return handledCommandError{}
+	}
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.SetHelpCommand(&cobra.Command{
 		Use:    "__help",
@@ -73,6 +96,7 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 	})
 	root.PersistentFlags().BoolVar(&options.JSON, "json", false, "Return structured JSON output")
 	root.PersistentFlags().BoolVar(&options.Preview, "preview", false, "Resolve and validate but stop before remote mutation")
+	root.PersistentFlags().BoolVarP(&options.Help, "help", "h", false, "Help for any command")
 	root.PersistentFlags().StringVar(&options.ConfigDir, "config-dir", "", "Override the default XDG config directory")
 	root.PersistentFlags().StringVar(&options.APIKey, "api-key", "", "Override the active API key for this invocation")
 
@@ -171,13 +195,16 @@ func hasJSONIntent(root *cobra.Command, args []string) bool {
 }
 
 func requestedCommandID(root *cobra.Command, args []string) string {
+	if commandID, ok := inferHelpFlagCommandID(root, args); ok {
+		return helpCommandID(commandID)
+	}
 	command, commandID := inferRequestedCommand(root, args)
 	if command != nil && command.Name() == "help" {
 		_, targetCommandID := inferRequestedCommand(root, helpTargetArgs(root, args))
 		return helpCommandID(targetCommandID)
 	}
 	if commandID == root.Name() {
-		if helpID, ok := inferFallbackHelpCommandID(root, args); ok {
+		if helpID, ok := inferExplicitHelpCommandID(root, args); ok {
 			return helpID
 		}
 	}
@@ -249,18 +276,99 @@ func inferFallbackCommand(root *cobra.Command, args []string) (*cobra.Command, s
 	return command, commandID, true
 }
 
-func inferFallbackHelpCommandID(root *cobra.Command, args []string) (string, bool) {
-	for index, arg := range args {
-		if arg != "help" {
+func inferExplicitHelpCommandID(root *cobra.Command, args []string) (string, bool) {
+	current := root
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "-") {
+			if known, consumesValue := classifyFlagForCommand(current, arg); known && consumesValue && index+1 < len(args) {
+				index++
+			}
 			continue
 		}
-		_, targetCommandID, exact := inferExactCommand(root, args[index+1:])
-		if !exact {
+		if arg == "help" {
+			_, targetCommandID, _ := inferExactCommand(root, args[index+1:])
 			return helpCommandID(targetCommandID), true
 		}
-		return helpCommandID(targetCommandID), true
+		if next := childCommand(current, arg); next != nil {
+			current = next
+		}
 	}
 	return "", false
+}
+
+func inferHelpFlagCommandID(root *cobra.Command, args []string) (string, bool) {
+	current := root
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "-") {
+			flagName, hasInlineValue := parseFlagName(arg)
+			if flagName == "" {
+				continue
+			}
+			if flagName == "help" || flagName == "h" {
+				if hasInlineValue {
+					return "", false
+				}
+				return commandIDForCommand(root, current), true
+			}
+			if known, consumesValue := classifyFlagForCommand(current, arg); known && consumesValue && index+1 < len(args) {
+				index++
+			}
+			continue
+		}
+		if next := childCommand(current, arg); next != nil {
+			current = next
+		}
+	}
+	return "", false
+}
+
+func rewriteHelpArgs(root *cobra.Command, args []string) []string {
+	commandID, ok := inferHelpFlagCommandID(root, args)
+	if !ok {
+		return args
+	}
+	rewritten := make([]string, 0, len(args)+4)
+	current := root
+	helpInserted := false
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "-") {
+			flagName, hasInlineValue := parseFlagName(arg)
+			if flagName == "help" || flagName == "h" {
+				helpInserted = true
+				continue
+			}
+			rewritten = append(rewritten, arg)
+			if known, consumesValue := classifyFlagForCommand(current, arg); known && consumesValue && !hasInlineValue && index+1 < len(args) {
+				index++
+				rewritten = append(rewritten, args[index])
+			}
+			continue
+		}
+		if next := childCommand(current, arg); next != nil {
+			current = next
+			continue
+		}
+	}
+	if !helpInserted {
+		return args
+	}
+	rewritten = append(rewritten, "help")
+	if commandID != "" && commandID != root.Name() {
+		rewritten = append(rewritten, strings.Split(commandID, " ")...)
+	}
+	return rewritten
 }
 
 func helpCommandID(targetCommandID string) string {
@@ -389,15 +497,34 @@ func loadOptionalSavedProfile(ctx context.Context, store *configstore.Store) (*a
 }
 
 func inferCommandMode(root *cobra.Command, args []string) output.Mode {
-	if present, value := boolFlagIntent(root, args, "preview"); present && value {
-		return output.ModePreview
-	}
-
-	if requestedCommandID(root, args) == "config validate" {
+	commandID := requestedCommandID(root, args)
+	if commandID == "config validate" {
 		return output.ModeValidate
 	}
-
+	if isMutationCommand(commandID) {
+		if present, value := boolFlagIntent(root, args, "preview"); present && value {
+			return output.ModePreview
+		}
+		return output.ModeLive
+	}
 	return output.ModeInspect
+}
+
+func isMutationCommand(commandID string) bool {
+	switch commandID {
+	case "message send-dm",
+		"message send-dm-group",
+		"message send-channel",
+		"message reply",
+		"message edit",
+		"message delete",
+		"reaction add",
+		"reaction remove",
+		"file upload":
+		return true
+	default:
+		return false
+	}
 }
 
 func renderCommandResult(commandContext *CommandContext, command string, mode output.Mode, credentialSource string, result any) error {
@@ -516,4 +643,17 @@ func childCommand(current *cobra.Command, name string) *cobra.Command {
 		}
 	}
 	return nil
+}
+
+func commandIDForCommand(root, command *cobra.Command) string {
+	if command == nil || command == root {
+		return root.Name()
+	}
+	path := strings.TrimSpace(command.CommandPath())
+	path = strings.TrimPrefix(path, root.Name())
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return root.Name()
+	}
+	return path
 }

@@ -698,6 +698,56 @@ func TestHelpCommandPreservesTargetCommandIdentifierInJSONMode(t *testing.T) {
 	}
 }
 
+func TestHelpFlagRoutesThroughStructuredHelpEnvelope(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"message", "send-dm", "--help", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "help message send-dm" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "help message send-dm")
+	}
+}
+
+func TestConfigDirLiteralHelpDoesNotBecomeHelpCommand(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--config-dir", "help", "--bogus-flag", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "pumble" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "pumble")
+	}
+}
+
 func TestUnknownRootFlagBeforeHelpConcreteCommandPreservesHelpLeafIdentifier(t *testing.T) {
 	t.Parallel()
 

@@ -47,6 +47,7 @@ func (result DeleteResult) RenderHuman(w io.Writer) error {
 // DeleteRepository resolves visible channels and performs one live message delete.
 type DeleteRepository interface {
 	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
+	FetchMessage(ctx context.Context, selector ChannelSelector, messageID string) (SourceMessage, error)
 	DeleteMessage(ctx context.Context, messageRef targeting.MessageReference) error
 }
 

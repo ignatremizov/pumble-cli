@@ -70,6 +70,9 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 	if err := request.Channel.Validate(); err != nil {
 		return View{}, err
 	}
+	if request.Limit < 0 {
+		return View{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "thread reply limit must be greater than zero")
+	}
 	messageID := strings.TrimSpace(request.MessageID)
 	if messageID == "" {
 		return View{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "thread root message ID is required")
@@ -80,6 +83,9 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 
 	channel, err := service.Repository.GetChannel(ctx, request.Channel.ChannelID, request.Channel.ChannelName)
 	if err != nil {
+		return View{}, err
+	}
+	if err := ensureThreadChannelMatchesSelector(request.Channel, channel); err != nil {
 		return View{}, err
 	}
 	resolvedSelector, err := resolveChannelSelector(channel)
@@ -175,6 +181,23 @@ func resolveChannelSelector(channel discovery.Conversation) (messaging.ChannelSe
 			"conversationId": strings.TrimSpace(channel.ConversationID),
 		},
 	)
+}
+
+func ensureThreadChannelMatchesSelector(selector messaging.ChannelSelector, channel discovery.Conversation) error {
+	switch {
+	case strings.TrimSpace(selector.ChannelID) != "" && strings.TrimSpace(channel.ChannelID) != strings.TrimSpace(selector.ChannelID):
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "thread inspection requires an explicit channel message reference"),
+			map[string]any{"channelId": strings.TrimSpace(selector.ChannelID), "messageId": ""},
+		)
+	case strings.TrimSpace(selector.ChannelName) != "" && !strings.EqualFold(strings.TrimSpace(channel.ChannelName), strings.TrimSpace(selector.ChannelName)):
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "thread inspection requires an explicit channel message reference"),
+			map[string]any{"channel": strings.TrimSpace(selector.ChannelName), "messageId": ""},
+		)
+	default:
+		return nil
+	}
 }
 
 func firstNonEmpty(values ...string) string {

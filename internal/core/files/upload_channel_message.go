@@ -109,7 +109,11 @@ func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, r
 
 	query := target
 	if hasTarget {
-		query = resolveChannelTargetInput(ctx, service.Targets, target)
+		var resolveErr error
+		query, resolveErr = resolveChannelTargetInput(ctx, service.Targets, target)
+		if resolveErr != nil {
+			return discovery.Conversation{}, resolveErr
+		}
 	}
 	if !hasTarget {
 		query = firstNonEmpty(channelID, channelName)
@@ -141,22 +145,47 @@ func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, r
 	}
 }
 
-func resolveChannelTargetInput(ctx context.Context, resolver ChannelUploadTargetResolver, input string) string {
+func resolveChannelTargetInput(ctx context.Context, resolver ChannelUploadTargetResolver, input string) (string, error) {
 	parsed := targeting.Parser{}.ParseTarget(input)
 	if parsed.Status == targeting.StatusResolved && parsed.Selected.Kind == targeting.TargetChannel {
-		return firstNonEmpty(parsed.Selected.ChannelID, parsed.Selected.ChannelName)
+		return firstNonEmpty(parsed.Selected.ChannelID, parsed.Selected.ChannelName), nil
 	}
 	if resolver == nil {
-		return input
+		return input, nil
 	}
 	resolution, err := resolver.ResolveTargetInput(ctx, input)
 	if err != nil {
-		return input
+		return "", err
 	}
-	if resolution.Status == targeting.StatusResolved && resolution.Selected.Kind == targeting.TargetChannel {
-		return firstNonEmpty(resolution.Selected.ChannelID, resolution.Selected.ChannelName)
+	switch resolution.Status {
+	case targeting.StatusResolved:
+		if resolution.Selected.Kind != targeting.TargetChannel {
+			return "", coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel upload requires a channel target"),
+				map[string]any{"input": input, "resolvedKind": string(resolution.Selected.Kind)},
+			)
+		}
+		query := firstNonEmpty(resolution.Selected.ChannelID, resolution.Selected.ChannelName)
+		if query == "" {
+			return "", coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel target is missing a canonical selector"),
+				map[string]any{"input": input},
+			)
+		}
+		return query, nil
+	case targeting.StatusAmbiguous:
+		return "", coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "channel target is ambiguous"),
+			map[string]any{"input": input, "matches": resolution.Matches},
+		)
+	case targeting.StatusInvalid:
+		return "", coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+			map[string]any{"input": input},
+		)
+	default:
+		return input, nil
 	}
-	return input
 }
 
 type channelConversationRepository struct {

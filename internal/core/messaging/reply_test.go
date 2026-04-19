@@ -15,11 +15,13 @@ import (
 type stubReplyRepository struct {
 	channel         discovery.Conversation
 	getChannelCalls int
+	fetchCalls      int
 	sendCalls       int
 	lastMessageRef  targeting.MessageReference
 	lastText        string
 	sendResult      messaging.SourceMessage
 	sendErr         error
+	fetchErr        error
 }
 
 func (repository *stubReplyRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
@@ -28,6 +30,14 @@ func (repository *stubReplyRepository) GetChannel(context.Context, string, strin
 		return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
 	}
 	return repository.channel, nil
+}
+
+func (repository *stubReplyRepository) FetchMessage(_ context.Context, selector messaging.ChannelSelector, messageID string) (messaging.SourceMessage, error) {
+	repository.fetchCalls++
+	if repository.fetchErr != nil {
+		return messaging.SourceMessage{}, repository.fetchErr
+	}
+	return messaging.SourceMessage{ID: messageID, ChannelID: selector.ChannelID}, nil
 }
 
 func (repository *stubReplyRepository) SendReply(_ context.Context, messageRef targeting.MessageReference, text string) (messaging.SourceMessage, error) {
@@ -59,6 +69,9 @@ func TestReplyServicePreviewReturnsExplicitMessageReferenceWithoutSending(t *tes
 	}
 	if repository.sendCalls != 0 {
 		t.Fatalf("SendReply() calls = %d, want 0 in preview", repository.sendCalls)
+	}
+	if repository.fetchCalls != 1 {
+		t.Fatalf("FetchMessage() calls = %d, want 1 in preview", repository.fetchCalls)
 	}
 	if !result.Preview {
 		t.Fatal("result.Preview = false, want true")
@@ -193,6 +206,27 @@ func TestReplyServiceRejectsMismatchedResolvedChannel(t *testing.T) {
 		t.Fatal("Reply() error = nil, want mismatched-channel rejection")
 	}
 	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
+}
+
+func TestReplyServiceRejectsMissingTargetMessageBeforeMutation(t *testing.T) {
+	t.Parallel()
+
+	service := messaging.ReplyService{
+		Repository: &stubReplyRepository{
+			fetchErr: coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "message not found"),
+		},
+	}
+
+	_, err := service.Reply(context.Background(), messaging.ReplyRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_missing",
+		Text:      "hello",
+		Preview:   true,
+	})
+	if err == nil {
+		t.Fatal("Reply() error = nil, want message lookup failure")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageRemote)
 }
 
 func TestReplyResultRenderHumanIncludesActedOnAndCreatedReplyReferences(t *testing.T) {

@@ -15,11 +15,13 @@ import (
 type stubEditRepository struct {
 	channel         discovery.Conversation
 	getChannelCalls int
+	fetchCalls      int
 	editCalls       int
 	lastMessageRef  targeting.MessageReference
 	lastText        string
 	getChannelErr   error
 	editErr         error
+	fetchErr        error
 }
 
 func (repository *stubEditRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
@@ -28,6 +30,14 @@ func (repository *stubEditRepository) GetChannel(context.Context, string, string
 		return discovery.Conversation{}, repository.getChannelErr
 	}
 	return repository.channel, nil
+}
+
+func (repository *stubEditRepository) FetchMessage(_ context.Context, selector messaging.ChannelSelector, messageID string) (messaging.SourceMessage, error) {
+	repository.fetchCalls++
+	if repository.fetchErr != nil {
+		return messaging.SourceMessage{}, repository.fetchErr
+	}
+	return messaging.SourceMessage{ID: messageID, ChannelID: selector.ChannelID}, nil
 }
 
 func (repository *stubEditRepository) EditMessage(_ context.Context, messageRef targeting.MessageReference, text string) error {

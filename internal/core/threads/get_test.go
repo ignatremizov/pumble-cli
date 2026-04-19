@@ -182,6 +182,30 @@ func TestServiceGetSupportsEmptyReplyThreads(t *testing.T) {
 	}
 }
 
+func TestServiceGetRejectsNonPositiveExplicitLimit(t *testing.T) {
+	t.Parallel()
+
+	service := threads.Service{
+		Repository: &stubRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+			},
+		},
+	}
+
+	_, err := service.Get(context.Background(), threads.GetRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_root",
+		Limit:     -1,
+	})
+	if err == nil {
+		t.Fatal("Get() error = nil, want invalid limit")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageConfig)
+}
+
 func TestServiceGetSurfacesMissingRootFailure(t *testing.T) {
 	t.Parallel()
 

@@ -28,6 +28,30 @@ type stubChannelUploadRepository struct {
 	stages []string
 }
 
+type stubResolvedChannelTarget struct {
+	result targeting.ResolutionResult
+	err    error
+}
+
+func (resolver stubResolvedChannelTarget) ResolveTargetInput(context.Context, string) (targeting.ResolutionResult, error) {
+	if resolver.err != nil {
+		return targeting.ResolutionResult{}, resolver.err
+	}
+	return resolver.result, nil
+}
+
+type stubResolvedUserTarget struct {
+	result targeting.ResolutionResult
+	err    error
+}
+
+func (resolver stubResolvedUserTarget) ResolveTargetInput(context.Context, string) (targeting.ResolutionResult, error) {
+	if resolver.err != nil {
+		return targeting.ResolutionResult{}, resolver.err
+	}
+	return resolver.result, nil
+}
+
 func (repository *stubChannelUploadRepository) ListConversations(context.Context) ([]discovery.Conversation, error) {
 	return []discovery.Conversation{{
 		Kind:        discovery.ConversationKindChannel,
@@ -237,6 +261,87 @@ func TestDirectMessageUploadServiceResolvesVisibleUser(t *testing.T) {
 	}
 	if result.Message.MessageID != "m_dm" {
 		t.Fatalf("result.Message.MessageID = %q, want %q", result.Message.MessageID, "m_dm")
+	}
+}
+
+func TestChannelMessageUploadServiceRejectsAmbiguousAliasBeforeUploadStages(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	repository := &stubChannelUploadRepository{}
+	service := files.ChannelMessageUploadService{
+		Repository: repository,
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+		Targets: stubResolvedChannelTarget{result: targeting.ResolutionResult{
+			Status: targeting.StatusAmbiguous,
+			Matches: []targeting.ResolvedTarget{
+				{Kind: targeting.TargetChannel, ChannelID: "c_1", ChannelName: "bot"},
+				{Kind: targeting.TargetChannel, ChannelID: "c_2", ChannelName: "ops"},
+			},
+		}},
+	}
+
+	_, _, err := service.Upload(context.Background(), files.ChannelMessageUploadRequest{
+		FilePath: filePath,
+		Text:     "latest draft",
+		Target:   "deploys",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want ambiguous target failure")
+	}
+	if len(repository.stages) != 0 {
+		t.Fatalf("stages = %#v, want no upload stages before target failure", repository.stages)
+	}
+	appErr := assertUploadError(t, err)
+	if got := appErr.Details["uploadStage"]; got != string(files.UploadStageResolveTarget) {
+		t.Fatalf("details.uploadStage = %#v, want %q", got, files.UploadStageResolveTarget)
+	}
+}
+
+func TestDirectMessageUploadServiceRejectsWrongKindAliasBeforeUploadStages(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	service := files.DirectMessageUploadService{
+		Repository: stubDirectUploadRepository{},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+		Targets: stubResolvedUserTarget{result: targeting.ResolutionResult{
+			Status: targeting.StatusResolved,
+			Selected: targeting.ResolvedTarget{
+				Kind:        targeting.TargetChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+			},
+		}},
+	}
+
+	_, _, err := service.Upload(context.Background(), files.DirectMessageUploadRequest{
+		FilePath: filePath,
+		Text:     "sharing the file",
+		Target:   "ann",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want wrong-kind alias failure")
+	}
+	appErr := assertUploadError(t, err)
+	if got := appErr.Details["uploadStage"]; got != string(files.UploadStageResolveTarget) {
+		t.Fatalf("details.uploadStage = %#v, want %q", got, files.UploadStageResolveTarget)
 	}
 }
 

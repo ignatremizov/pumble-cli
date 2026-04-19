@@ -117,18 +117,12 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 			targetKind := uploadTargetKind(channelID, channelName, channelTarget, messageID, email, userID, target)
 			switch targetKind {
 			case files.UploadTargetThreadReply:
-				var client *sessionapi.ThreadReplyUploader
-				var credentialSource *string
-				if channelName != "" {
-					addon, credentials, err := newAddonClient(commandContext)
-					if err != nil {
-						return commandFailure(err, output.ModeLive, nil)
-					}
-					client = &sessionapi.ThreadReplyUploader{UploadClient: sessionapi.UploadClient{}, Addon: addon}
-					credentialSource = output.CredentialSourceValue(string(credentials.Source.Kind))
-				} else {
-					client = &sessionapi.ThreadReplyUploader{UploadClient: sessionapi.UploadClient{}}
+				addon, credentials, err := newAddonClient(commandContext)
+				if err != nil {
+					return commandFailure(err, output.ModeLive, nil)
 				}
+				client := &sessionapi.ThreadReplyUploader{UploadClient: sessionapi.UploadClient{}, Addon: addon}
+				credentialSource := output.CredentialSourceValue(string(credentials.Source.Kind))
 				result, sessionSource, err := (files.ThreadReplyUploadService{
 					Repository:      client,
 					SessionResolver: sessionResolver,
@@ -247,7 +241,7 @@ func uploadTargetKind(
 	hasChannelSelector := channelID != "" || channelName != "" || channelTarget != ""
 
 	switch {
-	case hasThreadSelector && !hasDMSelector && hasChannelSelector:
+	case hasThreadSelector && !hasDMSelector && (channelID != "" || channelName != "") && channelTarget == "":
 		return files.UploadTargetThreadReply
 	case !hasThreadSelector && hasDMSelector && !hasChannelSelector:
 		return files.UploadTargetDirectMessage

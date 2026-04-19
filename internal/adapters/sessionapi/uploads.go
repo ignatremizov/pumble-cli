@@ -101,21 +101,28 @@ func (client UploadClient) UploadBytes(ctx context.Context, uploadToken string, 
 	}
 	defer func() { _ = file.Close() }()
 
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
-	part, err := writer.CreateFormFile("file", input.Name)
-	if err != nil {
-		return files.UploadedBinary{}, coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "failed to create multipart upload body", err)
-	}
-	if _, err := io.Copy(part, file); err != nil {
-		return files.UploadedBinary{}, coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "failed to stream upload file", err)
-	}
-	if err := writer.Close(); err != nil {
-		return files.UploadedBinary{}, coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "failed to finalize multipart upload body", err)
-	}
+	bodyReader, bodyWriter := io.Pipe()
+	writer := multipart.NewWriter(bodyWriter)
+	copyErrCh := make(chan error, 1)
+	go func() {
+		part, err := writer.CreateFormFile("file", input.Name)
+		if err == nil {
+			_, err = io.Copy(part, file)
+		}
+		if closeErr := writer.Close(); err == nil && closeErr != nil {
+			err = closeErr
+		}
+		if err != nil {
+			copyErrCh <- coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "failed to stream upload file", err)
+			_ = bodyWriter.CloseWithError(err)
+			return
+		}
+		copyErrCh <- nil
+		_ = bodyWriter.Close()
+	}()
 
 	requestURL := client.filesBaseURL() + "/upload/files"
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, requestURL, &body)
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, requestURL, bodyReader)
 	if err != nil {
 		return files.UploadedBinary{}, coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "failed to create upload-bytes request", err)
 	}
@@ -132,6 +139,9 @@ func (client UploadClient) UploadBytes(ctx context.Context, uploadToken string, 
 		Signature string           `json:"signature"`
 	}
 	if err := client.doJSON(request, &response); err != nil {
+		return files.UploadedBinary{}, err
+	}
+	if err := <-copyErrCh; err != nil {
 		return files.UploadedBinary{}, err
 	}
 	return files.UploadedBinary{

@@ -254,7 +254,7 @@ func (command CommandService) saveCatalog(ctx context.Context, catalog Catalog) 
 	return nil
 }
 
-func buildEntry(aliasValue, existingAlias string, kind Kind, userID, email, channelID, channelName, displayName string) (Entry, error) {
+func buildEntry(aliasValue, _ string, kind Kind, userID, email, channelID, channelName, displayName string) (Entry, error) {
 	entry := Entry{
 		Alias:                strings.TrimSpace(aliasValue),
 		NormalizedAlias:      NormalizeAliasKey(aliasValue),
@@ -268,9 +268,6 @@ func buildEntry(aliasValue, existingAlias string, kind Kind, userID, email, chan
 
 	if entry.Alias == "" {
 		return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "alias is required")
-	}
-	if existingAlias != "" && entry.NormalizedAlias == NormalizeAliasKey(existingAlias) {
-		entry.Alias = strings.TrimSpace(existingAlias)
 	}
 	if entry.Kind == "" {
 		return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "alias kind is required")

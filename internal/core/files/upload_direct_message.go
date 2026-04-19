@@ -135,11 +135,31 @@ func (service DirectMessageUploadService) resolveRecipient(ctx context.Context, 
 	}
 	if service.Targets != nil && target != "" {
 		resolution, err := service.Targets.ResolveTargetInput(ctx, target)
-		if err == nil && resolution.Status == targeting.StatusResolved && resolution.Selected.Kind == targeting.TargetUser {
+		if err != nil {
+			return targeting.ResolvedTarget{}, err
+		}
+		switch resolution.Status {
+		case targeting.StatusResolved:
+			if resolution.Selected.Kind != targeting.TargetUser {
+				return targeting.ResolvedTarget{}, coreerrors.WithDetails(
+					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message upload requires a user target"),
+					map[string]any{"input": target, "resolvedKind": string(resolution.Selected.Kind)},
+				)
+			}
 			if strings.TrimSpace(resolution.Selected.UserID) != "" {
 				return resolution.Selected, nil
 			}
 			query = firstNonEmpty(resolution.Selected.Email, target)
+		case targeting.StatusAmbiguous:
+			return targeting.ResolvedTarget{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "direct-message target matched multiple visible users"),
+				map[string]any{"input": target, "matches": resolution.Matches},
+			)
+		case targeting.StatusInvalid:
+			return targeting.ResolvedTarget{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
+				map[string]any{"input": target},
+			)
 		}
 	}
 

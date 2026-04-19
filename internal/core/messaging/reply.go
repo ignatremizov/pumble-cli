@@ -14,6 +14,7 @@ import (
 // ReplyRepository performs one live reply mutation against an explicit channel message reference.
 type ReplyRepository interface {
 	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
+	FetchMessage(ctx context.Context, selector ChannelSelector, messageID string) (SourceMessage, error)
 	SendReply(ctx context.Context, messageRef targeting.MessageReference, text string) (SourceMessage, error)
 }
 

@@ -1,7 +1,9 @@
 package messaging_test
 
 import (
+	"bytes"
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/ignat/pumble-cli/internal/core/discovery"
@@ -186,6 +188,26 @@ func TestSendChannelServiceAllowsMissingMessageIDFromRemoteResponse(t *testing.T
 	}
 	if result.Message != nil {
 		t.Fatalf("message = %#v, want nil when upstream omits message ID", result.Message)
+	}
+}
+
+func TestSendChannelPreviewRenderHumanMentionsNoMutation(t *testing.T) {
+	t.Parallel()
+
+	var output bytes.Buffer
+	err := (messaging.SendChannelResult{
+		Preview: true,
+		Target: targeting.ResolvedTarget{
+			Kind:        targeting.TargetChannel,
+			ChannelName: "bot",
+		},
+		Text: "hello",
+	}).RenderHuman(&output)
+	if err != nil {
+		t.Fatalf("RenderHuman() error = %v", err)
+	}
+	if !strings.Contains(output.String(), "No remote mutation performed.") {
+		t.Fatalf("RenderHuman() output = %q, want preview no-mutation notice", output.String())
 	}
 }
 

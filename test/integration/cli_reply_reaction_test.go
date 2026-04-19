@@ -23,6 +23,9 @@ func TestCLIMessageReplyReturnsConcreteCommandIdentifier(t *testing.T) {
 		case "/getChannel":
 			_, _ = w.Write([]byte(`{"channel":{"id":"c_123","name":"bot","channelType":"PUBLIC"}}`))
 			return
+		case "/fetchMessage":
+			_, _ = w.Write([]byte(`{"id":"m_root","channelId":"c_123","text":"root"}`))
+			return
 		case "/sendReply":
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
@@ -102,10 +105,14 @@ func TestCLIReactionRemovePreviewReturnsConcreteCommandIdentifier(t *testing.T) 
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/getChannel" {
+		switch r.URL.Path {
+		case "/getChannel":
+			_, _ = w.Write([]byte(`{"channel":{"id":"c_123","name":"bot","channelType":"PUBLIC"}}`))
+		case "/fetchMessage":
+			_, _ = w.Write([]byte(`{"id":"m_123","channelId":"c_123","text":"root"}`))
+		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
-		_, _ = w.Write([]byte(`{"channel":{"id":"c_123","name":"bot","channelType":"PUBLIC"}}`))
 	}))
 	defer server.Close()
 

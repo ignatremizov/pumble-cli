@@ -50,6 +50,7 @@ func (result EditResult) RenderHuman(w io.Writer) error {
 // EditRepository resolves visible channels and performs one live message edit.
 type EditRepository interface {
 	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
+	FetchMessage(ctx context.Context, selector ChannelSelector, messageID string) (SourceMessage, error)
 	EditMessage(ctx context.Context, messageRef targeting.MessageReference, text string) error
 }
 
@@ -90,6 +91,7 @@ func (service EditService) Edit(ctx context.Context, request EditRequest) (EditR
 // ResolveCanonicalMessageReference resolves one explicit channel-scoped message reference through a canonical visible channel selector.
 func ResolveCanonicalMessageReference(ctx context.Context, repository interface {
 	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
+	FetchMessage(ctx context.Context, selector ChannelSelector, messageID string) (SourceMessage, error)
 }, messageID string, channel ChannelSelector, failureMessage string) (targeting.ResolutionResult, targeting.MessageReference, error) {
 	if err := channel.Validate(); err != nil {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
@@ -115,6 +117,16 @@ func ResolveCanonicalMessageReference(ctx context.Context, repository interface 
 	if resolvedChannelID == "" && resolvedChannelName == "" {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a canonical selector")
 	}
+	if resolvedChannel.Kind != discovery.ConversationKindChannel {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, failureMessage),
+			map[string]any{
+				"messageId":      trimmedMessageID,
+				"kind":           string(resolvedChannel.Kind),
+				"conversationId": strings.TrimSpace(resolvedChannel.ConversationID),
+			},
+		)
+	}
 	resolutionInput := targeting.ResolutionResult{
 		Input:     firstNonEmpty(strings.TrimSpace(channel.ChannelID), strings.TrimSpace(channel.ChannelName)),
 		InputKind: "channelName",
@@ -136,6 +148,9 @@ func ResolveCanonicalMessageReference(ctx context.Context, repository interface 
 				"channel":   resolvedChannelName,
 			},
 		)
+	}
+	if _, err := repository.FetchMessage(ctx, ChannelSelector{ChannelID: resolvedChannelID, ChannelName: resolvedChannelName}, trimmedMessageID); err != nil {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
 	}
 	return resolution, *resolution.MessageRef, nil
 }

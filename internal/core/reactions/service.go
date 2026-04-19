@@ -47,7 +47,7 @@ func (result MutationResult) RenderHuman(w io.Writer) error {
 		actionLabel = "Removed"
 	}
 	if result.Preview {
-		actionLabel = "Preview"
+		actionLabel = "Preview " + string(result.Action)
 	}
 
 	channelLabel := result.Message.ChannelName
@@ -75,6 +75,7 @@ func (result MutationResult) RenderHuman(w io.Writer) error {
 // Repository performs live reaction mutations against one explicit message reference.
 type Repository interface {
 	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
+	EnsureVisibleMessage(ctx context.Context, messageRef targeting.MessageReference) error
 	AddReaction(ctx context.Context, messageRef targeting.MessageReference, emoji string) error
 	RemoveReaction(ctx context.Context, messageRef targeting.MessageReference, emoji string) error
 }
@@ -190,6 +191,12 @@ func resolveCanonicalMessageReference(
 	if resolvedChannelID == "" && resolvedChannelName == "" {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a canonical selector")
 	}
+	if channel.Kind != discovery.ConversationKindChannel {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reaction requires an explicit channel message reference"),
+			map[string]any{"messageId": trimmedMessageID, "channelId": channelID, "channel": channelName, "kind": string(channel.Kind)},
+		)
+	}
 	if channelID != "" && resolvedChannelID != channelID {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reaction requires an explicit channel message reference"),
@@ -210,5 +217,9 @@ func resolveCanonicalMessageReference(
 			map[string]any{"messageId": trimmedMessageID, "channelId": resolvedChannelID, "channel": resolvedChannelName},
 		)
 	}
-	return resolution, *resolution.MessageRef, nil
+	messageRef := *resolution.MessageRef
+	if err := repository.EnsureVisibleMessage(ctx, messageRef); err != nil {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
+	}
+	return resolution, messageRef, nil
 }

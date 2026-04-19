@@ -3,6 +3,7 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/messaging"
 	"github.com/ignat/pumble-cli/internal/core/output"
 	"github.com/ignat/pumble-cli/internal/core/threads"
@@ -25,7 +26,10 @@ func newThreadGetCommand(commandContext *CommandContext) *cobra.Command {
 		Short:   "Get one thread",
 		Args:    cobra.NoArgs,
 		Example: "pumble thread get --channel-name bot --message-id m_root",
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Flags().Changed("limit") && limit <= 0 {
+				return commandFailure(coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "thread reply limit must be greater than zero"), output.ModeInspect, nil)
+			}
 			client, credentials, err := newAddonClient(commandContext)
 			if err != nil {
 				return err

@@ -52,9 +52,16 @@ func StandardIO() IOStreams {
 type GlobalOptions struct {
 	JSON           bool
 	Preview        bool
+	Help           bool
 	ConfigDir      string
 	APIKey         string
 	APIKeyProvided bool
+}
+
+type handledCommandError struct{}
+
+func (handledCommandError) Error() string {
+	return "command handled"
 }
 
 // CommandContext carries shared execution state for command handlers.

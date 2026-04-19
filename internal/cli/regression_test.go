@@ -11,6 +11,7 @@ import (
 
 	"github.com/ignat/pumble-cli/internal/adapters/configstore"
 	"github.com/ignat/pumble-cli/internal/core/auth"
+	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
 func TestJSONIntentIgnoresLiteralFlagLikeTextOperand(t *testing.T) {
@@ -140,7 +141,7 @@ func TestFileUploadExplicitUserIDFailsOnLocalFileBeforeAddonAuth(t *testing.T) {
 	}
 }
 
-func TestDeriveDirectMessageGroupActorRejectsNonUniqueIdentity(t *testing.T) {
+func TestDeriveDirectMessageGroupActorAllowsBestEffortEmptyActorWhenIdentityIsNotUnique(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -178,8 +179,12 @@ func TestDeriveDirectMessageGroupActorRejectsNonUniqueIdentity(t *testing.T) {
 		t.Fatalf("newAddonClient() error = %v", err)
 	}
 
-	if _, err := deriveDirectMessageGroupActor(context.Background(), client, nil, nil); err == nil {
-		t.Fatal("deriveDirectMessageGroupActor() error = nil, want non-unique-identity rejection")
+	actor, err := deriveDirectMessageGroupActor(context.Background(), client, nil, nil)
+	if err != nil {
+		t.Fatalf("deriveDirectMessageGroupActor() error = %v, want nil", err)
+	}
+	if actor != (targeting.ParticipantRef{}) {
+		t.Fatalf("actor = %#v, want empty best-effort actor", actor)
 	}
 }
 

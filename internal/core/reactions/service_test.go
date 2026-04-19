@@ -14,17 +14,27 @@ import (
 
 type stubRepository struct {
 	getChannelCalls int
+	fetchCalls      int
 	addCalls        int
 	removeCalls     int
 	lastMessage     targeting.MessageReference
 	lastEmoji       string
 	addErr          error
 	removeErr       error
+	fetchErr        error
 }
 
 func (repository *stubRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
 	repository.getChannelCalls++
 	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
+}
+
+func (repository *stubRepository) EnsureVisibleMessage(_ context.Context, _ targeting.MessageReference) error {
+	repository.fetchCalls++
+	if repository.fetchErr != nil {
+		return repository.fetchErr
+	}
+	return nil
 }
 
 func (repository *stubRepository) AddReaction(_ context.Context, messageRef targeting.MessageReference, emoji string) error {
@@ -58,6 +68,9 @@ func TestServiceAddPreviewValidatesWithoutMutating(t *testing.T) {
 	}
 	if repository.addCalls != 0 || repository.removeCalls != 0 {
 		t.Fatalf("repository calls = add:%d remove:%d, want 0/0", repository.addCalls, repository.removeCalls)
+	}
+	if repository.fetchCalls != 1 {
+		t.Fatalf("FetchMessage() calls = %d, want 1", repository.fetchCalls)
 	}
 	if result.Action != reactions.ActionAdd {
 		t.Fatalf("action = %q, want %q", result.Action, reactions.ActionAdd)
@@ -185,6 +198,26 @@ func TestMutationResultRenderHumanIncludesActionAndEmoji(t *testing.T) {
 	if !strings.Contains(output.String(), "Removed reaction :wave: on message=m_123 channel=bot") {
 		t.Fatalf("RenderHuman() output = %q, want action summary", output.String())
 	}
+}
+
+func TestServiceRejectsMissingTargetMessageBeforeMutation(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubRepository{
+		fetchErr: coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "message not found"),
+	}
+	service := reactions.Service{Repository: repository}
+
+	_, err := service.Add(context.Background(), reactions.MutationRequest{
+		MessageID:   "m_missing",
+		ChannelName: "bot",
+		Emoji:       ":wave:",
+		Preview:     true,
+	})
+	if err == nil {
+		t.Fatal("Add() error = nil, want message lookup failure")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageRemote)
 }
 
 func assertAppError(t *testing.T, err error, wantCode coreerrors.Code, wantStage coreerrors.Stage) *coreerrors.Error {

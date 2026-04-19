@@ -92,6 +92,15 @@ func newMessageSendDMGroupCommand(commandContext *CommandContext) *cobra.Command
 		Example: "pumble message send-dm-group --email ann@example.com --email ben@example.com " +
 			"--text 'team sync in 10'",
 		RunE: func(_ *cobra.Command, _ []string) error {
+			if _, err := (messaging.DirectMessageGroupService{}).Send(commandContext.Context, messaging.DirectMessageGroupRequest{
+				Emails:  emails,
+				UserIDs: userIDs,
+				Text:    text,
+				Preview: true,
+			}); err != nil {
+				return commandFailure(err, sendMode(commandContext), nil)
+			}
+
 			client, credentials, err := newAddonClient(commandContext)
 			if err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
@@ -424,10 +433,7 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 
 	candidateIDs := currentUserCandidateIDs(conversations)
 	if len(candidateIDs) != 1 {
-		return targeting.ParticipantRef{}, coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message-group could not safely derive the caller identity"),
-			map[string]any{"candidateCount": len(candidateIDs)},
-		)
+		return targeting.ParticipantRef{}, nil
 	}
 
 	users, err := client.ListUsers(ctx)

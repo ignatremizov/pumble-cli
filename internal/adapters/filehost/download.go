@@ -61,8 +61,11 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 	if err := tempFile.Close(); err != nil {
 		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to finalize downloaded file", err)
 	}
-	if err := os.Rename(tempPath, outputPath); err != nil {
-		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to move downloaded file into place", err)
+	if err := os.Link(tempPath, outputPath); err != nil {
+		if os.IsExist(err) {
+			return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageLocalFS, "download output path already exists")
+		}
+		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to move downloaded file into place", err)
 	}
 	success = true
 	return nil
