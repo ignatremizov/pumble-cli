@@ -220,3 +220,18 @@ func TestDirectMessageServiceAcceptsOpaqueExplicitUserID(t *testing.T) {
 		t.Fatalf("target = %#v, want opaque upstream userId", result.Target)
 	}
 }
+
+func TestDirectMessageServiceRejectsChannelShapedExplicitUserID(t *testing.T) {
+	t.Parallel()
+
+	service := messaging.DirectMessageService{Repository: &stubDirectMessageRepository{}}
+
+	_, err := service.Send(context.Background(), messaging.DirectMessageRequest{
+		Recipient: messaging.DirectMessageSelector{UserID: "c_123"},
+		Text:      "hello",
+	})
+	if err == nil {
+		t.Fatal("Send() error = nil, want invalid explicit user-id rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
+}

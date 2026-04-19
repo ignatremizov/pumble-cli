@@ -111,7 +111,7 @@ func (service DirectMessageUploadService) resolveRecipient(ctx context.Context, 
 			input = userID
 		}
 		if userID != "" {
-			if !explicitUploadUserIDPattern.MatchString(strings.TrimSpace(input)) {
+			if !isExplicitUploadUserID(input) {
 				return targeting.ResolvedTarget{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid")
 			}
 			return targeting.ResolvedTarget{
@@ -171,6 +171,15 @@ func (service DirectMessageUploadService) resolveRecipient(ctx context.Context, 
 			map[string]any{"input": query},
 		)
 	}
+}
+
+func isExplicitUploadUserID(input string) bool {
+	trimmed := strings.TrimSpace(input)
+	parsed := targeting.Parser{}.ParseTarget(trimmed)
+	if parsed.Status == targeting.StatusResolved {
+		return parsed.InputKind == "userId" && parsed.Selected.Kind == targeting.TargetUser && strings.TrimSpace(parsed.Selected.UserID) != ""
+	}
+	return explicitUploadUserIDPattern.MatchString(trimmed)
 }
 
 type directMessageUploadUserRepository struct {

@@ -339,3 +339,58 @@ func TestCommandServiceUpdateRejectsConflictingChannelSelectors(t *testing.T) {
 		t.Fatalf("error = %#v, want alias_invalid/config", appErr)
 	}
 }
+
+func TestCommandServiceAddRejectsCrossKindSelectors(t *testing.T) {
+	t.Parallel()
+
+	service := alias.CommandService{Store: &memoryCatalogStore{}}
+
+	_, err := service.Add(context.Background(), alias.AddInput{
+		Alias:     "bot",
+		Kind:      alias.KindChannel,
+		ChannelID: "c_123",
+		UserID:    "u_123",
+	})
+	if err == nil {
+		t.Fatal("Add() error = nil, want cross-kind selector rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeAliasInvalid, coreerrors.StageConfig)
+}
+
+func TestCommandServiceUpdateRejectsCrossKindSelectors(t *testing.T) {
+	t.Parallel()
+
+	store := &memoryCatalogStore{
+		catalog: alias.Catalog{
+			Entries: []alias.Entry{{Alias: "bot", NormalizedAlias: "bot", Kind: alias.KindChannel, CanonicalChannelName: "bot"}},
+		},
+	}
+	service := alias.CommandService{Store: store}
+
+	_, err := service.Update(context.Background(), alias.UpdateInput{
+		Alias:     "bot",
+		Kind:      alias.KindChannel,
+		ChannelID: "c_123",
+		Email:     "ann@example.com",
+	})
+	if err == nil {
+		t.Fatal("Update() error = nil, want cross-kind selector rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeAliasInvalid, coreerrors.StageConfig)
+}
+
+func assertAppError(t *testing.T, err error, wantCode coreerrors.Code, wantStage coreerrors.Stage) *coreerrors.Error {
+	t.Helper()
+
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) {
+		t.Fatalf("error = %T, want *errors.Error", err)
+	}
+	if appErr.Code != wantCode {
+		t.Fatalf("code = %q, want %q", appErr.Code, wantCode)
+	}
+	if appErr.Stage != wantStage {
+		t.Fatalf("stage = %q, want %q", appErr.Stage, wantStage)
+	}
+	return appErr
+}

@@ -18,6 +18,19 @@ type Downloader struct {
 
 // Download writes one authenticated file-host response to outputPath.
 func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader, outputPath string) error {
+	tempFile, err := os.CreateTemp(filepath.Dir(outputPath), ".pumble-download-*")
+	if err != nil {
+		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to create download destination", err)
+	}
+	tempPath := tempFile.Name()
+	success := false
+	defer func() {
+		_ = tempFile.Close()
+		if !success {
+			_ = os.Remove(tempPath)
+		}
+	}()
+
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, fileURL, nil)
 	if err != nil {
 		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to create file-host request", err)
@@ -41,19 +54,6 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 			map[string]any{"status": response.StatusCode, "body": string(body)},
 		)
 	}
-
-	tempFile, err := os.CreateTemp(filepath.Dir(outputPath), ".pumble-download-*")
-	if err != nil {
-		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to create download destination", err)
-	}
-	tempPath := tempFile.Name()
-	success := false
-	defer func() {
-		_ = tempFile.Close()
-		if !success {
-			_ = os.Remove(tempPath)
-		}
-	}()
 
 	if _, err := io.Copy(tempFile, response.Body); err != nil {
 		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to save downloaded file", err)

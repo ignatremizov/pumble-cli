@@ -20,13 +20,17 @@ func newConversationCommand(commandContext *CommandContext) *cobra.Command {
 func newConversationListCommand(commandContext *CommandContext) *cobra.Command {
 	var query string
 	var kind string
+	var command *cobra.Command
 
-	command := &cobra.Command{
+	command = &cobra.Command{
 		Use:     "list",
 		Short:   "List visible channels and direct-message conversations",
 		Args:    cobra.NoArgs,
 		Example: "pumble conversation list --kind all --query bot",
 		RunE: func(_ *cobra.Command, _ []string) error {
+			if command.Flags().Changed("kind") && strings.TrimSpace(kind) == "" {
+				return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "conversation kind is invalid")
+			}
 			parsedKind, err := discovery.ValidateConversationKind(discovery.ConversationKind(kind))
 			if err != nil {
 				return err
@@ -57,8 +61,9 @@ func newConversationListCommand(commandContext *CommandContext) *cobra.Command {
 func newConversationLookupCommand(commandContext *CommandContext) *cobra.Command {
 	var query string
 	var kind string
+	var command *cobra.Command
 
-	command := &cobra.Command{
+	command = &cobra.Command{
 		Use:     "lookup",
 		Short:   "Look up one visible conversation",
 		Args:    cobra.NoArgs,
@@ -67,6 +72,9 @@ func newConversationLookupCommand(commandContext *CommandContext) *cobra.Command
 			trimmedQuery := strings.TrimSpace(query)
 			if trimmedQuery == "" {
 				return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "conversation lookup query is required")
+			}
+			if command.Flags().Changed("kind") && strings.TrimSpace(kind) == "" {
+				return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "conversation kind is invalid")
 			}
 
 			parsedKind, err := discovery.ValidateConversationKind(discovery.ConversationKind(kind))

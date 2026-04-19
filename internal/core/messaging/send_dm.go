@@ -300,7 +300,12 @@ func (service DirectMessageService) resolveRecipient(ctx context.Context, select
 }
 
 func isExplicitUserID(input string) bool {
-	return explicitUserIDPattern.MatchString(strings.TrimSpace(input))
+	trimmed := strings.TrimSpace(input)
+	parsed := targeting.Parser{}.ParseTarget(trimmed)
+	if parsed.Status == targeting.StatusResolved {
+		return parsed.InputKind == "userId" && parsed.Selected.Kind == targeting.TargetUser && strings.TrimSpace(parsed.Selected.UserID) != ""
+	}
+	return explicitUserIDPattern.MatchString(trimmed)
 }
 
 type dmUserRepository struct {

@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"strings"
+
 	"github.com/spf13/cobra"
 
 	"github.com/ignat/pumble-cli/internal/adapters/filehost"
@@ -146,19 +148,23 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 				}
 				return renderCommandResultWithSession(commandContext, "file upload", output.ModeLive, credentialSourceValue, sessionSource, result)
 			case files.UploadTargetDirectMessage:
-				addon, credentials, err := newAddonClient(commandContext)
-				if err != nil {
-					return commandFailure(err, output.ModeLive, nil)
-				}
-				aliasResolver, err := newAliasCommandService(commandContext)
-				if err != nil {
-					return commandFailure(err, output.ModeLive, output.CredentialSourceValue(string(credentials.Source.Kind)))
+				uploader := sessionapi.DirectMessageUploader{UploadClient: sessionapi.UploadClient{}}
+				var aliasResolver files.DirectMessageUploadTargetResolver
+				var credentialSource *string
+				if strings.TrimSpace(userID) == "" {
+					addon, credentials, err := newAddonClient(commandContext)
+					if err != nil {
+						return commandFailure(err, output.ModeLive, nil)
+					}
+					uploader.Addon = addon
+					credentialSource = output.CredentialSourceValue(string(credentials.Source.Kind))
+					aliasResolver, err = newAliasCommandService(commandContext)
+					if err != nil {
+						return commandFailure(err, output.ModeLive, credentialSource)
+					}
 				}
 				result, sessionSource, err := (files.DirectMessageUploadService{
-					Repository: sessionapi.DirectMessageUploader{
-						UploadClient: sessionapi.UploadClient{},
-						Addon:        addon,
-					},
+					Repository:      uploader,
 					SessionResolver: sessionResolver,
 					Targets:         aliasResolver,
 				}).Upload(commandContext.Context, files.DirectMessageUploadRequest{
@@ -169,9 +175,13 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 					Target:   target,
 				})
 				if err != nil {
-					return commandFailureWithSession(err, output.ModeLive, output.CredentialSourceValue(string(credentials.Source.Kind)), sessionSource)
+					return commandFailureWithSession(err, output.ModeLive, credentialSource, sessionSource)
 				}
-				return renderCommandResultWithSession(commandContext, "file upload", output.ModeLive, string(credentials.Source.Kind), sessionSource, result)
+				credentialSourceValue := ""
+				if credentialSource != nil {
+					credentialSourceValue = *credentialSource
+				}
+				return renderCommandResultWithSession(commandContext, "file upload", output.ModeLive, credentialSourceValue, sessionSource, result)
 			case files.UploadTargetChannelMessage:
 				addon, credentials, err := newAddonClient(commandContext)
 				if err != nil {

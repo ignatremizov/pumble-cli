@@ -235,6 +235,11 @@ func validateDownloadDestination(path string) (string, error) {
 	if err != nil || !info.IsDir() {
 		return "", coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "download destination parent directory must exist")
 	}
+	if _, err := os.Stat(absPath); err == nil {
+		return "", coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageLocalFS, "download output path already exists")
+	} else if !os.IsNotExist(err) {
+		return "", coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to inspect download output path", err)
+	}
 	return absPath, nil
 }
 

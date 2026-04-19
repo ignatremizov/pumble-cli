@@ -13,15 +13,17 @@ import (
 )
 
 type stubReplyRepository struct {
-	channel        discovery.Conversation
-	sendCalls      int
-	lastMessageRef targeting.MessageReference
-	lastText       string
-	sendResult     messaging.SourceMessage
-	sendErr        error
+	channel         discovery.Conversation
+	getChannelCalls int
+	sendCalls       int
+	lastMessageRef  targeting.MessageReference
+	lastText        string
+	sendResult      messaging.SourceMessage
+	sendErr         error
 }
 
 func (repository *stubReplyRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
+	repository.getChannelCalls++
 	if repository.channel.ChannelID == "" && repository.channel.ChannelName == "" {
 		return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
 	}
@@ -64,7 +66,7 @@ func TestReplyServicePreviewReturnsExplicitMessageReferenceWithoutSending(t *tes
 	if result.Resolution.ResolutionSource != targeting.SourceExplicit {
 		t.Fatalf("resolution source = %q, want %q", result.Resolution.ResolutionSource, targeting.SourceExplicit)
 	}
-	if result.Message.MessageID != "m_root" || result.Message.ChannelID != "c_123" || result.Message.ChannelName != "" {
+	if result.Message.MessageID != "m_root" || result.Message.ChannelID != "c_123" || result.Message.ChannelName != "bot" {
 		t.Fatalf("message = %#v, want explicit message reference", result.Message)
 	}
 	if result.Text != "@channel deploy complete" {
@@ -151,6 +153,46 @@ func TestReplyServiceSurfacesRepositoryFailure(t *testing.T) {
 		t.Fatal("Reply() error = nil, want repository failure")
 	}
 	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageRemote)
+}
+
+func TestReplyServiceRejectsBlankTextBeforeRemoteResolution(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubReplyRepository{}
+	service := messaging.ReplyService{Repository: repository}
+
+	_, err := service.Reply(context.Background(), messaging.ReplyRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_root",
+		Text:      " \n\t ",
+	})
+	if err == nil {
+		t.Fatal("Reply() error = nil, want blank-text rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageConfig)
+	if repository.getChannelCalls != 0 {
+		t.Fatalf("GetChannel() calls = %d, want 0 before local validation failure", repository.getChannelCalls)
+	}
+}
+
+func TestReplyServiceRejectsMismatchedResolvedChannel(t *testing.T) {
+	t.Parallel()
+
+	service := messaging.ReplyService{
+		Repository: &stubReplyRepository{
+			channel: discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_other", ChannelName: "other"},
+		},
+	}
+
+	_, err := service.Reply(context.Background(), messaging.ReplyRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_root",
+		Text:      "hello",
+	})
+	if err == nil {
+		t.Fatal("Reply() error = nil, want mismatched-channel rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
 }
 
 func TestReplyResultRenderHumanIncludesActedOnAndCreatedReplyReferences(t *testing.T) {

@@ -4,9 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
-	"time"
 
 	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
@@ -93,6 +91,16 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 	if err != nil {
 		return View{}, err
 	}
+	inspectedRoot := messaging.ShapeInspectedMessage(root, messaging.ChannelContext{
+		ChannelID:   firstNonEmpty(channel.ChannelID, request.Channel.ChannelID),
+		ChannelName: firstNonEmpty(channel.ChannelName, request.Channel.ChannelName),
+	}, "")
+	if inspectedRoot.Ref.ConversationKind == "thread_reply" {
+		return View{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "thread inspection requires a thread root message"),
+			map[string]any{"messageId": inspectedRoot.Ref.MessageID, "threadRootMessageId": inspectedRoot.Ref.ThreadRootMessageID},
+		)
+	}
 	replies, err := service.Repository.FetchThreadReplies(ctx, resolvedSelector, messageID, request.Limit)
 	if err != nil {
 		return View{}, err
@@ -116,7 +124,6 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 		replyView.Ref.ThreadRootMessageID = rootView.Ref.MessageID
 		replyViews = append(replyViews, replyView)
 	}
-	slices.SortStableFunc(replyViews, compareMessages)
 
 	return View{
 		Root:            rootView,
@@ -168,25 +175,6 @@ func resolveChannelSelector(channel discovery.Conversation) (messaging.ChannelSe
 			"conversationId": strings.TrimSpace(channel.ConversationID),
 		},
 	)
-}
-
-func compareMessages(left, right messaging.InspectedMessage) int {
-	leftTime := messageTime(left.Ref.SentAt)
-	rightTime := messageTime(right.Ref.SentAt)
-	if leftTime.Before(rightTime) {
-		return -1
-	}
-	if leftTime.After(rightTime) {
-		return 1
-	}
-	return 0
-}
-
-func messageTime(value *time.Time) time.Time {
-	if value == nil || value.IsZero() {
-		return time.Unix(0, 0).UTC()
-	}
-	return value.UTC()
 }
 
 func firstNonEmpty(values ...string) string {

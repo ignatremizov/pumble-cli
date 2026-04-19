@@ -278,10 +278,16 @@ func buildEntry(aliasValue, existingAlias string, kind Kind, userID, email, chan
 
 	switch entry.Kind {
 	case KindUser:
+		if entry.CanonicalChannelID != "" || entry.CanonicalChannelName != "" {
+			return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "user aliases do not accept channel selectors")
+		}
 		if !exactlyOneNonEmpty(entry.CanonicalUserID, entry.CanonicalEmail) {
 			return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "user aliases require exactly one of --user-id or --email")
 		}
 	case KindChannel:
+		if entry.CanonicalUserID != "" || entry.CanonicalEmail != "" {
+			return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "channel aliases do not accept user selectors")
+		}
 		if !exactlyOneNonEmpty(entry.CanonicalChannelID, entry.CanonicalChannelName) {
 			return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "channel aliases require exactly one of --channel-id or --channel-name")
 		}
@@ -366,9 +372,13 @@ func remapAliasCommandError(err error) error {
 func hasConflictingUpdateSelectors(kind Kind, input UpdateInput) bool {
 	switch kind {
 	case KindUser:
-		return strings.TrimSpace(input.UserID) != "" && strings.TrimSpace(input.Email) != ""
+		return (strings.TrimSpace(input.UserID) != "" && strings.TrimSpace(input.Email) != "") ||
+			strings.TrimSpace(input.ChannelID) != "" ||
+			strings.TrimSpace(input.ChannelName) != ""
 	case KindChannel:
-		return strings.TrimSpace(input.ChannelID) != "" && strings.TrimSpace(input.ChannelName) != ""
+		return (strings.TrimSpace(input.ChannelID) != "" && strings.TrimSpace(input.ChannelName) != "") ||
+			strings.TrimSpace(input.UserID) != "" ||
+			strings.TrimSpace(input.Email) != ""
 	default:
 		return false
 	}

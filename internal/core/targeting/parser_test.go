@@ -20,6 +20,7 @@ func TestParserParseTargetCanonicalInputs(t *testing.T) {
 		{name: "user id", input: "u_123", inputKind: "userId", kind: targeting.TargetUser},
 		{name: "channel id", input: "c_123", inputKind: "channelId", kind: targeting.TargetChannel},
 		{name: "opaque channel id", input: "68e65fd5b94c5e5900e302b5", inputKind: "channelId", kind: targeting.TargetChannel},
+		{name: "mixed alphanumeric channel id", input: "abc123", inputKind: "channelId", kind: targeting.TargetChannel},
 	}
 
 	for _, testCase := range tests {
@@ -44,7 +45,7 @@ func TestParserParseTargetInvalidPrefixedStringsFallThrough(t *testing.T) {
 	t.Parallel()
 
 	parser := targeting.Parser{}
-	tests := []string{"u_bob", "c_release", "u_12a", "c_abc123", "abcde", "abcdef", "abc123"}
+	tests := []string{"u_bob", "c_release", "u_12a", "c_abc123", "abcde", "abcdef"}
 	for _, input := range tests {
 		t.Run(input, func(t *testing.T) {
 			t.Parallel()

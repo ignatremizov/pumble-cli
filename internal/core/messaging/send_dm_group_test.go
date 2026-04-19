@@ -195,6 +195,21 @@ func TestDirectMessageGroupServiceAcceptsOpaqueUserIDs(t *testing.T) {
 	}
 }
 
+func TestDirectMessageGroupServiceRejectsChannelShapedExplicitUserIDs(t *testing.T) {
+	t.Parallel()
+
+	service := messaging.DirectMessageGroupService{Repository: &stubDirectMessageGroupRepository{}}
+
+	_, err := service.Send(context.Background(), messaging.DirectMessageGroupRequest{
+		UserIDs: []string{"c_123", "user_owner"},
+		Text:    "hello",
+	})
+	if err == nil {
+		t.Fatal("Send() error = nil, want invalid explicit user-id rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
+}
+
 func assertAppError(t *testing.T, err error, wantCode coreerrors.Code, wantStage coreerrors.Stage) *coreerrors.Error {
 	t.Helper()
 

@@ -222,6 +222,53 @@ func TestValidateDownloadDestinationRequiresExistingParent(t *testing.T) {
 	_ = assertAppError(t, err, coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS)
 }
 
+func TestValidateDownloadDestinationRejectsExistingOutputPath(t *testing.T) {
+	t.Parallel()
+
+	outputDir := t.TempDir()
+	outputPath := filepath.Join(outputDir, "design.pdf")
+	if err := os.WriteFile(outputPath, []byte("existing"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	service := files.DownloadService{
+		Repository: stubDownloadRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+			},
+			message: files.SourceMessageSnapshot{
+				ID: "m_123",
+				Files: []map[string]any{
+					{"id": "f_123", "name": "design.pdf", "path": "https://files.example/design.pdf"},
+				},
+			},
+		},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubSessionStore{
+				source: files.SessionSource{
+					Kind:         "desktop",
+					StoreType:    "electron-leveldb",
+					CookieHeader: "AuthToken=cookie-token",
+				},
+			},
+		},
+		Downloader: &stubDownloader{},
+	}
+
+	_, _, err := service.Download(context.Background(), files.DownloadRequest{
+		ChannelName: "bot",
+		MessageID:   "m_123",
+		FileID:      "f_123",
+		OutputPath:  outputPath,
+	})
+	if err == nil {
+		t.Fatal("Download() error = nil, want existing-output rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageLocalFS)
+}
+
 func assertAppError(t *testing.T, err error, wantCode coreerrors.Code, wantStage coreerrors.Stage) *coreerrors.Error {
 	t.Helper()
 

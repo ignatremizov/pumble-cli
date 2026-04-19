@@ -13,15 +13,17 @@ import (
 )
 
 type stubRepository struct {
-	addCalls    int
-	removeCalls int
-	lastMessage targeting.MessageReference
-	lastEmoji   string
-	addErr      error
-	removeErr   error
+	getChannelCalls int
+	addCalls        int
+	removeCalls     int
+	lastMessage     targeting.MessageReference
+	lastEmoji       string
+	addErr          error
+	removeErr       error
 }
 
 func (repository *stubRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
+	repository.getChannelCalls++
 	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
 }
 
@@ -124,6 +126,43 @@ func TestServiceRemoveSurfacesNonRemovableReactionError(t *testing.T) {
 		t.Fatal("Remove() error = nil, want repository failure")
 	}
 	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageRemote)
+}
+
+func TestServiceRejectsBlankEmojiBeforeRemoteResolution(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubRepository{}
+	service := reactions.Service{Repository: repository}
+
+	_, err := service.Add(context.Background(), reactions.MutationRequest{
+		MessageID:   "m_123",
+		ChannelName: "bot",
+		Emoji:       " \n\t ",
+	})
+	if err == nil {
+		t.Fatal("Add() error = nil, want blank-emoji rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageConfig)
+	if repository.getChannelCalls != 0 {
+		t.Fatalf("GetChannel() calls = %d, want 0 before local validation failure", repository.getChannelCalls)
+	}
+}
+
+func TestServiceRejectsMismatchedResolvedChannel(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubRepository{}
+	service := reactions.Service{Repository: repository}
+
+	_, err := service.Remove(context.Background(), reactions.MutationRequest{
+		MessageID: "m_123",
+		ChannelID: "c_other",
+		Emoji:     ":wave:",
+	})
+	if err == nil {
+		t.Fatal("Remove() error = nil, want mismatched-channel rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
 }
 
 func TestMutationResultRenderHumanIncludesActionAndEmoji(t *testing.T) {

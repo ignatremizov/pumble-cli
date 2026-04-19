@@ -117,14 +117,13 @@ func (service Service) apply(ctx context.Context, request MutationRequest) (Muta
 	if service.Repository == nil {
 		return MutationResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "reaction repository is required")
 	}
-	resolution, messageRef, err := resolveCanonicalMessageReference(ctx, service.Repository, request.MessageID, request.ChannelID, request.ChannelName)
-	if err != nil {
-		return MutationResult{}, err
-	}
-
 	emoji := strings.TrimSpace(request.Emoji)
 	if emoji == "" {
 		return MutationResult{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "reaction emoji is required")
+	}
+	resolution, messageRef, err := resolveCanonicalMessageReference(ctx, service.Repository, request.MessageID, request.ChannelID, request.ChannelName)
+	if err != nil {
+		return MutationResult{}, err
 	}
 
 	result := MutationResult{
@@ -190,6 +189,18 @@ func resolveCanonicalMessageReference(
 	resolvedChannelName := strings.TrimSpace(channel.ChannelName)
 	if resolvedChannelID == "" && resolvedChannelName == "" {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a canonical selector")
+	}
+	if channelID != "" && resolvedChannelID != channelID {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reaction requires an explicit channel message reference"),
+			map[string]any{"messageId": trimmedMessageID, "channelId": channelID, "channel": channelName},
+		)
+	}
+	if channelName != "" && !strings.EqualFold(resolvedChannelName, channelName) {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reaction requires an explicit channel message reference"),
+			map[string]any{"messageId": trimmedMessageID, "channelId": channelID, "channel": channelName},
+		)
 	}
 
 	resolution := targeting.Parser{}.ParseMessageReference(trimmedMessageID, resolvedChannelID, resolvedChannelName)

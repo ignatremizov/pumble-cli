@@ -21,9 +21,9 @@ import (
 
 // Execute builds and runs the CLI root command, then returns the exit code.
 func Execute(ctx context.Context, args []string, streams IOStreams) int {
-	jsonIntent := hasJSONIntent(args)
 	root, options := NewRootCommand(ctx, streams)
-	options.APIKeyProvided = hasAPIKeyIntent(args)
+	jsonIntent := hasJSONIntent(root, args)
+	options.APIKeyProvided = hasAPIKeyIntent(root, args)
 	commandID := requestedCommandID(root, args)
 	root.SetArgs(args)
 	if err := root.Execute(); err != nil {
@@ -33,7 +33,7 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 		if coreerrors.As(err, &routedErr) && routedErr != nil {
 			writeErr = commandFailureWithSession(classifiedErr, routedErr.mode, routedErr.credentialSource, routedErr.sessionSource)
 		}
-		writeError(streams, commandID, inferCommandMode(args), writeErr, jsonIntent || options.JSON)
+		writeError(streams, commandID, inferCommandMode(root, args), writeErr, jsonIntent || options.JSON)
 		return coreerrors.ExitCode(classifiedErr)
 	}
 
@@ -165,21 +165,9 @@ func visibleCommandNames(subcommands []*cobra.Command) []string {
 	return names
 }
 
-func hasJSONIntent(args []string) bool {
-	for _, arg := range args {
-		if arg == "--json" {
-			return true
-		}
-		if strings.HasPrefix(arg, "--json=") {
-			value := strings.TrimSpace(strings.TrimPrefix(arg, "--json="))
-			parsed, err := strconv.ParseBool(value)
-			if err == nil {
-				return parsed
-			}
-			return true
-		}
-	}
-	return false
+func hasJSONIntent(root *cobra.Command, args []string) bool {
+	present, value := boolFlagIntent(root, args, "json")
+	return present && value
 }
 
 func requestedCommandID(root *cobra.Command, args []string) string {
@@ -400,14 +388,12 @@ func loadOptionalSavedProfile(ctx context.Context, store *configstore.Store) (*a
 	return nil, err
 }
 
-func inferCommandMode(args []string) output.Mode {
-	for _, arg := range args {
-		if arg == "--preview" || strings.HasPrefix(arg, "--preview=") {
-			return output.ModePreview
-		}
+func inferCommandMode(root *cobra.Command, args []string) output.Mode {
+	if present, value := boolFlagIntent(root, args, "preview"); present && value {
+		return output.ModePreview
 	}
 
-	if len(args) >= 2 && args[0] == "config" && args[1] == "validate" {
+	if requestedCommandID(root, args) == "config validate" {
 		return output.ModeValidate
 	}
 
@@ -450,14 +436,84 @@ func writeSuccessEnvelope(
 	return err
 }
 
-func hasAPIKeyIntent(args []string) bool {
-	for _, arg := range args {
-		if arg == "--api-key" {
-			return true
+func hasAPIKeyIntent(root *cobra.Command, args []string) bool {
+	return stringFlagIntent(root, args, "api-key")
+}
+
+func boolFlagIntent(root *cobra.Command, args []string, name string) (bool, bool) {
+	current := root
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" {
+			break
 		}
-		if strings.HasPrefix(arg, "--api-key=") {
-			return true
+		if strings.HasPrefix(arg, "-") {
+			flagName, hasInlineValue := parseFlagName(arg)
+			if flagName == "" {
+				continue
+			}
+			flag := lookupFlag(current, flagName)
+			if flagName == name && flag != nil {
+				if hasInlineValue {
+					value := strings.TrimSpace(strings.TrimPrefix(arg, "--"+flagName+"="))
+					parsed, err := strconv.ParseBool(value)
+					if err == nil {
+						return true, parsed
+					}
+					return true, true
+				}
+				return true, true
+			}
+			if known, consumesValue := classifyFlagForCommand(current, arg); consumesValue && known && index+1 < len(args) {
+				index++
+			}
+			continue
+		}
+
+		if next := childCommand(current, arg); next != nil {
+			current = next
+		}
+	}
+	return false, false
+}
+
+func stringFlagIntent(root *cobra.Command, args []string, name string) bool {
+	current := root
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "-") {
+			flagName, _ := parseFlagName(arg)
+			if flagName == "" {
+				continue
+			}
+			flag := lookupFlag(current, flagName)
+			if flagName == name && flag != nil {
+				return true
+			}
+			if known, consumesValue := classifyFlagForCommand(current, arg); consumesValue && known && index+1 < len(args) {
+				index++
+			}
+			continue
+		}
+
+		if next := childCommand(current, arg); next != nil {
+			current = next
 		}
 	}
 	return false
+}
+
+func childCommand(current *cobra.Command, name string) *cobra.Command {
+	if current == nil {
+		return nil
+	}
+	for _, child := range current.Commands() {
+		if child.Name() == name {
+			return child
+		}
+	}
+	return nil
 }

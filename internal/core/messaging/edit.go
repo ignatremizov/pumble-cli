@@ -110,19 +110,30 @@ func ResolveCanonicalMessageReference(ctx context.Context, repository interface 
 	if err != nil {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
 	}
-	selector, err := resolvedChannelSelector(resolvedChannel)
-	if err != nil {
+	resolvedChannelID := strings.TrimSpace(resolvedChannel.ChannelID)
+	resolvedChannelName := strings.TrimSpace(resolvedChannel.ChannelName)
+	if resolvedChannelID == "" && resolvedChannelName == "" {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a canonical selector")
+	}
+	resolutionInput := targeting.ResolutionResult{
+		Input:     firstNonEmpty(strings.TrimSpace(channel.ChannelID), strings.TrimSpace(channel.ChannelName)),
+		InputKind: "channelName",
+	}
+	if strings.TrimSpace(channel.ChannelID) != "" {
+		resolutionInput.InputKind = "channelId"
+	}
+	if err := ensureResolutionMatchesSelector(resolutionInput, resolvedChannel); err != nil {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
 	}
 
-	resolution := targeting.Parser{}.ParseMessageReference(trimmedMessageID, selector.ChannelID, selector.ChannelName)
+	resolution := targeting.Parser{}.ParseMessageReference(trimmedMessageID, resolvedChannelID, resolvedChannelName)
 	if resolution.Status != targeting.StatusResolved || resolution.MessageRef == nil {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, failureMessage),
 			map[string]any{
 				"messageId": trimmedMessageID,
-				"channelId": strings.TrimSpace(selector.ChannelID),
-				"channel":   strings.TrimSpace(selector.ChannelName),
+				"channelId": resolvedChannelID,
+				"channel":   resolvedChannelName,
 			},
 		)
 	}

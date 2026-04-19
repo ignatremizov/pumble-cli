@@ -96,6 +96,14 @@ func resolveCanonicalThreadReplyTarget(
 	repository ThreadReplyUploadRepository,
 	messageID, channelID, channelName string,
 ) (targeting.MessageReference, error) {
+	channelID = strings.TrimSpace(channelID)
+	channelName = strings.TrimSpace(channelName)
+	switch {
+	case channelID == "" && channelName == "":
+		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "exactly one channel selector is required")
+	case channelID != "" && channelName != "":
+		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide only one of --channel-id or --channel-name")
+	}
 	if strings.TrimSpace(channelName) == "" {
 		return resolveExplicitThreadReplyTarget(messageID, channelID, channelName)
 	}

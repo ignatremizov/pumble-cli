@@ -423,8 +423,11 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 	}
 
 	candidateIDs := currentUserCandidateIDs(conversations)
-	if len(candidateIDs) == 0 {
-		return targeting.ParticipantRef{}, nil
+	if len(candidateIDs) != 1 {
+		return targeting.ParticipantRef{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message-group could not safely derive the caller identity"),
+			map[string]any{"candidateCount": len(candidateIDs)},
+		)
 	}
 
 	users, err := client.ListUsers(ctx)
@@ -437,16 +440,12 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 		usersByID[strings.TrimSpace(user.ID)] = user
 	}
 
-	if len(candidateIDs) == 1 {
-		user := usersByID[candidateIDs[0]]
-		return targeting.ParticipantRef{
-			UserID:      candidateIDs[0],
-			Email:       strings.TrimSpace(user.Email),
-			DisplayName: strings.TrimSpace(user.Name),
-		}, nil
-	}
-
-	return targeting.ParticipantRef{}, nil
+	user := usersByID[candidateIDs[0]]
+	return targeting.ParticipantRef{
+		UserID:      candidateIDs[0],
+		Email:       strings.TrimSpace(user.Email),
+		DisplayName: strings.TrimSpace(user.Name),
+	}, nil
 }
 
 func currentUserCandidateIDs(conversations []discovery.Conversation) []string {

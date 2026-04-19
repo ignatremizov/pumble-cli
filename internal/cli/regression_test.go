@@ -1,0 +1,198 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/ignat/pumble-cli/internal/adapters/configstore"
+	"github.com/ignat/pumble-cli/internal/core/auth"
+)
+
+func TestJSONIntentIgnoresLiteralFlagLikeTextOperand(t *testing.T) {
+	t.Parallel()
+
+	configDir := writeSavedProfile(t)
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"message", "send-dm",
+		"--email", "ann@example.com",
+		"--text", "--json",
+		"--preview=false",
+	}, IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode == 0 {
+		t.Fatalf("Execute() exitCode = %d, want non-zero without JSON envelope", exitCode)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want empty when --json is only a literal operand", stdout.String())
+	}
+	if stderr.Len() == 0 {
+		t.Fatal("stderr empty, want plain error output")
+	}
+}
+
+func TestAPIKeyIntentIgnoresLiteralFlagLikeTextOperand(t *testing.T) {
+	t.Parallel()
+
+	configDir := writeSavedProfile(t)
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"message", "send-dm",
+		"--email", "ann@example.com",
+		"--text", "--api-key",
+		"--preview",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0; stderr=%q", exitCode, stderr.String())
+	}
+
+	var envelope struct {
+		Mode             string  `json:"mode"`
+		CredentialSource *string `json:"credentialSource"`
+		Data             struct {
+			Text string `json:"text"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Mode != "preview" {
+		t.Fatalf("mode = %q, want %q", envelope.Mode, "preview")
+	}
+	if envelope.CredentialSource == nil || *envelope.CredentialSource != "saved" {
+		t.Fatalf("credentialSource = %#v, want saved", envelope.CredentialSource)
+	}
+	if envelope.Data.Text != "--api-key" {
+		t.Fatalf("text = %q, want literal operand preserved", envelope.Data.Text)
+	}
+}
+
+func TestConversationListRejectsExplicitEmptyKind(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"conversation", "list", "--kind=", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Error struct {
+			Code  string `json:"code"`
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Error.Code != "cli_invalid" || envelope.Error.Stage != "config" {
+		t.Fatalf("error = %#v, want cli_invalid/config", envelope.Error)
+	}
+}
+
+func TestFileUploadExplicitUserIDFailsOnLocalFileBeforeAddonAuth(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"file", "upload",
+		"--user-id", "user_owner",
+		"--file", "/definitely/missing.pdf",
+		"--text", "hello",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode != 6 {
+		t.Fatalf("Execute() exitCode = %d, want 6 for local_fs failure", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Error struct {
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Error.Stage != "local_fs" {
+		t.Fatalf("error.stage = %q, want %q to prove auth was not required first", envelope.Error.Stage, "local_fs")
+	}
+}
+
+func TestDeriveDirectMessageGroupActorRejectsNonUniqueIdentity(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/listChannels":
+			_, _ = w.Write([]byte(`[
+				{"channel":{"id":"dm_1","name":"","channelType":"DIRECT","isArchived":false},"users":["u_self","u_2"]}
+			]`))
+		case "/listUsers":
+			_, _ = w.Write([]byte(`[
+				{"id":"u_self","email":"self@example.com","name":"Self User"},
+				{"id":"u_2","email":"ben@example.com","name":"Ben Carter"}
+			]`))
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	configDir := t.TempDir()
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  server.URL,
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+
+	client, _, err := newAddonClient(&CommandContext{
+		Context: context.Background(),
+		Streams: IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}},
+		Options: &GlobalOptions{ConfigDir: configDir},
+	})
+	if err != nil {
+		t.Fatalf("newAddonClient() error = %v", err)
+	}
+
+	if _, err := deriveDirectMessageGroupActor(context.Background(), client, nil, nil); err == nil {
+		t.Fatal("deriveDirectMessageGroupActor() error = nil, want non-unique-identity rejection")
+	}
+}
+
+func writeSavedProfile(t *testing.T) string {
+	t.Helper()
+
+	configDir := t.TempDir()
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  "https://example.invalid",
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+	return configDir
+}

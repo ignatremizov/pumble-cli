@@ -93,12 +93,11 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 	if service.Repository == nil {
 		return ReplyResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "reply repository is required")
 	}
-	resolution, messageRef, err := ResolveCanonicalMessageReference(ctx, service.Repository, request.MessageID, request.Channel, "reply requires an explicit channel message reference")
+	text, err := PrepareAuthoredText(request.Text, "reply text is required")
 	if err != nil {
 		return ReplyResult{}, err
 	}
-
-	text, err := PrepareAuthoredText(request.Text, "reply text is required")
+	resolution, messageRef, err := ResolveCanonicalMessageReference(ctx, service.Repository, request.MessageID, request.Channel, "reply requires an explicit channel message reference")
 	if err != nil {
 		return ReplyResult{}, err
 	}

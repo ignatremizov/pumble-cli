@@ -260,6 +260,33 @@ func TestDocumentedMessageSendDMPreviewReturnsConcreteCommandIdentifier(t *testi
 	}
 }
 
+func TestConfigValidatePreviewFalseKeepsValidateMode(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"config", "validate", "--preview=false", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 3 {
+		t.Fatalf("Execute() exitCode = %d, want 3", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Mode string `json:"mode"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Mode != "validate" {
+		t.Fatalf("mode = %q, want %q", envelope.Mode, "validate")
+	}
+}
+
 func TestRootJSONFlagErrorReturnsFailureEnvelope(t *testing.T) {
 	t.Parallel()
 

@@ -60,7 +60,7 @@ func (directory stubUsers) ListUsers(context.Context) ([]discovery.User, error) 
 	return directory.users, nil
 }
 
-func TestServiceGetReturnsRootAndOrderedReplies(t *testing.T) {
+func TestServiceGetPreservesUpstreamReplyOrder(t *testing.T) {
 	t.Parallel()
 
 	repository := &stubRepository{
@@ -109,12 +109,43 @@ func TestServiceGetReturnsRootAndOrderedReplies(t *testing.T) {
 	if len(view.Replies) != 2 {
 		t.Fatalf("replies len = %d, want 2", len(view.Replies))
 	}
-	if view.Replies[0].Ref.MessageID != "m_reply_1" || view.Replies[1].Ref.MessageID != "m_reply_2" {
-		t.Fatalf("replies = %#v, want ordered replies", view.Replies)
+	if view.Replies[0].Ref.MessageID != "m_reply_2" || view.Replies[1].Ref.MessageID != "m_reply_1" {
+		t.Fatalf("replies = %#v, want upstream reply order preserved", view.Replies)
 	}
 	if view.Replies[0].Ref.ThreadRootMessageID != "m_root" {
 		t.Fatalf("threadRootMessageId = %q, want %q", view.Replies[0].Ref.ThreadRootMessageID, "m_root")
 	}
+}
+
+func TestServiceGetRejectsReplyMessageAsThreadRoot(t *testing.T) {
+	t.Parallel()
+
+	service := threads.Service{
+		Repository: &stubRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+			},
+			root: messaging.SourceMessage{
+				ID:        "m_reply",
+				ChannelID: "c_123",
+				Text:      "reply",
+				ThreadReplyInfo: map[string]any{
+					"threadRootId": "m_root",
+				},
+			},
+		},
+	}
+
+	_, err := service.Get(context.Background(), threads.GetRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_reply",
+	})
+	if err == nil {
+		t.Fatal("Get() error = nil, want reply-as-root rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
 }
 
 func TestServiceGetSupportsEmptyReplyThreads(t *testing.T) {

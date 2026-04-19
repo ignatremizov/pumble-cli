@@ -174,6 +174,39 @@ func TestThreadReplyUploadServicePreservesThreadRoot(t *testing.T) {
 	}
 }
 
+func TestThreadReplyUploadServiceRejectsConflictingChannelSelectors(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	service := files.ThreadReplyUploadService{
+		Repository: stubThreadUploadRepository{},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	_, _, err := service.Upload(context.Background(), files.ThreadReplyUploadRequest{
+		FilePath:    filePath,
+		Text:        "reply with attachment",
+		ChannelID:   "c_123",
+		ChannelName: "bot",
+		MessageID:   "m_root",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want conflicting-selector rejection")
+	}
+	appErr := assertUploadError(t, err)
+	if appErr.Stage != coreerrors.StageConfig {
+		t.Fatalf("stage = %q, want %q", appErr.Stage, coreerrors.StageConfig)
+	}
+}
+
 func TestDirectMessageUploadServiceResolvesVisibleUser(t *testing.T) {
 	t.Parallel()
 
