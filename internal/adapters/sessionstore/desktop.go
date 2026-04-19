@@ -30,20 +30,14 @@ func (resolver DesktopResolver) Resolve(context.Context) (files.SessionSource, e
 		return files.SessionSource{}, err
 	}
 
-	state, err := loadElectronState(sessionPaths.DesktopLevelDBDir)
-	if err != nil {
-		return files.SessionSource{}, err
-	}
-	cookieHeader, err := loadSQLiteCookieHeader(sessionPaths.DesktopCookieDB, "files.pumble.com", "cookies")
-	if err != nil {
-		return files.SessionSource{}, err
-	}
+	state, stateErr := loadElectronState(sessionPaths.DesktopLevelDBDir)
+	cookieHeader, cookieErr := loadSQLiteCookieHeader(sessionPaths.DesktopCookieDB, "files.pumble.com", "cookies")
 
 	source := files.SessionSource{
 		Kind:         "desktop",
 		StoreType:    "electron-leveldb",
 		AuthToken:    strings.TrimSpace(mapString(state, "token")),
-		CookieHeader: cookieHeader,
+		CookieHeader: strings.TrimSpace(cookieHeader),
 		WorkspaceID:  strings.TrimSpace(mapString(state, "id")),
 	}
 	claims := parseJWTClaims(source.AuthToken)
@@ -51,10 +45,7 @@ func (resolver DesktopResolver) Resolve(context.Context) (files.SessionSource, e
 		source.WorkspaceID = strings.TrimSpace(mapString(claims, "workspace"))
 	}
 	source.WorkspaceUserID = strings.TrimSpace(mapString(claims, "workspaceUser"))
-	if source.AuthToken == "" && source.CookieHeader == "" {
-		return files.SessionSource{}, errors.New("desktop session stores did not contain auth token or cookies")
-	}
-	return source, nil
+	return finalizeSessionSource(source, "desktop session stores did not contain auth token or cookies", stateErr, cookieErr)
 }
 
 func loadElectronState(leveldbDir string) (map[string]any, error) {
@@ -73,7 +64,8 @@ func loadElectronState(leveldbDir string) (map[string]any, error) {
 	iter := db.NewIterator(nil, nil)
 	defer iter.Release()
 
-	merged := make(map[string]any)
+	rootPayloads := make([]map[string]any, 0, 2)
+	workspacePayloads := make([]map[string]any, 0, 4)
 	for iter.Next() {
 		key := string(iter.Key())
 		if !strings.HasPrefix(key, "_https://app-desktop.pumble.com") {
@@ -86,13 +78,17 @@ func loadElectronState(leveldbDir string) (map[string]any, error) {
 		if err != nil {
 			continue
 		}
-		for name, value := range payload {
-			merged[name] = value
+		switch {
+		case strings.Contains(key, "persist:pmbl-root"):
+			rootPayloads = append(rootPayloads, payload)
+		case strings.Contains(key, "wspace_"):
+			workspacePayloads = append(workspacePayloads, payload)
 		}
 	}
 	if err := iter.Error(); err != nil {
 		return nil, err
 	}
+	merged := selectSessionPayload(rootPayloads, workspacePayloads)
 	if len(merged) == 0 {
 		return nil, errors.New("no desktop session state found")
 	}
@@ -177,4 +173,96 @@ func mapString(source map[string]any, key string) string {
 		return ""
 	}
 	return typed
+}
+
+func finalizeSessionSource(source files.SessionSource, message string, errs ...error) (files.SessionSource, error) {
+	if strings.TrimSpace(source.AuthToken) != "" || strings.TrimSpace(source.CookieHeader) != "" {
+		return source, nil
+	}
+
+	failures := make([]string, 0, len(errs))
+	for _, err := range errs {
+		if err == nil {
+			continue
+		}
+		failures = append(failures, err.Error())
+	}
+	if len(failures) == 0 {
+		return files.SessionSource{}, errors.New(message)
+	}
+	return files.SessionSource{}, errors.New(message + ": " + strings.Join(failures, "; "))
+}
+
+func selectSessionPayload(rootPayloads, workspacePayloads []map[string]any) map[string]any {
+	root := bestPayload(rootPayloads)
+	workspace := matchingWorkspacePayload(root, workspacePayloads)
+	if len(root) == 0 {
+		return cloneMap(workspace)
+	}
+	merged := cloneMap(root)
+	for key, value := range workspace {
+		merged[key] = value
+	}
+	return merged
+}
+
+func bestPayload(payloads []map[string]any) map[string]any {
+	var selected map[string]any
+	bestScore := -1
+	for _, payload := range payloads {
+		score := payloadScore(payload)
+		if score > bestScore {
+			selected = payload
+			bestScore = score
+		}
+	}
+	return cloneMap(selected)
+}
+
+func matchingWorkspacePayload(root map[string]any, payloads []map[string]any) map[string]any {
+	if len(payloads) == 0 {
+		return nil
+	}
+	rootWorkspaceID := strings.TrimSpace(mapString(root, "id"))
+	rootClaims := parseJWTClaims(strings.TrimSpace(mapString(root, "token")))
+	if rootWorkspaceID == "" {
+		rootWorkspaceID = strings.TrimSpace(mapString(rootClaims, "workspace"))
+	}
+	if rootWorkspaceID != "" {
+		for _, payload := range payloads {
+			if strings.TrimSpace(mapString(payload, "id")) == rootWorkspaceID {
+				return cloneMap(payload)
+			}
+		}
+	}
+	if len(payloads) == 1 {
+		return cloneMap(payloads[0])
+	}
+	return cloneMap(bestPayload(payloads))
+}
+
+func payloadScore(payload map[string]any) int {
+	score := 0
+	if strings.TrimSpace(mapString(payload, "token")) != "" {
+		score += 4
+	}
+	if strings.TrimSpace(mapString(payload, "id")) != "" {
+		score += 2
+	}
+	claims := parseJWTClaims(strings.TrimSpace(mapString(payload, "token")))
+	if strings.TrimSpace(mapString(claims, "workspaceUser")) != "" {
+		score++
+	}
+	return score
+}
+
+func cloneMap(input map[string]any) map[string]any {
+	if len(input) == 0 {
+		return map[string]any{}
+	}
+	cloned := make(map[string]any, len(input))
+	for key, value := range input {
+		cloned[key] = value
+	}
+	return cloned
 }

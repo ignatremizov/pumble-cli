@@ -381,7 +381,7 @@ func TestCLIConversationListRejectsInvalidKindLocally(t *testing.T) {
 	}
 }
 
-func TestListConversationsFallsBackWhenUserEnrichmentIsUnavailable(t *testing.T) {
+func TestListConversationsFailsWhenUserEnrichmentIsUnavailable(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -404,24 +404,9 @@ func TestListConversationsFallsBackWhenUserEnrichmentIsUnavailable(t *testing.T)
 		},
 	})
 
-	conversations, err := client.ListConversations(context.Background())
-	if err != nil {
-		t.Fatalf("ListConversations() error = %v, want graceful fallback", err)
-	}
-	if len(conversations) != 2 {
-		t.Fatalf("ListConversations() conversations = %d, want 2", len(conversations))
-	}
-	if len(conversations[1].Participants) != 2 {
-		t.Fatalf("ListConversations() DM participants = %d, want 2", len(conversations[1].Participants))
-	}
-	if conversations[1].ChannelID != "" || conversations[1].ChannelName != "" {
-		t.Fatalf("ListConversations() DM channel-only fields = %#v, want empty channelId/channelName", conversations[1])
-	}
-	if conversations[1].Participants[0].DisplayName != "" || conversations[1].Participants[0].Email != "" {
-		t.Fatalf("ListConversations() participant = %#v, want unlabeled fallback", conversations[1].Participants[0])
-	}
-	if !strings.Contains(conversations[1].DisplayLabel, "u_1") {
-		t.Fatalf("ListConversations() displayLabel = %q, want user ID fallback", conversations[1].DisplayLabel)
+	_, err := client.ListConversations(context.Background())
+	if err == nil {
+		t.Fatal("ListConversations() error = nil, want enrichment failure surfaced")
 	}
 }
 

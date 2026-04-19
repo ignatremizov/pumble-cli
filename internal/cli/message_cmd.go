@@ -433,7 +433,11 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 
 	candidateIDs := currentUserCandidateIDs(conversations)
 	if len(candidateIDs) != 1 {
-		return targeting.ParticipantRef{}, nil
+		return targeting.ParticipantRef{}, coreerrors.New(
+			coreerrors.CodeCLIInvalid,
+			coreerrors.StageResolution,
+			"direct-message-group caller identity is ambiguous; use a recipient set that does not include the caller",
+		)
 	}
 
 	users, err := client.ListUsers(ctx)

@@ -131,6 +131,45 @@ func TestBrowserResolverFallsBackToChromiumStateAndCookies(t *testing.T) {
 	}
 }
 
+func TestBrowserResolverSupportsTokenOnlyFirefoxSource(t *testing.T) {
+	t.Parallel()
+
+	rootDir := t.TempDir()
+	profileDir := filepath.Join(rootDir, "firefox.default")
+	storageDir := filepath.Join(profileDir, "storage", "default", "https+++app.pumble.com", "ls")
+	if err := os.MkdirAll(storageDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll(storageDir) error = %v", err)
+	}
+	stateDB := filepath.Join(storageDir, "data.sqlite")
+	state, err := sql.Open("sqlite", stateDB)
+	if err != nil {
+		t.Fatalf("sql.Open(stateDB) error = %v", err)
+	}
+	if _, err := state.Exec("create table data (value blob)"); err != nil {
+		t.Fatalf("create table data error = %v", err)
+	}
+	token := fakeJWT(map[string]any{"workspace": "ws_123", "workspaceUser": "wu_456"})
+	payload := fixtureStatePayload(t, "browser_state.json", token)
+	if _, err := state.Exec("insert into data (value) values (?)", snappy.Encode(nil, []byte(payload))); err != nil {
+		t.Fatalf("insert state error = %v", err)
+	}
+	_ = state.Close()
+
+	resolver := BrowserResolver{PathProvider: func() (paths.LinuxSessionPaths, error) {
+		return paths.LinuxSessionPaths{FirefoxProfilesRootDirCandidates: []string{rootDir}}, nil
+	}}
+	source, err := resolver.Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if source.AuthToken != token {
+		t.Fatalf("source.AuthToken = %q, want token-only browser source", source.AuthToken)
+	}
+	if source.CookieHeader != "" {
+		t.Fatalf("source.CookieHeader = %q, want empty cookie header", source.CookieHeader)
+	}
+}
+
 func encodeUTF16LEBrowser(value string) []byte {
 	encoded := make([]byte, 0, len(value)*2)
 	for _, r := range value {

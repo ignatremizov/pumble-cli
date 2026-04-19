@@ -106,8 +106,8 @@ func newConfigShowCommand(commandContext *CommandContext) *cobra.Command {
 				return commandFailure(err, output.ModeInspect, nil)
 			}
 
-			credentialSource := output.CredentialSourceValue(result.ActiveCredentialSource)
-			if result.ActiveCredentialSource == "" {
+			credentialSource := output.CredentialSourceValue(result.CredentialSource)
+			if result.CredentialSource == "" {
 				credentialSource = nil
 			}
 

@@ -12,10 +12,11 @@ import (
 
 // EnsureVisibleMessage verifies that one message reference is still visible through the addon API.
 func (client *Client) EnsureVisibleMessage(ctx context.Context, messageRef targeting.MessageReference) error {
-	_, err := client.FetchMessage(ctx, messaging.ChannelSelector{
-		ChannelID:   strings.TrimSpace(messageRef.ChannelID),
-		ChannelName: strings.TrimSpace(messageRef.ChannelName),
-	}, strings.TrimSpace(messageRef.MessageID))
+	selector := messaging.ChannelSelector{ChannelName: strings.TrimSpace(messageRef.ChannelName)}
+	if channelID := strings.TrimSpace(messageRef.ChannelID); channelID != "" {
+		selector = messaging.ChannelSelector{ChannelID: channelID}
+	}
+	_, err := client.FetchMessage(ctx, selector, strings.TrimSpace(messageRef.MessageID))
 	return err
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/files"
+	"github.com/ignat/pumble-cli/internal/core/messaging"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
@@ -25,6 +26,25 @@ func (uploader ThreadReplyUploader) GetChannel(ctx context.Context, channelID, c
 		return discovery.Conversation{}, coreerrors.New(coreerrors.CodeCredentialMissing, coreerrors.StageAuth, "channel-name thread uploads require addon credentials to resolve the visible channel")
 	}
 	return uploader.Addon.GetChannel(ctx, channelID, channelName)
+}
+
+// FetchMessage verifies that the explicit thread root is still visible before upload bytes are transferred.
+func (uploader ThreadReplyUploader) FetchMessage(ctx context.Context, channelID, channelName, messageID string) (files.SourceMessageSnapshot, error) {
+	if uploader.Addon == nil {
+		return files.SourceMessageSnapshot{}, coreerrors.New(coreerrors.CodeCredentialMissing, coreerrors.StageAuth, "thread uploads require addon credentials to verify the visible root message")
+	}
+	selector := messaging.ChannelSelector{ChannelName: strings.TrimSpace(channelName)}
+	if trimmedChannelID := strings.TrimSpace(channelID); trimmedChannelID != "" {
+		selector = messaging.ChannelSelector{ChannelID: trimmedChannelID}
+	}
+	message, err := uploader.Addon.FetchMessage(ctx, selector, messageID)
+	if err != nil {
+		return files.SourceMessageSnapshot{}, err
+	}
+	return files.SourceMessageSnapshot{
+		ID:        message.ID,
+		ChannelID: message.ChannelID,
+	}, nil
 }
 
 // SendThreadReplyUploadedMessage finalizes the inferred thread-reply upload flow.

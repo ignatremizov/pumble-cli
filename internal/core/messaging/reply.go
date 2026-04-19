@@ -56,6 +56,11 @@ func (result ReplyResult) RenderHuman(w io.Writer) error {
 	if _, err := fmt.Fprintf(w, "Text: %s\n", result.Text); err != nil {
 		return err
 	}
+	if result.Preview {
+		if _, err := fmt.Fprintln(w, "No remote mutation performed."); err != nil {
+			return err
+		}
+	}
 	if result.Reply == nil {
 		return nil
 	}

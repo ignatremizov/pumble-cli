@@ -149,7 +149,7 @@ func ResolveCanonicalMessageReference(ctx context.Context, repository interface 
 			},
 		)
 	}
-	if _, err := repository.FetchMessage(ctx, ChannelSelector{ChannelID: resolvedChannelID, ChannelName: resolvedChannelName}, trimmedMessageID); err != nil {
+	if _, err := repository.FetchMessage(ctx, canonicalResolvedChannelSelector(resolvedChannel), trimmedMessageID); err != nil {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
 	}
 	return resolution, *resolution.MessageRef, nil

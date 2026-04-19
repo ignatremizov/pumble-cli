@@ -177,7 +177,7 @@ func (service DirectMessageService) resolveRecipient(ctx context.Context, select
 					map[string]any{"input": input, "inputKind": inputKind},
 				)
 			}
-			return targeting.ResolutionResult{
+			return service.enrichExplicitRecipient(ctx, targeting.ResolutionResult{
 				Input:            input,
 				InputKind:        inputKind,
 				SelectedInput:    input,
@@ -188,7 +188,7 @@ func (service DirectMessageService) resolveRecipient(ctx context.Context, select
 					UserID:       input,
 					DisplayLabel: input,
 				},
-			}, nil
+			})
 		}
 
 		parsed := targeting.Parser{}.ParseTarget(input)
@@ -201,7 +201,7 @@ func (service DirectMessageService) resolveRecipient(ctx context.Context, select
 		if parsed.InputKind == "" {
 			parsed.InputKind = inputKind
 		}
-		return parsed, nil
+		return service.enrichExplicitRecipient(ctx, parsed)
 	}
 
 	parsed := targeting.Parser{}.ParseTarget(input)
@@ -297,6 +297,30 @@ func (service DirectMessageService) resolveRecipient(ctx context.Context, select
 			map[string]any{"input": input},
 		)
 	}
+}
+
+func (service DirectMessageService) enrichExplicitRecipient(ctx context.Context, resolution targeting.ResolutionResult) (targeting.ResolutionResult, error) {
+	if service.Repository == nil || resolution.Status != targeting.StatusResolved || resolution.Selected.Kind != targeting.TargetUser {
+		return resolution, nil
+	}
+	users, listErr := service.Repository.ListUsers(ctx)
+	if listErr == nil {
+		for _, user := range users {
+			switch {
+			case resolution.Selected.UserID != "" && strings.TrimSpace(user.ID) == resolution.Selected.UserID:
+				resolution.Selected.UserID = strings.TrimSpace(user.ID)
+				resolution.Selected.Email = firstNonEmpty(resolution.Selected.Email, strings.TrimSpace(user.Email))
+				resolution.Selected.DisplayLabel = firstNonEmpty(strings.TrimSpace(user.Name), strings.TrimSpace(user.Email), resolution.Selected.UserID)
+				return resolution, nil
+			case resolution.Selected.Email != "" && strings.EqualFold(strings.TrimSpace(user.Email), resolution.Selected.Email):
+				resolution.Selected.UserID = firstNonEmpty(resolution.Selected.UserID, strings.TrimSpace(user.ID))
+				resolution.Selected.Email = strings.TrimSpace(user.Email)
+				resolution.Selected.DisplayLabel = firstNonEmpty(strings.TrimSpace(user.Name), strings.TrimSpace(user.Email), resolution.Selected.UserID)
+				return resolution, nil
+			}
+		}
+	}
+	return resolution, nil
 }
 
 func isExplicitUserID(input string) bool {

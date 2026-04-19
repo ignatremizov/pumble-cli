@@ -105,6 +105,63 @@ func TestNamespaceJSONReturnsSharedEnvelope(t *testing.T) {
 	}
 }
 
+func TestHelpJSONForImplementedLeafReturnsHelpEnvelope(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "message", "send-dm", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Command string         `json:"command"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help message send-dm" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help message send-dm")
+	}
+	if envelope.Data["topic"] != "help message send-dm" {
+		t.Fatalf("data.topic = %v, want %q", envelope.Data["topic"], "help message send-dm")
+	}
+	if envelope.Data["usage"] == nil {
+		t.Fatal("data.usage missing, want concrete help payload")
+	}
+	if _, ok := envelope.Data["status"]; ok {
+		t.Fatalf("data.status = %v, want no placeholder status", envelope.Data["status"])
+	}
+}
+
+func TestLeafHelpFlagWithLeafFlagsReturnsHelpEnvelope(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"message", "send-dm", "--help", "--email", "ann@example.com", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Command string         `json:"command"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help message send-dm" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help message send-dm")
+	}
+}
+
 func TestNewAddonClientPreservesSavedAPIBaseURLUnderFlagOverride(t *testing.T) {
 	t.Parallel()
 
@@ -435,6 +492,64 @@ func TestNamespaceJSONFlagErrorBeforeJSONStillReturnsFailureEnvelope(t *testing.
 	}
 	if errorValue["stage"] != "config" || errorValue["code"] != "cli_invalid" {
 		t.Fatalf("error = %#v, want cli_invalid/config", errorValue)
+	}
+}
+
+func TestNamespaceJSONFlagErrorStillInfersConcreteLeaf(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"message", "--bogus-flag", "send-dm", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "message send-dm" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "message send-dm")
+	}
+}
+
+func TestThreadGetRejectsExplicitZeroLimit(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"thread", "get", "--channel-id", "c_123", "--message-id", "m_root", "--limit", "0", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string         `json:"command"`
+		Error   map[string]any `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "thread get" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "thread get")
+	}
+	if envelope.Error["stage"] != "config" {
+		t.Fatalf("error.stage = %v, want %q", envelope.Error["stage"], "config")
 	}
 }
 

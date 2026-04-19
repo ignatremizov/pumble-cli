@@ -28,11 +28,11 @@ type ConfigInitInput struct {
 
 // ConfigInitResult reports the saved local profile location and visible settings.
 type ConfigInitResult struct {
-	ConfigDir            string `json:"configDir"`
-	ProfilePath          string `json:"profilePath"`
-	APIBaseURL           string `json:"apiBaseURL"`
-	WorkspaceLabel       string `json:"workspaceLabel,omitempty"`
-	SavedCredentialReady bool   `json:"savedCredentialReady"`
+	ConfigDir              string `json:"configDir"`
+	ProfilePath            string `json:"profilePath"`
+	APIBaseURL             string `json:"apiBaseURL"`
+	WorkspaceLabel         string `json:"workspaceLabel,omitempty"`
+	SavedCredentialPresent bool   `json:"savedCredentialPresent"`
 }
 
 // RenderHuman renders one config init result in human-readable form.
@@ -44,7 +44,7 @@ func (result ConfigInitResult) RenderHuman(w io.Writer) error {
 		result.ProfilePath,
 		result.APIBaseURL,
 		renderOptionalString(result.WorkspaceLabel),
-		result.SavedCredentialReady,
+		result.SavedCredentialPresent,
 	)
 	return err
 }
@@ -80,11 +80,11 @@ func (command ConfigInitCommand) Execute(ctx context.Context, input ConfigInitIn
 	}
 
 	return ConfigInitResult{
-		ConfigDir:            command.Store.Dir(),
-		ProfilePath:          command.Store.ProfilePath(),
-		APIBaseURL:           savedProfile.APIBaseURL,
-		WorkspaceLabel:       savedProfile.WorkspaceLabel,
-		SavedCredentialReady: strings.TrimSpace(savedProfile.SavedAPIKey) != "",
+		ConfigDir:              command.Store.Dir(),
+		ProfilePath:            command.Store.ProfilePath(),
+		APIBaseURL:             savedProfile.APIBaseURL,
+		WorkspaceLabel:         savedProfile.WorkspaceLabel,
+		SavedCredentialPresent: strings.TrimSpace(savedProfile.SavedAPIKey) != "",
 	}, nil
 }
 
@@ -95,7 +95,7 @@ type ConfigShowResult struct {
 	APIBaseURL             string `json:"apiBaseURL"`
 	WorkspaceLabel         string `json:"workspaceLabel,omitempty"`
 	SavedCredentialPresent bool   `json:"savedCredentialPresent"`
-	ActiveCredentialSource string `json:"activeCredentialSource,omitempty"`
+	CredentialSource       string `json:"credentialSource,omitempty"`
 }
 
 // RenderHuman renders one config show result in human-readable form.
@@ -108,7 +108,7 @@ func (result ConfigShowResult) RenderHuman(w io.Writer) error {
 		result.APIBaseURL,
 		renderOptionalString(result.WorkspaceLabel),
 		result.SavedCredentialPresent,
-		renderOptionalString(result.ActiveCredentialSource),
+		renderOptionalString(result.CredentialSource),
 	)
 	return err
 }
@@ -140,13 +140,13 @@ func (command ConfigShowCommand) Execute(ctx context.Context) (ConfigShowResult,
 		result.WorkspaceLabel = profile.WorkspaceLabel
 		result.SavedCredentialPresent = strings.TrimSpace(profile.SavedAPIKey) != ""
 		if result.SavedCredentialPresent && !command.Selector.EnvAPIKeySet {
-			result.ActiveCredentialSource = string(CredentialSourceSaved)
+			result.CredentialSource = string(CredentialSourceSaved)
 		}
 	}
 
 	selected, err := command.Selector.Select(ctx)
 	if err == nil {
-		result.ActiveCredentialSource = string(selected.Source.Kind)
+		result.CredentialSource = string(selected.Source.Kind)
 		if selected.Profile != nil {
 			result.APIBaseURL = selected.Profile.APIBaseURL
 			result.WorkspaceLabel = selected.Profile.WorkspaceLabel
@@ -159,6 +159,8 @@ func (command ConfigShowCommand) Execute(ctx context.Context) (ConfigShowResult,
 
 // ConfigValidateResult reports local credential-selection validation and request readiness.
 type ConfigValidateResult struct {
+	ConfigDir             string `json:"configDir,omitempty"`
+	ProfilePath           string `json:"profilePath,omitempty"`
 	Valid                 bool   `json:"valid"`
 	CredentialSource      string `json:"credentialSource"`
 	APIBaseURL            string `json:"apiBaseURL"`
@@ -230,11 +232,27 @@ func (command ConfigValidateCommand) Execute(ctx context.Context) (ConfigValidat
 
 	return ConfigValidateResult{
 		Valid:                 valid,
+		ConfigDir:             command.storeDir(),
+		ProfilePath:           command.profilePath(),
 		CredentialSource:      string(credentials.Source.Kind),
 		APIBaseURL:            resolvedBaseURL,
 		WorkspaceLabel:        workspaceLabel,
 		SavedCredentialUsable: savedCredentialUsable,
 	}, credentials.Source.Kind, nil
+}
+
+func (command ConfigValidateCommand) storeDir() string {
+	if command.Store == nil {
+		return ""
+	}
+	return command.Store.Dir()
+}
+
+func (command ConfigValidateCommand) profilePath() string {
+	if command.Store == nil {
+		return ""
+	}
+	return command.Store.ProfilePath()
 }
 
 // ReadAPIKeyInput reads one line of API-key input for config init.

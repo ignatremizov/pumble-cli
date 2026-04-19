@@ -30,7 +30,10 @@ type getChannelResponse struct {
 
 // ListConversations returns visible channels, direct messages, and DM groups.
 func (client *Client) ListConversations(ctx context.Context) ([]discovery.Conversation, error) {
-	usersByID := client.listUsersByIDBestEffort(ctx)
+	usersByID, err := client.listUsersByID(ctx)
+	if err != nil {
+		return nil, err
+	}
 
 	request, err := client.NewRequest(ctx, http.MethodGet, "/listChannels", nil, nil)
 	if err != nil {
@@ -49,10 +52,10 @@ func (client *Client) ListConversations(ctx context.Context) ([]discovery.Conver
 	return conversations, nil
 }
 
-func (client *Client) listUsersByIDBestEffort(ctx context.Context) map[string]discovery.User {
+func (client *Client) listUsersByID(ctx context.Context) (map[string]discovery.User, error) {
 	users, err := client.ListUsers(ctx)
 	if err != nil {
-		return map[string]discovery.User{}
+		return nil, err
 	}
 
 	usersByID := make(map[string]discovery.User, len(users))
@@ -62,7 +65,7 @@ func (client *Client) listUsersByIDBestEffort(ctx context.Context) map[string]di
 		}
 		usersByID[user.ID] = user
 	}
-	return usersByID
+	return usersByID, nil
 }
 
 // GetChannel resolves one visible channel by exact ID or name.

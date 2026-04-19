@@ -67,6 +67,9 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 		}
 		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to move downloaded file into place", err)
 	}
+	if err := os.Remove(tempPath); err != nil {
+		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to clean temporary downloaded file", err)
+	}
 	success = true
 	return nil
 }

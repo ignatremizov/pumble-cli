@@ -22,7 +22,6 @@ import (
 // Execute builds and runs the CLI root command, then returns the exit code.
 func Execute(ctx context.Context, args []string, streams IOStreams) int {
 	root, options := NewRootCommand(ctx, streams)
-	args = rewriteHelpArgs(root, args)
 	jsonIntent := hasJSONIntent(root, args)
 	options.APIKeyProvided = hasAPIKeyIntent(root, args)
 	commandID := requestedCommandID(root, args)
@@ -70,16 +69,24 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 	root.SetContext(ctx)
 	root.SetOut(streams.Out)
 	root.SetErr(streams.ErrOut)
+	defaultHelpFunc := root.HelpFunc()
+	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		if options.JSON {
+			_ = writeHelpEnvelope(streams.Out, helpCommandID(commandIDForCommand(root, cmd)), output.ModeInspect, cmd)
+			return
+		}
+		defaultHelpFunc(cmd, args)
+	})
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		if !options.Help {
 			return nil
 		}
 		if options.JSON {
-			if err := writePlaceholderEnvelope(
+			if err := writeHelpEnvelope(
 				streams.Out,
 				helpCommandID(commandIDForCommand(root, cmd)),
 				output.ModeInspect,
-				cmd.Commands(),
+				cmd,
 			); err != nil {
 				return err
 			}
@@ -150,16 +157,33 @@ func newHelpCommand(root *cobra.Command, commandContext *CommandContext) *cobra.
 				)
 			}
 			if commandContext.Options.JSON {
-				return writePlaceholderEnvelope(
+				return writeHelpEnvelope(
 					commandContext.Streams.Out,
 					helpCommandID(targetCommandID),
 					output.ModeInspect,
-					targetCommand.Commands(),
+					targetCommand,
 				)
 			}
 			return targetCommand.Help()
 		},
 	}
+}
+
+func writeHelpEnvelope(w interface{ Write([]byte) (int, error) }, command string, mode output.Mode, target *cobra.Command) error {
+	payload := map[string]any{
+		"topic":                command,
+		"usage":                target.UseLine(),
+		"short":                target.Short,
+		"availableSubcommands": visibleCommandNames(target.Commands()),
+	}
+	envelope := output.SuccessEnvelope(command, mode, nil, nil, payload)
+	raw, err := output.MarshalJSONBytes(envelope)
+	if err != nil {
+		return err
+	}
+	raw = append(raw, '\n')
+	_, err = w.Write(raw)
+	return err
 }
 
 func writePlaceholderEnvelope(w interface{ Write([]byte) (int, error) }, command string, mode output.Mode, subcommands []*cobra.Command) error {
@@ -228,10 +252,8 @@ func inferExactCommand(root *cobra.Command, args []string) (*cobra.Command, stri
 		if strings.HasPrefix(arg, "-") {
 			known, consumesValue := classifyFlagForCommand(current, arg)
 			if !known {
-				if len(commandPath) == 0 {
-					if fallbackCommand, fallbackCommandID, ok := inferFallbackCommand(root, args[index+1:]); ok {
-						return fallbackCommand, fallbackCommandID, false
-					}
+				if fallbackCommand, fallbackCommandID, ok := inferFallbackCommand(current, args[index+1:], commandPath); ok {
+					return fallbackCommand, fallbackCommandID, false
 				}
 				break
 			}
@@ -265,15 +287,16 @@ func inferExactCommand(root *cobra.Command, args []string) (*cobra.Command, stri
 	return current, strings.Join(commandPath, " "), true
 }
 
-func inferFallbackCommand(root *cobra.Command, args []string) (*cobra.Command, string, bool) {
-	command, commandID, exact := inferExactCommand(root, args)
+func inferFallbackCommand(current *cobra.Command, args []string, commandPath []string) (*cobra.Command, string, bool) {
+	command, suffix, exact := inferExactCommand(current, args)
 	if !exact {
 		return nil, "", false
 	}
-	if command == nil || command == root {
+	if command == nil || command == current {
 		return nil, "", false
 	}
-	return command, commandID, true
+	fullPath := append(append([]string(nil), commandPath...), strings.Fields(suffix)...)
+	return command, strings.Join(fullPath, " "), true
 }
 
 func inferExplicitHelpCommandID(root *cobra.Command, args []string) (string, bool) {
@@ -328,47 +351,6 @@ func inferHelpFlagCommandID(root *cobra.Command, args []string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-func rewriteHelpArgs(root *cobra.Command, args []string) []string {
-	commandID, ok := inferHelpFlagCommandID(root, args)
-	if !ok {
-		return args
-	}
-	rewritten := make([]string, 0, len(args)+4)
-	current := root
-	helpInserted := false
-	for index := 0; index < len(args); index++ {
-		arg := args[index]
-		if arg == "--" {
-			break
-		}
-		if strings.HasPrefix(arg, "-") {
-			flagName, hasInlineValue := parseFlagName(arg)
-			if flagName == "help" || flagName == "h" {
-				helpInserted = true
-				continue
-			}
-			rewritten = append(rewritten, arg)
-			if known, consumesValue := classifyFlagForCommand(current, arg); known && consumesValue && !hasInlineValue && index+1 < len(args) {
-				index++
-				rewritten = append(rewritten, args[index])
-			}
-			continue
-		}
-		if next := childCommand(current, arg); next != nil {
-			current = next
-			continue
-		}
-	}
-	if !helpInserted {
-		return args
-	}
-	rewritten = append(rewritten, "help")
-	if commandID != "" && commandID != root.Name() {
-		rewritten = append(rewritten, strings.Split(commandID, " ")...)
-	}
-	return rewritten
 }
 
 func helpCommandID(targetCommandID string) string {

@@ -86,6 +86,10 @@ func (stubThreadUploadRepository) GetChannel(context.Context, string, string) (d
 	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
 }
 
+func (stubThreadUploadRepository) FetchMessage(context.Context, string, string, string) (files.SourceMessageSnapshot, error) {
+	return files.SourceMessageSnapshot{ID: "m_root", ChannelID: "c_123"}, nil
+}
+
 func (stubThreadUploadRepository) GetUploadToken(context.Context, files.SessionSource, files.LocalInput) (string, error) {
 	return "upload-token", nil
 }

@@ -77,8 +77,8 @@ func TestServiceGetPreservesUpstreamReplyOrder(t *testing.T) {
 			TimestampMilli: 20,
 		},
 		replies: []messaging.SourceMessage{
-			{ID: "m_reply_2", ChannelID: "c_123", Author: "u_2", Text: "second", TimestampMilli: 40},
-			{ID: "m_reply_1", ChannelID: "c_123", Author: "u_1", Text: "first", TimestampMilli: 30},
+			{ID: "m_reply_2", ChannelID: "c_123", Author: "u_2", Text: "second", TimestampMilli: 40, ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
+			{ID: "m_reply_1", ChannelID: "c_123", Author: "u_1", Text: "first", TimestampMilli: 30, ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
 		},
 	}
 
@@ -115,6 +115,40 @@ func TestServiceGetPreservesUpstreamReplyOrder(t *testing.T) {
 	if view.Replies[0].Ref.ThreadRootMessageID != "m_root" {
 		t.Fatalf("threadRootMessageId = %q, want %q", view.Replies[0].Ref.ThreadRootMessageID, "m_root")
 	}
+}
+
+func TestServiceGetRejectsReplyWithMismatchedRoot(t *testing.T) {
+	t.Parallel()
+
+	service := threads.Service{
+		Repository: &stubRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+			},
+			root: messaging.SourceMessage{
+				ID:        "m_root",
+				ChannelID: "c_123",
+				Text:      "root",
+			},
+			replies: []messaging.SourceMessage{{
+				ID:              "m_reply_1",
+				ChannelID:       "c_123",
+				Text:            "reply",
+				ThreadReplyInfo: map[string]any{"threadRootId": "m_other"},
+			}},
+		},
+	}
+
+	_, err := service.Get(context.Background(), threads.GetRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_root",
+	})
+	if err == nil {
+		t.Fatal("Get() error = nil, want mismatched root rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
 }
 
 func TestServiceGetRejectsReplyMessageAsThreadRoot(t *testing.T) {

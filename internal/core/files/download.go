@@ -105,7 +105,7 @@ func (service DownloadService) Download(ctx context.Context, request DownloadReq
 	}
 	sessionSource, err := service.SessionResolver.ResolveDownloadSource(ctx)
 	if err != nil {
-		return DownloadResult{}, nil, coreerrors.Wrap(coreerrors.CodeCredentialMissing, coreerrors.StageDownload, err.Error(), err)
+		return DownloadResult{}, nil, coreerrors.Wrap(coreerrors.CodeCredentialMissing, coreerrors.StageAuth, err.Error(), err)
 	}
 
 	if err := service.Downloader.Download(ctx, fileRef.Path, sessionSource.CookieHeader, outputPath); err != nil {

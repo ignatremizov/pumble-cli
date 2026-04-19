@@ -14,6 +14,7 @@ import (
 type ThreadReplyUploadRepository interface {
 	SharedUploadRepository
 	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
+	FetchMessage(ctx context.Context, channelID, channelName, messageID string) (SourceMessageSnapshot, error)
 	SendThreadReplyUploadedMessage(ctx context.Context, source SessionSource, messageRef targeting.MessageReference, text string, file Reference) (targeting.MessageReference, error)
 }
 
@@ -128,5 +129,9 @@ func resolveCanonicalThreadReplyTarget(
 			map[string]any{"messageId": trimmedMessageID, "channelId": resolvedChannelID, "channel": resolvedChannelName},
 		)
 	}
-	return *resolution.MessageRef, nil
+	messageRef := *resolution.MessageRef
+	if _, err := repository.FetchMessage(ctx, messageRef.ChannelID, messageRef.ChannelName, messageRef.MessageID); err != nil {
+		return targeting.MessageReference{}, err
+	}
+	return messageRef, nil
 }

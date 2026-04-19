@@ -18,12 +18,14 @@ func TestCLIMessageReplyReturnsConcreteCommandIdentifier(t *testing.T) {
 	t.Parallel()
 
 	var replyBody map[string]any
+	var fetchMessageQuery string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/getChannel":
 			_, _ = w.Write([]byte(`{"channel":{"id":"c_123","name":"bot","channelType":"PUBLIC"}}`))
 			return
 		case "/fetchMessage":
+			fetchMessageQuery = r.URL.RawQuery
 			_, _ = w.Write([]byte(`{"id":"m_root","channelId":"c_123","text":"root"}`))
 			return
 		case "/sendReply":
@@ -69,6 +71,9 @@ func TestCLIMessageReplyReturnsConcreteCommandIdentifier(t *testing.T) {
 	if got := replyBody["text"]; got != "ship it" {
 		t.Fatalf("reply body text = %#v, want %q", got, "ship it")
 	}
+	if fetchMessageQuery != "channelId=c_123&messageId=m_root" {
+		t.Fatalf("fetchMessage query = %q, want canonical channelId/messageId", fetchMessageQuery)
+	}
 
 	var envelope struct {
 		Command string `json:"command"`
@@ -104,11 +109,13 @@ func TestCLIMessageReplyReturnsConcreteCommandIdentifier(t *testing.T) {
 func TestCLIReactionRemovePreviewReturnsConcreteCommandIdentifier(t *testing.T) {
 	t.Parallel()
 
+	var fetchMessageQuery string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/getChannel":
 			_, _ = w.Write([]byte(`{"channel":{"id":"c_123","name":"bot","channelType":"PUBLIC"}}`))
 		case "/fetchMessage":
+			fetchMessageQuery = r.URL.RawQuery
 			_, _ = w.Write([]byte(`{"id":"m_123","channelId":"c_123","text":"root"}`))
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
@@ -166,5 +173,8 @@ func TestCLIReactionRemovePreviewReturnsConcreteCommandIdentifier(t *testing.T) 
 	}
 	if envelope.Data.Message.MessageID != "m_123" || envelope.Data.Message.ChannelID != "c_123" {
 		t.Fatalf("message = %#v, want explicit message reference", envelope.Data.Message)
+	}
+	if fetchMessageQuery != "channelId=c_123&messageId=m_123" {
+		t.Fatalf("fetchMessage query = %q, want canonical channelId/messageId", fetchMessageQuery)
 	}
 }

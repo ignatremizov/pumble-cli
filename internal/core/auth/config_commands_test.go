@@ -56,8 +56,8 @@ func TestConfigInitCommandSavesTrimmedProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	if !result.SavedCredentialReady {
-		t.Fatal("SavedCredentialReady = false, want true")
+	if !result.SavedCredentialPresent {
+		t.Fatal("SavedCredentialPresent = false, want true")
 	}
 	if result.WorkspaceLabel != "primary" {
 		t.Fatalf("WorkspaceLabel = %q, want %q", result.WorkspaceLabel, "primary")
@@ -96,8 +96,8 @@ func TestConfigShowCommandReportsEnvironmentOverrideAsActiveSource(t *testing.T)
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	if result.ActiveCredentialSource != "env" {
-		t.Fatalf("ActiveCredentialSource = %q, want %q", result.ActiveCredentialSource, "env")
+	if result.CredentialSource != "env" {
+		t.Fatalf("CredentialSource = %q, want %q", result.CredentialSource, "env")
 	}
 	if !result.SavedCredentialPresent {
 		t.Fatal("SavedCredentialPresent = false, want true")
@@ -136,8 +136,8 @@ func TestConfigShowCommandReturnsEmptyStateWhenProfileIsMissing(t *testing.T) {
 	if result.SavedCredentialPresent {
 		t.Fatal("SavedCredentialPresent = true, want false")
 	}
-	if result.ActiveCredentialSource != "" {
-		t.Fatalf("ActiveCredentialSource = %q, want empty", result.ActiveCredentialSource)
+	if result.CredentialSource != "" {
+		t.Fatalf("CredentialSource = %q, want empty", result.CredentialSource)
 	}
 }
 
@@ -193,8 +193,8 @@ func TestConfigShowCommandExplicitEmptyOverrideDoesNotReportSavedAsActive(t *tes
 	if !result.SavedCredentialPresent {
 		t.Fatal("SavedCredentialPresent = false, want true")
 	}
-	if result.ActiveCredentialSource != "" {
-		t.Fatalf("ActiveCredentialSource = %q, want empty", result.ActiveCredentialSource)
+	if result.CredentialSource != "" {
+		t.Fatalf("CredentialSource = %q, want empty", result.CredentialSource)
 	}
 }
 

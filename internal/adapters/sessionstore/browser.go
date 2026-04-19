@@ -71,25 +71,19 @@ func resolveChromiumProfile(cookieDB string) (files.SessionSource, error) {
 		return files.SessionSource{}, errors.New("chromium cookie database path is empty")
 	}
 	stateDir := filepath.Join(filepath.Dir(cookieDB), "Local Storage", "leveldb")
-	state, err := loadChromiumState(stateDir)
-	if err != nil {
-		return files.SessionSource{}, err
-	}
-	cookieHeader, err := loadSQLiteCookieHeader(cookieDB, "files.pumble.com", "cookies")
-	if err != nil {
-		return files.SessionSource{}, err
-	}
+	state, stateErr := loadChromiumState(stateDir)
+	cookieHeader, cookieErr := loadSQLiteCookieHeader(cookieDB, "files.pumble.com", "cookies")
 
 	authToken := strings.TrimSpace(mapString(state, "token"))
 	claims := parseJWTClaims(authToken)
-	return files.SessionSource{
+	return finalizeSessionSource(files.SessionSource{
 		Kind:            "browser",
 		StoreType:       "chromium-leveldb",
 		AuthToken:       authToken,
-		CookieHeader:    cookieHeader,
+		CookieHeader:    strings.TrimSpace(cookieHeader),
 		WorkspaceID:     firstNonEmpty(mapString(state, "id"), mapString(claims, "workspace")),
 		WorkspaceUserID: strings.TrimSpace(mapString(claims, "workspaceUser")),
-	}, nil
+	}, "chromium browser profile did not contain auth token or cookies", stateErr, cookieErr)
 }
 
 func loadChromiumState(leveldbDir string) (map[string]any, error) {
@@ -108,7 +102,8 @@ func loadChromiumState(leveldbDir string) (map[string]any, error) {
 	iter := db.NewIterator(nil, nil)
 	defer iter.Release()
 
-	merged := make(map[string]any)
+	rootPayloads := make([]map[string]any, 0, 2)
+	workspacePayloads := make([]map[string]any, 0, 4)
 	for iter.Next() {
 		key := string(iter.Key())
 		if !strings.HasPrefix(key, "_https://app.pumble.com") {
@@ -118,13 +113,19 @@ func loadChromiumState(leveldbDir string) (map[string]any, error) {
 		if err != nil {
 			continue
 		}
-		for name, value := range payload {
-			merged[name] = value
+		switch {
+		case strings.Contains(key, "persist:pmbl-root"):
+			rootPayloads = append(rootPayloads, payload)
+		case strings.Contains(key, "wspace_"):
+			workspacePayloads = append(workspacePayloads, payload)
+		default:
+			rootPayloads = append(rootPayloads, payload)
 		}
 	}
 	if err := iter.Error(); err != nil {
 		return nil, err
 	}
+	merged := selectSessionPayload(rootPayloads, workspacePayloads)
 	if len(merged) == 0 {
 		return nil, errors.New("no Chromium local-storage session state found")
 	}

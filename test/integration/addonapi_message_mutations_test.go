@@ -114,11 +114,13 @@ func TestAddonClientDeleteMessageRemoteFailureStaysStructured(t *testing.T) {
 func TestCLIMessageDeletePreviewReturnsConcreteCommandIdentifier(t *testing.T) {
 	t.Parallel()
 
+	var fetchMessageQuery string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/getChannel":
 			_, _ = w.Write([]byte(`{"channel":{"id":"c_123","name":"bot","channelType":"PUBLIC"}}`))
 		case "/fetchMessage":
+			fetchMessageQuery = r.URL.RawQuery
 			_, _ = w.Write([]byte(`{"id":"m_123","channelId":"c_123","text":"root"}`))
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
@@ -167,5 +169,8 @@ func TestCLIMessageDeletePreviewReturnsConcreteCommandIdentifier(t *testing.T) {
 	}
 	if envelope.Data.Message.MessageID != "m_123" || envelope.Data.Message.ChannelID != "c_123" {
 		t.Fatalf("message = %#v, want explicit message ref", envelope.Data.Message)
+	}
+	if fetchMessageQuery != "channelId=c_123&messageId=m_123" {
+		t.Fatalf("fetchMessage query = %q, want canonical channelId/messageId", fetchMessageQuery)
 	}
 }

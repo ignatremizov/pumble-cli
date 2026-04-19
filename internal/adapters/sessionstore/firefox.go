@@ -13,25 +13,19 @@ func resolveFirefoxProfile(profile string) (files.SessionSource, error) {
 	statePath := filepath.Join(profile, "storage", "default", "https+++app.pumble.com", "ls", "data.sqlite")
 	cookiePath := filepath.Join(profile, "cookies.sqlite")
 
-	state, err := loadFirefoxState(statePath)
-	if err != nil {
-		return files.SessionSource{}, err
-	}
-	cookieHeader, err := loadSQLiteCookieHeader(cookiePath, "files.pumble.com", "moz_cookies")
-	if err != nil {
-		return files.SessionSource{}, err
-	}
+	state, stateErr := loadFirefoxState(statePath)
+	cookieHeader, cookieErr := loadSQLiteCookieHeader(cookiePath, "files.pumble.com", "moz_cookies")
 
 	authToken := strings.TrimSpace(mapString(state, "token"))
 	claims := parseJWTClaims(authToken)
-	return files.SessionSource{
+	return finalizeSessionSource(files.SessionSource{
 		Kind:            "browser",
 		StoreType:       "firefox-local-storage",
 		AuthToken:       authToken,
-		CookieHeader:    cookieHeader,
+		CookieHeader:    strings.TrimSpace(cookieHeader),
 		WorkspaceID:     firstNonEmpty(mapString(state, "id"), mapString(claims, "workspace")),
 		WorkspaceUserID: strings.TrimSpace(mapString(claims, "workspaceUser")),
-	}, nil
+	}, "firefox browser profile did not contain auth token or cookies", stateErr, cookieErr)
 }
 
 func loadFirefoxState(dbPath string) (map[string]any, error) {
@@ -53,7 +47,7 @@ func loadFirefoxState(dbPath string) (map[string]any, error) {
 	}
 	defer func() { _ = rows.Close() }()
 
-	merged := make(map[string]any)
+	payloads := make([]map[string]any, 0, 4)
 	for rows.Next() {
 		var raw []byte
 		if err := rows.Scan(&raw); err != nil {
@@ -63,13 +57,12 @@ func loadFirefoxState(dbPath string) (map[string]any, error) {
 		if err != nil {
 			continue
 		}
-		for name, value := range payload {
-			merged[name] = value
-		}
+		payloads = append(payloads, payload)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	merged := selectSessionPayload(payloads, nil)
 	if len(merged) == 0 {
 		return nil, errors.New("no Firefox local-storage session state found")
 	}

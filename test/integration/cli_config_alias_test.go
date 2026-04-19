@@ -47,8 +47,8 @@ func TestConfigAndAliasLifecycleJSON(t *testing.T) {
 
 	showEnvelope := run("--config-dir", configDir, "config", "show", "--json")
 	showData := showEnvelope["data"].(map[string]any)
-	if showData["activeCredentialSource"] != "saved" {
-		t.Fatalf("activeCredentialSource = %v, want %q", showData["activeCredentialSource"], "saved")
+	if showData["credentialSource"] != "saved" {
+		t.Fatalf("credentialSource = %v, want %q", showData["credentialSource"], "saved")
 	}
 
 	validateEnvelope := run("--config-dir", configDir, "--api-key", "env-key", "config", "validate", "--json")
@@ -184,8 +184,8 @@ func TestConfigShowJSONUsesEnvelopeCredentialSourceWhenKnown(t *testing.T) {
 		t.Fatalf("credentialSource = %v, want %q", envelope["credentialSource"], "env")
 	}
 	data := envelope["data"].(map[string]any)
-	if data["activeCredentialSource"] != "env" {
-		t.Fatalf("activeCredentialSource = %v, want %q", data["activeCredentialSource"], "env")
+	if data["credentialSource"] != "env" {
+		t.Fatalf("credentialSource = %v, want %q", data["credentialSource"], "env")
 	}
 }
 
@@ -385,7 +385,7 @@ func TestConfigShowJSONExplicitEmptyAPIKeyDoesNotReportSavedAsActive(t *testing.
 	if showData["savedCredentialPresent"] != true {
 		t.Fatalf("savedCredentialPresent = %v, want true", showData["savedCredentialPresent"])
 	}
-	if value, ok := showData["activeCredentialSource"]; ok && value != "" {
-		t.Fatalf("activeCredentialSource = %v, want empty/omitted", value)
+	if value, ok := showData["credentialSource"]; ok && value != "" {
+		t.Fatalf("credentialSource = %v, want empty/omitted", value)
 	}
 }

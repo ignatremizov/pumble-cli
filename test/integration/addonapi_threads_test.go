@@ -76,7 +76,7 @@ func TestCLIThreadGetReturnsConcreteCommandIdentifier(t *testing.T) {
 		case "/fetchMessage":
 			_, _ = w.Write([]byte(`{"id":"m_root","channelId":"c_123","author":"u_1","text":"root","timestampMilli":20}`))
 		case "/fetchThreadReplies":
-			_, _ = w.Write([]byte(`[{"id":"m_reply","channelId":"c_123","author":"u_1","text":"reply","timestampMilli":30}]`))
+			_, _ = w.Write([]byte(`[{"id":"m_reply","channelId":"c_123","author":"u_1","text":"reply","timestampMilli":30,"threadReplyInfo":{"threadRootId":"m_root"}}]`))
 		case "/listUsers":
 			_, _ = w.Write([]byte(`[{"id":"u_1","email":"ann@example.com","name":"Ann Morrison"}]`))
 		default:

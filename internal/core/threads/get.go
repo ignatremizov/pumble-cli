@@ -126,8 +126,20 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 	replyViews := make([]messaging.InspectedMessage, 0, len(replies))
 	for _, reply := range replies {
 		replyView := messaging.ShapeInspectedMessage(reply, channelContext, authorDisplays[reply.Author])
+		replyRootID := strings.TrimSpace(replyView.Ref.ThreadRootMessageID)
+		switch {
+		case replyRootID == "":
+			return View{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "thread reply is missing a thread root reference"),
+				map[string]any{"messageId": replyView.Ref.MessageID},
+			)
+		case replyRootID != rootView.Ref.MessageID:
+			return View{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "thread reply root does not match the requested thread"),
+				map[string]any{"messageId": replyView.Ref.MessageID, "threadRootMessageId": replyRootID, "requestedRootMessageId": rootView.Ref.MessageID},
+			)
+		}
 		replyView.Ref.ConversationKind = "thread_reply"
-		replyView.Ref.ThreadRootMessageID = rootView.Ref.MessageID
 		replyViews = append(replyViews, replyView)
 	}
 
