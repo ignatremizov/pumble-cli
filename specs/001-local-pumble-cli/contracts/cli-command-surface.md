@@ -432,8 +432,8 @@ Uploads one local file and sends it into one supported target.
 | `2` | Local validation or configuration failure |
 | `3` | Authentication or session-source failure |
 | `4` | Resolution failure, ambiguity, not found, or inaccessible target/reference |
-| `5` | Remote API or remote action failure |
-| `6` | Local filesystem or file-transfer stage failure |
+| `5` | Remote API failure or remote file-transfer stage failure |
+| `6` | Local filesystem failure |
 
 ## Human-readable output contract
 

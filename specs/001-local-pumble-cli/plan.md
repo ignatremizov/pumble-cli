@@ -8,7 +8,7 @@
 Build a single-binary Go CLI that talks directly to two Pumble-owned integration surfaces:
 
 - the documented addon `ApiKey` API for configuration validation, discovery, direct messaging, channel messaging, channel history/search, thread inspection, replies, reactions, and single-message edit/delete
-- the separately validated session-backed web/file-transfer flow for file download and upload
+- the separately validated session-backed web/file-transfer flow for upload, plus the same session-backed auth split for implemented file download behavior
 
 The design keeps one saved local profile, deterministic alias resolution, explicit message and file references, preview-first messaging-mutation workflows, and stable `--json` output. Existing Python scripts under `/scripts` remain prototype and validation tooling only; they inform adapter behavior but are not part of the production runtime stack.
 

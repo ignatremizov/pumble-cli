@@ -1,6 +1,8 @@
 {
   "surface": "session-backed-transfer",
   "status": "partial-live-capture",
+  "sessionSource": "desktop",
+  "storeType": "electron-leveldb",
   "fixtures": [
     "get_upload_token_live.json",
     "upload_files_live.json",
@@ -8,5 +10,5 @@
     "channel_draft_live.json",
     "channel_message_live.json"
   ],
-  "notes": "These redacted captures ground the validated channel-upload flow. get_upload_token_live.json is a separate precursor token-acquisition capture from Demo2; the remaining channel-upload fixtures come from one coherent Demo3 run. Thread-reply and direct-message final-send payloads remain inferred and are not yet represented by live captures."
+  "notes": "These redacted captures ground the validated channel-upload flow. get_upload_token_live.json is a separate precursor token-acquisition capture from Demo2; the remaining channel-upload fixtures come from one coherent Demo3 run. Thread-reply and direct-message final-send payloads remain inferred and are not yet represented by live captures. File download was validated during implementation/probing but is not yet represented by a redacted live capture in-tree."
 }

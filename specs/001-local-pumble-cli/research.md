@@ -50,7 +50,7 @@
   - Separate adapters make it easier to render actionable auth/session errors.
 - **Resulting capability split**:
   - **Addon API**: config validation, discovery, DM send, channel send, history/search, thread inspection, reply, reactions, edit/delete
-  - **Session-backed flow**: file download, upload token, upload bytes, finalize upload, and message send with attachment
+  - **Session-backed flow**: implemented file download plus upload token, upload bytes, finalize upload, and message send with attachment; only the upload side is currently grounded by in-tree live captures
 - **Alternatives considered**:
   - A single generic “Pumble client”. Rejected because it would blur auth rules and complicate testing.
 

@@ -132,6 +132,7 @@ When implementing any task slice:
 - `message history` and `message search` are intentionally channel-scoped only in v1. Do not imply DM history/search or workspace-wide search.
 - Discovery and inspection outputs are visibility-scoped. They reflect only the subset exposed to the configured API key and must preserve explicit message and file references rather than opaque local handles.
 - Real redacted live captures now exist under `test/fixtures/addonapi/` and `test/fixtures/sessionapi/`; keep future adapter and contract tests aligned with those captures and update the manifests when new ones land.
+- The current session-transfer fixtures ground the upload path only. File download behavior was validated during implementation/probing, but there is not yet a matching redacted live download capture in-tree; do not overstate that provenance in contracts or docs.
 
 ## Preferred structure
 

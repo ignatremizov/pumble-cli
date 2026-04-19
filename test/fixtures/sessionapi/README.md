@@ -28,6 +28,8 @@ The `get_upload_token_live.json` capture is intentionally preserved as a nearby 
 
 Thread-reply and direct-message final-send payloads are still inferred from the web app flow and are not yet represented by live captures in-tree.
 
+There is not yet a redacted live file-download capture in-tree. Download support was validated during implementation/probing, but the current fixture set grounds only the upload side of the session-backed transfer flow.
+
 When additional live captures land, add them here only after redaction and update `manifest.json` in the same change.
 
 ## Source ordering
@@ -35,3 +37,8 @@ When additional live captures land, add them here only after redaction and updat
 - Desktop-app local session storage is the primary session source.
 - Browser storage is fallback only.
 - Note the chosen session source and store type in any fixture metadata or capture notes.
+
+## Current provenance
+
+- `sessionSource`: `desktop`
+- `storeType`: `electron-leveldb`

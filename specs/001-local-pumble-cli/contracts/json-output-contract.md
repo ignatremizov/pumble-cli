@@ -440,6 +440,7 @@ Thread replies must retain the explicit `threadRootMessageId` link to the select
 {
   "message": {
     "messageId": "m_123",
+    "conversationKind": "channel",
     "channelId": "c_123",
     "channelName": "bot"
   },
