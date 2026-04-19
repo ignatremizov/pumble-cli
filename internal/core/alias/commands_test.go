@@ -245,6 +245,26 @@ func TestCommandServiceUpdateDuplicateRenameFailsWithAliasValidationError(t *tes
 	}
 }
 
+func TestCommandServiceUpdateRequiresAliasBeforeCatalogIO(t *testing.T) {
+	t.Parallel()
+
+	service := alias.CommandService{Store: &memoryCatalogStore{}}
+	_, err := service.Update(context.Background(), alias.UpdateInput{Alias: "   "})
+	if err == nil {
+		t.Fatal("Update() error = nil, want missing alias rejection")
+	}
+}
+
+func TestCommandServiceRemoveRequiresAliasBeforeCatalogIO(t *testing.T) {
+	t.Parallel()
+
+	service := alias.CommandService{Store: &memoryCatalogStore{}}
+	_, err := service.Remove(context.Background(), alias.RemoveInput{Alias: "   "})
+	if err == nil {
+		t.Fatal("Remove() error = nil, want missing alias rejection")
+	}
+}
+
 func TestCommandServiceNoOpUpdatePreservesUpdatedAt(t *testing.T) {
 	t.Parallel()
 

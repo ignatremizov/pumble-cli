@@ -190,6 +190,33 @@ func TestExplicitHelpTopicWithHelpFlagPreservesTopic(t *testing.T) {
 	}
 }
 
+func TestExplicitHelpPreservesConsumedFlagOperands(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "--config-dir", "--help", "user", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Command string         `json:"command"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help user" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help user")
+	}
+	if envelope.Data["topic"] != "help user" {
+		t.Fatalf("data.topic = %v, want %q", envelope.Data["topic"], "help user")
+	}
+}
+
 func TestNamespaceHelpJSONPreservesCommandGrammar(t *testing.T) {
 	t.Parallel()
 
@@ -311,6 +338,49 @@ func TestNewAddonClientEnvAuthIgnoresNonPrivateDirWhenProfileIsAbsent(t *testing
 	}
 	if client.BaseURL() != auth.DefaultAPIBaseURL {
 		t.Fatalf("client.BaseURL() = %q, want %q", client.BaseURL(), auth.DefaultAPIBaseURL)
+	}
+}
+
+func TestEnvAuthFailureEnvelopePreservesCredentialSourceWhenSavedMetadataLoadFails(t *testing.T) {
+	t.Parallel()
+
+	configDir := filepath.Join(t.TempDir(), "pumble-cli")
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  "https://example.invalid",
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+	if err := os.Chmod(store.ProfilePath(), 0o644); err != nil {
+		t.Fatalf("Chmod(profile) error = %v", err)
+	}
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"--api-key", "flag-override",
+		"message", "history",
+		"--channel-id", "c_123",
+		"--limit", "1",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode == 0 {
+		t.Fatalf("Execute() exitCode = %d, want non-zero failure", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		CredentialSource *string `json:"credentialSource"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.CredentialSource == nil || *envelope.CredentialSource != "env" {
+		t.Fatalf("credentialSource = %#v, want env", envelope.CredentialSource)
 	}
 }
 

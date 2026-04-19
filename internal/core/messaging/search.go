@@ -63,6 +63,9 @@ func (service SearchService) Search(ctx context.Context, request SearchRequest) 
 	if query == "" {
 		return SearchResult{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "search query is required")
 	}
+	if service.Repository == nil {
+		return SearchResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "search repository is required")
+	}
 
 	channel, err := service.Repository.GetChannel(ctx, request.Channel.ChannelID, request.Channel.ChannelName)
 	if err != nil {

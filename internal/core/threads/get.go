@@ -97,6 +97,18 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 	if err != nil {
 		return View{}, err
 	}
+	switch fetchedRootID := strings.TrimSpace(root.ID); {
+	case fetchedRootID == "":
+		return View{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched thread root is missing a message ID"),
+			map[string]any{"requestedRootMessageId": messageID},
+		)
+	case fetchedRootID != messageID:
+		return View{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched thread root does not match the requested message"),
+			map[string]any{"requestedRootMessageId": messageID, "fetchedMessageId": fetchedRootID},
+		)
+	}
 	inspectedRoot := messaging.ShapeInspectedMessage(root, messaging.ChannelContext{
 		ChannelID:   firstNonEmpty(channel.ChannelID, request.Channel.ChannelID),
 		ChannelName: firstNonEmpty(channel.ChannelName, request.Channel.ChannelName),

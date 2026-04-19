@@ -176,6 +176,19 @@ func TestHistoryServiceRejectsNonPositiveLimit(t *testing.T) {
 	}
 }
 
+func TestHistoryServiceRequiresRepository(t *testing.T) {
+	t.Parallel()
+
+	service := messaging.HistoryService{}
+	_, err := service.History(context.Background(), messaging.HistoryRequest{
+		Channel: messaging.ChannelSelector{ChannelID: "c_123"},
+		Limit:   1,
+	})
+	if err == nil {
+		t.Fatal("History() error = nil, want missing repository rejection")
+	}
+}
+
 func TestChannelSelectorValidateRejectsMissingOrMixedSelectors(t *testing.T) {
 	t.Parallel()
 
@@ -253,6 +266,19 @@ func TestSearchServiceContinuesWhenAuthorEnrichmentFails(t *testing.T) {
 	}
 	if result.Messages[0].AuthorDisplay != "u_1" {
 		t.Fatalf("Search() authorDisplay = %q, want raw author ID fallback", result.Messages[0].AuthorDisplay)
+	}
+}
+
+func TestSearchServiceRequiresRepository(t *testing.T) {
+	t.Parallel()
+
+	service := messaging.SearchService{}
+	_, err := service.Search(context.Background(), messaging.SearchRequest{
+		Channel: messaging.ChannelSelector{ChannelID: "c_123"},
+		Query:   "hello",
+	})
+	if err == nil {
+		t.Fatal("Search() error = nil, want missing repository rejection")
 	}
 }
 

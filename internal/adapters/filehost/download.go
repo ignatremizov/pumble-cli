@@ -2,6 +2,7 @@ package filehost
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -59,8 +60,16 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 	if client == nil {
 		client = http.DefaultClient
 	}
+	client = downloader.redirectValidatingClient(client)
 	response, err := client.Do(request)
 	if err != nil {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) && urlErr != nil {
+			var appErr *coreerrors.Error
+			if coreerrors.As(urlErr.Err, &appErr) && appErr != nil {
+				return appErr
+			}
+		}
 		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "file-host request failed", err)
 	}
 	defer func() { _ = response.Body.Close() }()
@@ -115,4 +124,19 @@ func (downloader Downloader) validateDownloadURL(rawURL string) error {
 		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageDownload, "selected file does not expose an authenticated file-host locator"),
 		map[string]any{"host": host},
 	)
+}
+
+func (downloader Downloader) redirectValidatingClient(client *http.Client) *http.Client {
+	cloned := *client
+	previousCheckRedirect := client.CheckRedirect
+	cloned.CheckRedirect = func(request *http.Request, via []*http.Request) error {
+		if err := downloader.validateDownloadURL(request.URL.String()); err != nil {
+			return err
+		}
+		if previousCheckRedirect != nil {
+			return previousCheckRedirect(request, via)
+		}
+		return nil
+	}
+	return &cloned
 }

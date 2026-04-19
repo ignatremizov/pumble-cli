@@ -81,7 +81,9 @@ func writeError(streams IOStreams, command string, modeHint output.Mode, err err
 	var sessionSource *output.SessionSource
 	var routedErr *commandError
 	if coreerrors.As(err, &routedErr) {
-		mode = routedErr.mode
+		if routedErr.mode != "" {
+			mode = routedErr.mode
+		}
 		credentialSource = routedErr.credentialSource
 		sessionSource = routedErr.sessionSource
 		err = routedErr.err
@@ -138,6 +140,19 @@ func commandFailure(err error, mode output.Mode, credentialSource *string) error
 func commandFailureWithSession(err error, mode output.Mode, credentialSource *string, sessionSource *output.SessionSource) error {
 	if err == nil {
 		return nil
+	}
+	var routedErr *commandError
+	if coreerrors.As(err, &routedErr) && routedErr != nil {
+		if credentialSource == nil {
+			credentialSource = routedErr.credentialSource
+		}
+		if sessionSource == nil {
+			sessionSource = routedErr.sessionSource
+		}
+		if mode == "" {
+			mode = routedErr.mode
+		}
+		err = routedErr.err
 	}
 	return &commandError{
 		err:              err,

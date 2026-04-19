@@ -207,7 +207,7 @@ func copyToTemp(path string) (string, func(), error) {
 		_ = os.RemoveAll(tmpDir)
 		return "", nil, err
 	}
-	for _, suffix := range []string{"-wal", "-shm"} {
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
 		sidecar := path + suffix
 		if _, err := os.Stat(sidecar); err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
@@ -261,14 +261,25 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 	if hasEncryptedValueColumn {
 		valueExpr = "value, encrypted_value"
 	}
+	pathExpr := "''"
+	hasPathColumn, err := sqliteTableHasColumn(db, table, "path")
+	if err != nil {
+		return "", err
+	}
+	if hasPathColumn {
+		pathExpr = "path"
+	}
 	query := fmt.Sprintf(
-		`select name, %s, host_key, %s from %s where host_key = ? or host_key = ? order by case when host_key = ? then 0 else 1 end asc, length(host_key) asc, name asc`,
+		`select name, %s, host_key, %s, %s from %s where host_key = ? or host_key = ? order by case when host_key = ? then 0 else 1 end asc, length(host_key) asc, length(%s) desc, %s desc, name asc`,
 		valueExpr,
 		expiryExpr,
+		pathExpr,
 		table,
+		pathExpr,
+		pathExpr,
 	)
 	if table == "moz_cookies" {
-		query = fmt.Sprintf(`select name, value, '', host, %s from moz_cookies where host = ? or host = ? order by case when host = ? then 0 else 1 end asc, length(host) asc, name asc`, expiryExpr)
+		query = fmt.Sprintf(`select name, value, '', host, %s, %s from moz_cookies where host = ? or host = ? order by case when host = ? then 0 else 1 end asc, length(host) asc, length(%s) desc, %s desc, name asc`, expiryExpr, pathExpr, pathExpr, pathExpr)
 	}
 	rows, err := db.Query(query, host, "."+host, host)
 	if err != nil {
@@ -280,16 +291,13 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 	seenNames := make(map[string]struct{})
 	encryptedNames := make([]string, 0)
 	for rows.Next() {
-		var name, value, encryptedValue, hostKey string
+		var name, value, encryptedValue, hostKey, path string
 		var expiresUTC sql.NullInt64
-		if err := rows.Scan(&name, &value, &encryptedValue, &hostKey, &expiresUTC); err != nil {
+		if err := rows.Scan(&name, &value, &encryptedValue, &hostKey, &expiresUTC, &path); err != nil {
 			return "", err
 		}
 		name = strings.TrimSpace(name)
 		if name == "" {
-			continue
-		}
-		if _, ok := seenNames[name]; ok {
 			continue
 		}
 		if expiresUTC.Valid && cookieExpired(expiresUTC.Int64) {
@@ -303,7 +311,11 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 		if value == "" {
 			continue
 		}
-		seenNames[name] = struct{}{}
+		dedupeKey := strings.Join([]string{name, strings.TrimSpace(path)}, "\x00")
+		if _, ok := seenNames[dedupeKey]; ok {
+			continue
+		}
+		seenNames[dedupeKey] = struct{}{}
 		pairs = append(pairs, name+"="+value)
 	}
 	if err := rows.Err(); err != nil {

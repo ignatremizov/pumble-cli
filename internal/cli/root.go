@@ -21,8 +21,8 @@ import (
 
 // Execute builds and runs the CLI root command, then returns the exit code.
 func Execute(ctx context.Context, args []string, streams IOStreams) int {
-	args = normalizeExplicitHelpArgs(args)
 	root, options := NewRootCommand(ctx, streams)
+	args = normalizeExplicitHelpArgs(root, args)
 	jsonIntent := hasJSONIntent(root, args)
 	options.APIKeyProvided = hasAPIKeyIntent(root, args)
 	commandID := requestedCommandID(root, args)
@@ -45,17 +45,40 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 	return 0
 }
 
-func normalizeExplicitHelpArgs(args []string) []string {
-	if len(args) == 0 || strings.TrimSpace(args[0]) != "help" {
+func normalizeExplicitHelpArgs(root *cobra.Command, args []string) []string {
+	if len(args) == 0 || root == nil || strings.TrimSpace(args[0]) != "help" {
 		return args
 	}
+	current := root
 	normalized := make([]string, 0, len(args))
-	for _, arg := range args {
-		switch arg {
-		case "--help", "-h":
-			continue
-		default:
+	afterDoubleDash := false
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if afterDoubleDash {
 			normalized = append(normalized, arg)
+			continue
+		}
+		if arg == "--" {
+			afterDoubleDash = true
+			normalized = append(normalized, arg)
+			continue
+		}
+		if strings.HasPrefix(arg, "-") {
+			flagName, hasInlineValue := parseFlagName(arg)
+			known, consumesValue := classifyFlagForCommand(current, arg)
+			if known && (flagName == "help" || flagName == "h") && !hasInlineValue {
+				continue
+			}
+			normalized = append(normalized, arg)
+			if known && consumesValue && index+1 < len(args) {
+				index++
+				normalized = append(normalized, args[index])
+			}
+			continue
+		}
+		normalized = append(normalized, arg)
+		if next := childCommand(current, arg); next != nil {
+			current = next
 		}
 	}
 	return normalized
@@ -503,7 +526,10 @@ func newAddonClient(commandContext *CommandContext) (*addonapi.Client, auth.Acti
 	if credentials.Profile == nil {
 		profile, profileErr := loadOptionalSavedProfile(commandContext.Context, store)
 		if profileErr != nil {
-			return nil, auth.ActiveCredentials{}, profileErr
+			return nil, credentials, &commandError{
+				err:              profileErr,
+				credentialSource: output.CredentialSourceValue(string(credentials.Source.Kind)),
+			}
 		} else if profile != nil {
 			credentials.Profile = profile
 		}

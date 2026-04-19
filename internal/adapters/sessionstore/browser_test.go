@@ -233,13 +233,17 @@ func createFirefoxCookieDB(t *testing.T, path string, rows []cookieRow) {
 	if _, err := db.Exec("create table moz_cookies (name text, value text, host text, expiry integer)"); err != nil {
 		t.Fatalf("create table moz_cookies error = %v", err)
 	}
+	if _, err := db.Exec("alter table moz_cookies add column path text"); err != nil {
+		t.Fatalf("create table moz_cookies error = %v", err)
+	}
 	for _, row := range rows {
 		if _, err := db.Exec(
-			"insert into moz_cookies (name, value, host, expiry) values (?, ?, ?, ?)",
+			"insert into moz_cookies (name, value, host, expiry, path) values (?, ?, ?, ?, ?)",
 			row.name,
 			row.value,
 			row.host,
 			row.expiresUTC,
+			row.path,
 		); err != nil {
 			t.Fatalf("insert Firefox cookie row error = %v", err)
 		}
@@ -292,6 +296,73 @@ func TestBrowserResolverTreatsChromiumWebKitExpiryAsExpired(t *testing.T) {
 	}
 	if source.CookieHeader != "AuthToken=domain-token" {
 		t.Fatalf("source.CookieHeader = %q, want non-expired domain cookie after expired host cookie is filtered", source.CookieHeader)
+	}
+}
+
+func TestCopyToTempCopiesRollbackJournalSidecar(t *testing.T) {
+	t.Parallel()
+
+	dbPath := filepath.Join(t.TempDir(), "cookies.sqlite")
+	if err := os.WriteFile(dbPath, []byte("db"), 0o600); err != nil {
+		t.Fatalf("WriteFile(db) error = %v", err)
+	}
+	if err := os.WriteFile(dbPath+"-journal", []byte("journal"), 0o600); err != nil {
+		t.Fatalf("WriteFile(journal) error = %v", err)
+	}
+
+	copiedPath, cleanup, err := copyToTemp(dbPath)
+	if err != nil {
+		t.Fatalf("copyToTemp() error = %v", err)
+	}
+	defer cleanup()
+
+	raw, err := os.ReadFile(copiedPath + "-journal")
+	if err != nil {
+		t.Fatalf("ReadFile(copied journal) error = %v", err)
+	}
+	if string(raw) != "journal" {
+		t.Fatalf("copied journal = %q, want %q", string(raw), "journal")
+	}
+}
+
+func TestBrowserResolverPreservesCookiePathPrecedence(t *testing.T) {
+	t.Parallel()
+
+	rootDir := t.TempDir()
+	profileDir := filepath.Join(rootDir, "firefox.default")
+	storageDir := filepath.Join(profileDir, "storage", "default", "https+++app.pumble.com", "ls")
+	if err := os.MkdirAll(storageDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll(storageDir) error = %v", err)
+	}
+	stateDB := filepath.Join(storageDir, "data.sqlite")
+	state, err := sql.Open("sqlite", stateDB)
+	if err != nil {
+		t.Fatalf("sql.Open(stateDB) error = %v", err)
+	}
+	if _, err := state.Exec("create table data (value blob)"); err != nil {
+		t.Fatalf("create table data error = %v", err)
+	}
+	token := fakeJWT(map[string]any{"workspace": "ws_123", "workspaceUser": "wu_456"})
+	payload := fixtureStatePayload(t, "browser_state.json", token)
+	if _, err := state.Exec("insert into data (value) values (?)", snappy.Encode(nil, []byte(payload))); err != nil {
+		t.Fatalf("insert state error = %v", err)
+	}
+	_ = state.Close()
+
+	cookieDB := filepath.Join(profileDir, "cookies.sqlite")
+	createFirefoxCookieDB(t, cookieDB, []cookieRow{
+		{name: "AuthToken", value: "root-token", host: "files.pumble.com", path: "/", expiresUTC: time.Now().Add(time.Hour).Unix()},
+		{name: "AuthToken", value: "deep-token", host: "files.pumble.com", path: "/workspace/files", expiresUTC: time.Now().Add(time.Hour).Unix()},
+	})
+
+	source, err := (BrowserResolver{PathProvider: func() (paths.LinuxSessionPaths, error) {
+		return paths.LinuxSessionPaths{FirefoxProfilesRootDirCandidates: []string{rootDir}}, nil
+	}}).Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if source.CookieHeader != "AuthToken=deep-token; AuthToken=root-token" {
+		t.Fatalf("source.CookieHeader = %q, want path-preferred duplicate cookies", source.CookieHeader)
 	}
 }
 

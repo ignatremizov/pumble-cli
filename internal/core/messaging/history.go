@@ -144,6 +144,9 @@ func (service HistoryService) History(ctx context.Context, request HistoryReques
 			map[string]any{"limit": limit},
 		)
 	}
+	if service.Repository == nil {
+		return HistoryResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "history repository is required")
+	}
 
 	channel, err := service.Repository.GetChannel(ctx, request.Channel.ChannelID, request.Channel.ChannelName)
 	if err != nil {

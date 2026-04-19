@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -126,11 +127,25 @@ func copyDir(src, dst string) error {
 			}
 			continue
 		}
-		data, err := os.ReadFile(sourcePath)
+		source, err := os.Open(sourcePath)
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(targetPath, data, 0o600); err != nil {
+		destination, err := os.OpenFile(targetPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+		if err != nil {
+			_ = source.Close()
+			return err
+		}
+		if _, err := io.Copy(destination, source); err != nil {
+			_ = source.Close()
+			_ = destination.Close()
+			return err
+		}
+		if err := source.Close(); err != nil {
+			_ = destination.Close()
+			return err
+		}
+		if err := destination.Close(); err != nil {
 			return err
 		}
 	}

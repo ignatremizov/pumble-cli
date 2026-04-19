@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"testing"
 
@@ -67,5 +68,41 @@ func TestDownloaderAllowsConfiguredAuthenticatedHost(t *testing.T) {
 	}
 	if seenCookie != "AuthToken=cookie" {
 		t.Fatalf("seenCookie = %q, want %q", seenCookie, "AuthToken=cookie")
+	}
+}
+
+func TestDownloaderRejectsRedirectToExternalHost(t *testing.T) {
+	t.Parallel()
+
+	redirected := false
+	redirectTarget := "https://example.com/file.pdf"
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirected = true
+		http.Redirect(w, r, redirectTarget, http.StatusFound)
+	}))
+	defer server.Close()
+
+	parsed, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatalf("url.Parse(server.URL) error = %v", err)
+	}
+	downloader := Downloader{
+		AllowedHosts: []string{parsed.Hostname()},
+		HTTPClient:   server.Client(),
+	}
+	err = downloader.Download(context.Background(), server.URL+"/file.pdf", "AuthToken=cookie", filepath.Join(t.TempDir(), "file.pdf"))
+	if err == nil {
+		t.Fatal("Download() error = nil, want redirected-host rejection")
+	}
+	if !redirected {
+		t.Fatal("redirect handler was not called")
+	}
+
+	var appErr *coreerrors.Error
+	if !errors.As(err, &appErr) {
+		t.Fatalf("error = %T, want *errors.Error", err)
+	}
+	if appErr.Code != coreerrors.CodeCLIInvalid || appErr.Stage != coreerrors.StageDownload {
+		t.Fatalf("appErr = %#v, want cli_invalid/download", appErr)
 	}
 }

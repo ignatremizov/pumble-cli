@@ -161,6 +161,7 @@ type cookieRow struct {
 	name       string
 	value      string
 	host       string
+	path       string
 	expiresUTC int64
 }
 
@@ -173,15 +174,16 @@ func createCookieDB(t *testing.T, path string, table string, hostColumn string, 
 	}
 	defer func() { _ = db.Close() }()
 
-	if _, err := db.Exec("create table " + table + " (name text, value text, " + hostColumn + " text, expires_utc integer)"); err != nil {
+	if _, err := db.Exec("create table " + table + " (name text, value text, " + hostColumn + " text, path text, expires_utc integer)"); err != nil {
 		t.Fatalf("create table error = %v", err)
 	}
 	for _, row := range rows {
 		if _, err := db.Exec(
-			"insert into "+table+" (name, value, "+hostColumn+", expires_utc) values (?, ?, ?, ?)",
+			"insert into "+table+" (name, value, "+hostColumn+", path, expires_utc) values (?, ?, ?, ?, ?)",
 			row.name,
 			row.value,
 			row.host,
+			row.path,
 			row.expiresUTC,
 		); err != nil {
 			t.Fatalf("insert cookie row error = %v", err)

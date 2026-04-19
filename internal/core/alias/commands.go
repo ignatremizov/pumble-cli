@@ -135,6 +135,9 @@ func (command CommandService) Add(ctx context.Context, input AddInput) (Mutation
 
 // Update modifies one existing alias entry.
 func (command CommandService) Update(ctx context.Context, input UpdateInput) (MutationResult, error) {
+	if NormalizeAliasKey(input.Alias) == "" {
+		return MutationResult{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "alias is required")
+	}
 	catalog, err := command.loadCatalog(ctx)
 	if err != nil {
 		return MutationResult{}, err
@@ -199,6 +202,9 @@ func (command CommandService) List(ctx context.Context) (ListResult, error) {
 
 // Remove deletes one existing alias entry.
 func (command CommandService) Remove(ctx context.Context, input RemoveInput) (RemoveResult, error) {
+	if NormalizeAliasKey(input.Alias) == "" {
+		return RemoveResult{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "alias is required")
+	}
 	catalog, err := command.loadCatalog(ctx)
 	if err != nil {
 		return RemoveResult{}, err
