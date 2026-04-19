@@ -257,6 +257,54 @@ func TestResolveDownloadSourceSelectsUsableBrowserCandidate(t *testing.T) {
 	}
 }
 
+func TestResolveDownloadSourcePrefersBestUsableBrowserCandidate(t *testing.T) {
+	t.Parallel()
+
+	outputDir := t.TempDir()
+	downloader := &stubDownloader{}
+	service := files.DownloadService{
+		Repository: stubDownloadRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+			},
+			message: files.SourceMessageSnapshot{
+				ID: "m_123",
+				Files: []map[string]any{
+					{
+						"id":   "f_123",
+						"name": "design.pdf",
+						"path": "https://files.example/design.pdf",
+					},
+				},
+			},
+		},
+		SessionResolver: files.SessionResolutionService{
+			Browser: stubMultiDownloadSessionStore{
+				sources: []files.SessionSource{
+					{Kind: "browser", StoreType: "firefox-local-storage", CookieHeader: "AuthToken=cookie-a"},
+					{Kind: "browser", StoreType: "chromium-leveldb", CookieHeader: "AuthToken=cookie-b", AuthToken: "token", WorkspaceID: "ws_123", WorkspaceUserID: "wu_456"},
+				},
+			},
+		},
+		Downloader: downloader,
+	}
+
+	_, sessionSource, err := service.Download(context.Background(), files.DownloadRequest{
+		ChannelName: "bot",
+		MessageID:   "m_123",
+		FileID:      "f_123",
+		OutputPath:  filepath.Join(outputDir, "design.pdf"),
+	})
+	if err != nil {
+		t.Fatalf("Download() error = %v", err)
+	}
+	if sessionSource == nil || sessionSource.StoreType != "chromium-leveldb" {
+		t.Fatalf("sessionSource = %#v, want highest-ranked usable browser source", sessionSource)
+	}
+}
+
 func TestValidateDownloadDestinationRequiresExistingParent(t *testing.T) {
 	t.Parallel()
 

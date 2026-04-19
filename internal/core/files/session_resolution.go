@@ -70,11 +70,30 @@ func (service SessionResolutionService) resolve(ctx context.Context, usable func
 				failures = append(failures, candidate.name+": "+err.Error())
 				continue
 			}
-			for _, source := range sources {
-				if usable(source) {
-					return source, nil
+			if candidate.name == "browser" {
+				bestSourceIndex := -1
+				bestScore := -1
+				for index, source := range sources {
+					if !usable(source) {
+						failures = append(failures, candidate.name+": missing required session data")
+						continue
+					}
+					score := sessionSourceScore(source)
+					if score > bestScore {
+						bestSourceIndex = index
+						bestScore = score
+					}
 				}
-				failures = append(failures, candidate.name+": missing required session data")
+				if bestSourceIndex >= 0 {
+					return sources[bestSourceIndex], nil
+				}
+			} else {
+				for _, source := range sources {
+					if usable(source) {
+						return source, nil
+					}
+					failures = append(failures, candidate.name+": missing required session data")
+				}
 			}
 			if len(sources) == 0 {
 				failures = append(failures, candidate.name+": missing required session data")
@@ -97,4 +116,18 @@ func (service SessionResolutionService) resolve(ctx context.Context, usable func
 		coreerrors.New(coreerrors.CodeCredentialMissing, coreerrors.StageAuth, message),
 		map[string]any{"attempts": failures},
 	)
+}
+
+func sessionSourceScore(source SessionSource) int {
+	score := 0
+	if strings.TrimSpace(source.AuthToken) != "" {
+		score += 4
+	}
+	if strings.TrimSpace(source.WorkspaceID) != "" && strings.TrimSpace(source.WorkspaceUserID) != "" {
+		score += 2
+	}
+	if strings.TrimSpace(source.CookieHeader) != "" {
+		score += 3
+	}
+	return score
 }

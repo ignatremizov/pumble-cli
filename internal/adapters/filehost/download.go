@@ -23,8 +23,20 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 	if err := downloader.validateDownloadURL(fileURL); err != nil {
 		return err
 	}
+	reservation, err := os.OpenFile(outputPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		if os.IsExist(err) {
+			return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageLocalFS, "download output path already exists")
+		}
+		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to reserve download destination", err)
+	}
+	if err := reservation.Close(); err != nil {
+		_ = os.Remove(outputPath)
+		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to prepare download destination", err)
+	}
 	tempFile, err := os.CreateTemp(filepath.Dir(outputPath), ".pumble-download-*")
 	if err != nil {
+		_ = os.Remove(outputPath)
 		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to create download destination", err)
 	}
 	tempPath := tempFile.Name()
@@ -33,6 +45,7 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 		_ = tempFile.Close()
 		if !success {
 			_ = os.Remove(tempPath)
+			_ = os.Remove(outputPath)
 		}
 	}()
 
@@ -66,14 +79,8 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 	if err := tempFile.Close(); err != nil {
 		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to finalize downloaded file", err)
 	}
-	if err := os.Link(tempPath, outputPath); err != nil {
-		if os.IsExist(err) {
-			return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageLocalFS, "download output path already exists")
-		}
+	if err := os.Rename(tempPath, outputPath); err != nil {
 		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to move downloaded file into place", err)
-	}
-	if err := os.Remove(tempPath); err != nil {
-		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to clean temporary downloaded file", err)
 	}
 	success = true
 	return nil
@@ -87,6 +94,12 @@ func (downloader Downloader) validateDownloadURL(rawURL string) error {
 	host := strings.TrimSpace(parsed.Hostname())
 	if host == "" {
 		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageDownload, "selected file does not expose a valid authenticated file-host locator")
+	}
+	if !strings.EqualFold(strings.TrimSpace(parsed.Scheme), "https") {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageDownload, "selected file does not expose an authenticated https file-host locator"),
+			map[string]any{"scheme": parsed.Scheme},
+		)
 	}
 
 	allowedHosts := downloader.AllowedHosts

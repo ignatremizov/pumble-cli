@@ -116,7 +116,11 @@ func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, r
 		}
 	}
 	if !hasTarget {
-		query = firstNonEmpty(channelID, channelName)
+		conversations, err := service.Repository.ListConversations(ctx)
+		if err != nil {
+			return discovery.Conversation{}, err
+		}
+		return resolveExactVisibleUploadChannel(conversations, channelID, channelName)
 	}
 
 	result, err := (discovery.ConversationService{Repository: channelConversationRepository{repository: service.Repository}}).LookupConversation(ctx, discovery.ConversationLookupRequest{
@@ -143,6 +147,26 @@ func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, r
 			map[string]any{"input": query},
 		)
 	}
+}
+
+func resolveExactVisibleUploadChannel(conversations []discovery.Conversation, channelID, channelName string) (discovery.Conversation, error) {
+	channelID = strings.TrimSpace(channelID)
+	channelName = strings.TrimSpace(channelName)
+	for _, conversation := range conversations {
+		if conversation.Kind != discovery.ConversationKindChannel {
+			continue
+		}
+		if channelID != "" && strings.TrimSpace(conversation.ChannelID) == channelID {
+			return conversation, nil
+		}
+		if channelName != "" && strings.EqualFold(strings.TrimSpace(conversation.ChannelName), channelName) {
+			return conversation, nil
+		}
+	}
+	return discovery.Conversation{}, coreerrors.WithDetails(
+		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+		map[string]any{"input": firstNonEmpty(channelID, channelName)},
+	)
 }
 
 func resolveChannelTargetInput(ctx context.Context, resolver ChannelUploadTargetResolver, input string) (string, error) {

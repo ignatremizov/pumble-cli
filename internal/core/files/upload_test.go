@@ -47,7 +47,8 @@ func (store stubMultiUploadSessionStore) ResolveAll(context.Context) ([]files.Se
 }
 
 type stubChannelUploadRepository struct {
-	stages []string
+	stages        []string
+	conversations []discovery.Conversation
 }
 
 type stubResolvedChannelTarget struct {
@@ -75,6 +76,9 @@ func (resolver stubResolvedUserTarget) ResolveTargetInput(context.Context, strin
 }
 
 func (repository *stubChannelUploadRepository) ListConversations(context.Context) ([]discovery.Conversation, error) {
+	if len(repository.conversations) > 0 {
+		return repository.conversations, nil
+	}
 	return []discovery.Conversation{{
 		Kind:        discovery.ConversationKindChannel,
 		ChannelID:   "c_123",
@@ -361,6 +365,32 @@ func TestResolveUploadSourceSelectsUsableBrowserCandidate(t *testing.T) {
 	}
 }
 
+func TestResolveUploadSourcePrefersBestUsableBrowserCandidate(t *testing.T) {
+	t.Parallel()
+
+	_, sessionSource, err := files.DirectMessageUploadService{
+		Repository: stubDirectUploadRepository{},
+		SessionResolver: files.SessionResolutionService{
+			Browser: stubMultiUploadSessionStore{
+				sources: []files.SessionSource{
+					{Kind: "browser", StoreType: "firefox-local-storage", AuthToken: "token", WorkspaceID: "ws_123", WorkspaceUserID: "wu_456"},
+					{Kind: "browser", StoreType: "chromium-leveldb", AuthToken: "token", WorkspaceID: "ws_123", WorkspaceUserID: "wu_456", CookieHeader: "AuthToken=cookie"},
+				},
+			},
+		},
+	}.Upload(context.Background(), files.DirectMessageUploadRequest{
+		FilePath: writeUploadFixture(t),
+		Text:     "sharing the file",
+		Target:   "u_123",
+	})
+	if err != nil {
+		t.Fatalf("Upload() error = %v", err)
+	}
+	if sessionSource == nil || sessionSource.StoreType != "chromium-leveldb" {
+		t.Fatalf("sessionSource = %#v, want highest-ranked usable browser source", sessionSource)
+	}
+}
+
 func TestChannelMessageUploadServiceRejectsAmbiguousAliasBeforeUploadStages(t *testing.T) {
 	t.Parallel()
 
@@ -439,6 +469,101 @@ func TestDirectMessageUploadServiceRejectsWrongKindAliasBeforeUploadStages(t *te
 	appErr := assertUploadError(t, err)
 	if got := appErr.Details["uploadStage"]; got != string(files.UploadStageResolveTarget) {
 		t.Fatalf("details.uploadStage = %#v, want %q", got, files.UploadStageResolveTarget)
+	}
+}
+
+func TestDirectMessageUploadServiceDoesNotSubstringMatchExplicitEmail(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	service := files.DirectMessageUploadService{
+		Repository: stubDirectUploadRepository{},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	service.Repository = directUploadRepositoryUsers{users: []discovery.User{{ID: "u_999", Email: "ann@example.com.au", Name: "Ann AU"}}}
+	_, _, err := service.Upload(context.Background(), files.DirectMessageUploadRequest{
+		FilePath: filePath,
+		Text:     "sharing the file",
+		Email:    "ann@example.com",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want exact-email failure")
+	}
+	appErr := assertUploadError(t, err)
+	if got := appErr.Details["input"]; got != "ann@example.com" {
+		t.Fatalf("details.input = %#v, want ann@example.com", got)
+	}
+}
+
+type directUploadRepositoryUsers struct {
+	users []discovery.User
+}
+
+func (repository directUploadRepositoryUsers) ListUsers(context.Context) ([]discovery.User, error) {
+	return repository.users, nil
+}
+
+func (directUploadRepositoryUsers) GetUploadToken(context.Context, files.SessionSource, files.LocalInput) (string, error) {
+	return "", coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "should not upload")
+}
+
+func (directUploadRepositoryUsers) UploadBytes(context.Context, string, files.LocalInput) (files.UploadedBinary, error) {
+	return files.UploadedBinary{}, nil
+}
+
+func (directUploadRepositoryUsers) CompleteUpload(context.Context, files.SessionSource, files.UploadedBinary) (files.Reference, error) {
+	return files.Reference{}, nil
+}
+
+func (directUploadRepositoryUsers) SendDirectMessageUploaded(context.Context, files.SessionSource, targeting.ResolvedTarget, string, files.Reference) (targeting.MessageReference, error) {
+	return targeting.MessageReference{}, nil
+}
+
+func TestChannelMessageUploadServiceDoesNotSubstringMatchExplicitChannelName(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	repository := &stubChannelUploadRepository{
+		conversations: []discovery.Conversation{
+			{Kind: discovery.ConversationKindChannel, ChannelID: "c_456", ChannelName: "bot-dev"},
+		},
+	}
+	service := files.ChannelMessageUploadService{
+		Repository: repository,
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	_, _, err := service.Upload(context.Background(), files.ChannelMessageUploadRequest{
+		FilePath:    filePath,
+		Text:        "latest draft",
+		ChannelName: "bot",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want exact channel-name failure")
+	}
+	appErr := assertUploadError(t, err)
+	if got := appErr.Details["input"]; got != "bot" {
+		t.Fatalf("details.input = %#v, want bot", got)
+	}
+	if len(repository.stages) != 0 {
+		t.Fatalf("stages = %#v, want no upload stages before exact-match failure", repository.stages)
 	}
 }
 

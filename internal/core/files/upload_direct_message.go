@@ -127,6 +127,18 @@ func (service DirectMessageUploadService) resolveRecipient(ctx context.Context, 
 		if parsed.Selected.UserID != "" {
 			return parsed.Selected, nil
 		}
+		if email != "" {
+			user, err := exactVisibleUserByEmail(ctx, service.Repository, email)
+			if err != nil {
+				return targeting.ResolvedTarget{}, err
+			}
+			return targeting.ResolvedTarget{
+				Kind:         targeting.TargetUser,
+				UserID:       strings.TrimSpace(user.ID),
+				Email:        strings.TrimSpace(user.Email),
+				DisplayLabel: firstNonEmpty(strings.TrimSpace(user.Name), strings.TrimSpace(user.Email), strings.TrimSpace(user.ID)),
+			}, nil
+		}
 	}
 
 	query := target
@@ -200,6 +212,23 @@ func isExplicitUploadUserID(input string) bool {
 		return parsed.InputKind == "userId" && parsed.Selected.Kind == targeting.TargetUser && strings.TrimSpace(parsed.Selected.UserID) != ""
 	}
 	return explicitUploadUserIDPattern.MatchString(trimmed)
+}
+
+func exactVisibleUserByEmail(ctx context.Context, repository DirectMessageUploadRepository, email string) (discovery.User, error) {
+	users, err := repository.ListUsers(ctx)
+	if err != nil {
+		return discovery.User{}, err
+	}
+	needle := strings.ToLower(strings.TrimSpace(email))
+	for _, user := range users {
+		if strings.ToLower(strings.TrimSpace(user.Email)) == needle {
+			return user, nil
+		}
+	}
+	return discovery.User{}, coreerrors.WithDetails(
+		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
+		map[string]any{"input": email},
+	)
 }
 
 type directMessageUploadUserRepository struct {

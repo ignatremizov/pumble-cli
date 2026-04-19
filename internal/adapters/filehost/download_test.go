@@ -29,11 +29,29 @@ func TestDownloaderRejectsExternalHostBeforeSendingCookies(t *testing.T) {
 	}
 }
 
+func TestDownloaderRejectsInsecureHTTPFileHostURL(t *testing.T) {
+	t.Parallel()
+
+	downloader := Downloader{}
+	err := downloader.Download(context.Background(), "http://files.pumble.com/file.pdf", "AuthToken=cookie", filepath.Join(t.TempDir(), "file.pdf"))
+	if err == nil {
+		t.Fatal("Download() error = nil, want insecure-url rejection")
+	}
+
+	var appErr *coreerrors.Error
+	if !errors.As(err, &appErr) {
+		t.Fatalf("error = %T, want *errors.Error", err)
+	}
+	if appErr.Code != coreerrors.CodeCLIInvalid || appErr.Stage != coreerrors.StageDownload {
+		t.Fatalf("appErr = %#v, want cli_invalid/download", appErr)
+	}
+}
+
 func TestDownloaderAllowsConfiguredAuthenticatedHost(t *testing.T) {
 	t.Parallel()
 
 	var seenCookie string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seenCookie = r.Header.Get("Cookie")
 		_, _ = w.Write([]byte("pdf"))
 	}))
