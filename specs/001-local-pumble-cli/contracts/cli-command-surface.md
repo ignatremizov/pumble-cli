@@ -220,7 +220,7 @@ Sends a one-to-one direct message.
 
 **Contract**
 
-- `--target` may resolve through canonical parsing or alias lookup
+- `--target` resolves through canonical parsing first, then local alias lookup, then visible-user lookup
 - preview must show the final resolved person and message body without sending
 
 ### `pumble message send-dm-group`
@@ -239,6 +239,7 @@ Sends a deliberate multi-user DM.
 - mixed identifier types are rejected before mutation
 - duplicate recipients are rejected before mutation
 - self-recipient entries are rejected before mutation
+- preview validates the final homogeneous recipient set and shows the resolved visible participant metadata when available without sending
 
 ### `pumble message send-channel`
 
@@ -248,6 +249,12 @@ Sends a channel message.
 
 - exactly one channel selector: `--channel-name`, `--channel-id`, or `--target`
 - `--text <message>`
+
+**Contract**
+
+- `--target` resolves through canonical parsing or local alias lookup before visible-channel resolution
+- live send uses one canonical visible-channel selector downstream, preferring `channelId` when available
+- preview shows the final resolved channel and authored message body without sending
 
 ### `pumble message history`
 

@@ -37,6 +37,27 @@ Highlights:
 - Alias-backed target resolution keeps canonical IDs authoritative; alias lookup only runs when the input is not already a valid canonical identifier.
 - alias rename conflicts fail as direct local alias-validation errors instead of surfacing save-time ambiguity noise
 
+## Implemented messaging commands
+
+The first mutation slice is now live for direct messages and channel sends:
+
+```text
+pumble message send-dm
+pumble message send-dm-group
+pumble message send-channel
+```
+
+Highlights:
+
+- `message send-dm` supports exactly one selector from `--email`, `--user-id`, or `--target`.
+- `message send-dm --target` resolves canonical inputs first, then local aliases, then visible-user lookup.
+- `message send-dm-group` accepts one homogeneous repeated recipient set via `--email` or `--user-id`, rejects mixed identifier kinds, and rejects duplicate recipients before mutation.
+- `message send-channel` supports exactly one selector from `--channel-name`, `--channel-id`, or `--target`.
+- `message send-channel --target` resolves canonical/alias-backed inputs and then sends through one canonical visible channel selector, preferring `channelId` when available.
+- `--preview` now runs the real resolution and validation path for these send commands and returns preview envelopes instead of placeholder output.
+- Live `message send-channel` responses include an explicit sent-message reference when upstream returns a message ID.
+- Message bodies are passed through exactly as authored in this slice; no local body rewriting occurs.
+
 ## Current implementation status
 
 The repository currently includes the dependency-critical setup and foundation layer:
@@ -46,17 +67,20 @@ The repository currently includes the dependency-critical setup and foundation l
 - XDG-aware config paths and Linux-first session path helpers
 - ordered Linux browser fallback candidates for Chrome/Chromium and distro/Snap Firefox installs
 - local profile, alias, credential, targeting, output, and error foundations
-- addon API client scaffolding plus discovery/history foundations for visible users, conversations, and channel messages
+- addon API client scaffolding plus live DM/channel-send, visible-user/conversation discovery, and channel history/search foundations
 - foundational unit tests and fixture curation structure
 
-The first discovery/history slice now supports:
+The implemented addon-backed workflow slices now support:
 
+- one-to-one direct-message send
+- deliberate multi-user DM send
+- channel send with canonical or alias-backed target resolution
 - visible user list and lookup
 - visible conversation list and lookup across channels, DMs, and DM groups
 - channel-scoped message history and channel-scoped message search
 - explicit inspected message references that preserve visible reaction and file metadata
 
-Direct-message send, channel-send mutation, thread inspection, reactions, edit/delete, and session-backed file transfer beyond these discovery/history foundations still land in later task slices.
+Thread inspection, replies, reactions, edit/delete, and session-backed file transfer still land in later task slices.
 
 ## Local-first scope
 
@@ -147,7 +171,7 @@ pumble thread get
 
 Unsupported trailing tokens and typos under those reserved namespaces fail as local CLI/config errors rather than returning placeholder success.
 
-The config, alias, discovery, and message-inspection leaves above are now live where implemented; the remaining reserved leaves still return placeholder output until their slices land.
+The config, alias, discovery, direct-message send, channel send, and message-inspection leaves above are now live where implemented; the remaining reserved leaves still return placeholder output until their slices land.
 
 When the current reserved command surface is probed with `--json`, the CLI now returns the shared JSON envelope with placeholder data instead of human help text so automation always receives valid JSON.
 The `help` helper is an intentional supported command in that surface; JSON help uses `command` identifiers of `help` for root help and `help <command path>` for targeted help such as `help message send-dm`.

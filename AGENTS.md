@@ -86,6 +86,7 @@ When implementing any task slice:
 - The documented credential override path is `PUMBLE_API_KEY`; `--api-key` remains an explicit invocation override for diagnostics/tests and wins when both are present.
 - An explicitly empty `--api-key` still counts as an explicit override and must suppress `PUMBLE_API_KEY` fallback.
 - `config init`, `config show`, `config validate`, and `alias add|update|list|remove` are implemented command paths now; do not treat them as placeholders in later worker slices.
+- `message send-dm`, `message send-dm-group`, and `message send-channel` are implemented command paths now; do not treat them as placeholders in later worker slices.
 - `config init` supports interactive one-line API-key input or `--saved-api-key` for non-interactive setup, and it may also persist a diagnostic `--api-base-url`.
 - Interactive config-init input is only valid when `--saved-api-key` is omitted; an explicitly empty `--saved-api-key` must fail locally.
 - `config show` and `config validate` must keep credential-source reporting explicit while never printing the secret value itself.
@@ -101,6 +102,12 @@ When implementing any task slice:
   - `internal/core/discovery/` for visibility-scoped user and conversation list/lookup results
   - `internal/core/messaging/{history,search,inspect}.go` for channel-only history/search plus explicit message-reference shaping
   - `internal/core/files/inspect.go` for visible file/attachment shaping used by message inspection
+- Messaging-send foundations now also live in:
+  - `internal/core/messaging/{send_dm,send_dm_group,send_channel}.go` for preview/live send use cases and explicit target/result shaping
+  - `internal/adapters/addonapi/{dm,dm_group,channel_send}.go` for the documented addon send endpoints
+- Direct-message `--target` resolution should prefer canonical parsing first, then local alias resolution, then visible-user lookup.
+- Channel-send `--target` resolution should prefer canonical/alias-backed target resolution first and always collapse to one canonical visible-channel selector before `/sendMessage`.
+- `message send-dm-group` accepts only one homogeneous recipient kind per invocation (`--email` or `--user-id`) and rejects duplicates before mutation.
 - The addon API discovery surface is now grounded against the generated addon OpenAPI at `/api-docs`, including `/listUsers`, `/listChannels`, `/getChannel`, `/listMessages`, and `/searchMessages`.
 - `message history` and `message search` are intentionally channel-scoped only in v1. Do not imply DM history/search or workspace-wide search.
 - Discovery and inspection outputs are visibility-scoped. They reflect only the subset exposed to the configured API key and must preserve explicit message and file references rather than opaque local handles.

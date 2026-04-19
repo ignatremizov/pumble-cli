@@ -64,11 +64,11 @@
 
 **Independent test criteria**: The CLI can preview and send a one-to-one DM to exactly one resolved user and preview and send a multi-user DM with a homogeneous recipient set while rejecting mixed identifiers, duplicates, self-recipient entries, and ambiguous targets before mutation.
 
-- [ ] T020 [US1] Implement direct-message target resolution and one-to-one send use case in `internal/core/messaging/send_dm.go` and `internal/adapters/addonapi/dm.go` (FR-005, FR-019, FR-020, FR-022)
-- [ ] T021 [US1] Implement multi-user DM validation and send flow in `internal/core/messaging/send_dm_group.go` and `internal/adapters/addonapi/dm_group.go` (FR-005, FR-033, FR-034, FR-035, SC-007)
-- [ ] T022 [US1] Implement DM CLI commands with preview/live and `--json` behavior in `internal/cli/message_cmd.go` (FR-020, FR-021, FR-023, FR-037)
-- [ ] T023 [US1] Add unit and contract coverage for DM resolution, homogeneous-recipient validation, preview mode, and structured failures in `internal/core/messaging/send_dm_test.go`, `internal/core/messaging/send_dm_group_test.go`, and `test/integration/addonapi_dm_test.go` (SC-001, SC-002, SC-005, SC-007)
-- [ ] T057 [US1] Update `AGENTS.md`, CLI docs/examples, and public code comments for DM and DM-group flows, especially recipient validation, preview behavior, and canonical-target reporting (Maintainability, reviewability)
+- [x] T020 [US1] Implement direct-message target resolution and one-to-one send use case in `internal/core/messaging/send_dm.go` and `internal/adapters/addonapi/dm.go` (FR-005, FR-019, FR-020, FR-022)
+- [x] T021 [US1] Implement multi-user DM validation and send flow in `internal/core/messaging/send_dm_group.go` and `internal/adapters/addonapi/dm_group.go` (FR-005, FR-033, FR-034, FR-035, SC-007)
+- [x] T022 [US1] Implement DM CLI commands with preview/live and `--json` behavior in `internal/cli/message_cmd.go` (FR-020, FR-021, FR-023, FR-037)
+- [x] T023 [US1] Add unit and contract coverage for DM resolution, homogeneous-recipient validation, preview mode, and structured failures in `internal/core/messaging/send_dm_test.go`, `internal/core/messaging/send_dm_group_test.go`, and `test/integration/addonapi_dm_test.go` (SC-001, SC-002, SC-005, SC-007)
+- [x] T057 [US1] Update `AGENTS.md`, CLI docs/examples, and public code comments for DM and DM-group flows, especially recipient validation, preview behavior, and canonical-target reporting (Maintainability, reviewability)
 
 ## User Story 2 - Send a message to an existing channel (Priority: P1)
 
@@ -76,10 +76,10 @@
 
 **Independent test criteria**: The CLI can preview and send a channel message to one resolved channel by exact channel name, channel ID, or exact alias-backed target, and it fails safely on ambiguity or inaccessibility before mutation.
 
-- [ ] T024 [US2] Implement channel target resolution and channel send use case in `internal/core/messaging/send_channel.go` and `internal/adapters/addonapi/channel_send.go` (FR-006, FR-019, FR-020, FR-022)
-- [ ] T025 [US2] Extend the message CLI for channel-send flags, preview output, and shared renderers in `internal/cli/message_cmd.go` and `internal/core/output/render.go` (FR-020, FR-023, FR-027)
-- [ ] T026 [US2] Add unit and contract coverage for channel send resolution, preview mode, and safe failures in `internal/core/messaging/send_channel_test.go` and `test/integration/addonapi_channel_send_test.go` (SC-001, SC-002, SC-005)
-- [ ] T058 [US2] Update `AGENTS.md`, CLI docs/examples, and public code comments for channel-send behavior, target resolution, and preview/live reporting after US2 lands (Maintainability, reviewability)
+- [x] T024 [US2] Implement channel target resolution and channel send use case in `internal/core/messaging/send_channel.go` and `internal/adapters/addonapi/channel_send.go` (FR-006, FR-019, FR-020, FR-022)
+- [x] T025 [US2] Extend the message CLI for channel-send flags, preview output, and shared renderers in `internal/cli/message_cmd.go` and `internal/core/output/render.go` (FR-020, FR-023, FR-027)
+- [x] T026 [US2] Add unit and contract coverage for channel send resolution, preview mode, and safe failures in `internal/core/messaging/send_channel_test.go` and `test/integration/addonapi_channel_send_test.go` (SC-001, SC-002, SC-005)
+- [x] T058 [US2] Update `AGENTS.md`, CLI docs/examples, and public code comments for channel-send behavior, target resolution, and preview/live reporting after US2 lands (Maintainability, reviewability)
 
 ## User Story 3 - Compose messages that include supported mentions (Priority: P2)
 

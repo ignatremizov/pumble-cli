@@ -1,0 +1,303 @@
+package messaging
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/ignat/pumble-cli/internal/core/discovery"
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+	"github.com/ignat/pumble-cli/internal/core/targeting"
+)
+
+// ChannelTargetInputResolver resolves canonical or alias-backed target inputs before visible-channel lookup.
+type ChannelTargetInputResolver interface {
+	ResolveTargetInput(ctx context.Context, input string) (targeting.ResolutionResult, error)
+}
+
+// SendChannelRepository resolves visible channels and performs live channel sends.
+type SendChannelRepository interface {
+	ListConversations(ctx context.Context) ([]discovery.Conversation, error)
+	SendChannelMessage(ctx context.Context, selector ChannelSelector, text string) (SourceMessage, error)
+}
+
+// SendChannelRequest captures one channel-send request.
+type SendChannelRequest struct {
+	Target  string
+	Channel ChannelSelector
+	Text    string
+	Preview bool
+}
+
+// SendChannelResult reports one previewed or live channel-send outcome.
+type SendChannelResult struct {
+	Preview    bool                        `json:"preview"`
+	Resolution targeting.ResolutionResult  `json:"resolution"`
+	Target     targeting.ResolvedTarget    `json:"target"`
+	Text       string                      `json:"text"`
+	Message    *targeting.MessageReference `json:"message,omitempty"`
+}
+
+// RenderHuman renders one channel-send preview or success result.
+func (result SendChannelResult) RenderHuman(w io.Writer) error {
+	modeLabel := "Preview"
+	if !result.Preview {
+		modeLabel = "Sent"
+	}
+
+	channelLabel := result.Target.ChannelName
+	if channelLabel == "" {
+		channelLabel = result.Target.ChannelID
+	}
+
+	if _, err := fmt.Fprintf(w, "%s channel message to %s\n", modeLabel, channelLabel); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(w, "Text: %s\n", result.Text); err != nil {
+		return err
+	}
+	if result.Message == nil {
+		return nil
+	}
+	_, err := fmt.Fprintf(
+		w,
+		"Message: id=%s channelId=%s channelName=%s\n",
+		result.Message.MessageID,
+		result.Message.ChannelID,
+		result.Message.ChannelName,
+	)
+	return err
+}
+
+// SendChannelService resolves one channel target and previews or sends one channel message.
+type SendChannelService struct {
+	Repository SendChannelRepository
+	Targets    ChannelTargetInputResolver
+}
+
+// Send executes one preview or live channel-send request.
+func (service SendChannelService) Send(ctx context.Context, request SendChannelRequest) (SendChannelResult, error) {
+	if service.Repository == nil {
+		return SendChannelResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "channel send repository is required")
+	}
+
+	text := request.Text
+	if strings.TrimSpace(text) == "" {
+		return SendChannelResult{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "channel message text is required")
+	}
+
+	resolution, lookupQuery, err := service.resolveInput(ctx, request)
+	if err != nil {
+		return SendChannelResult{}, err
+	}
+
+	channel, err := service.resolveVisibleChannel(ctx, lookupQuery)
+	if err != nil {
+		return SendChannelResult{}, err
+	}
+
+	target := targeting.ResolvedTarget{
+		Kind:           targeting.TargetChannel,
+		ChannelID:      strings.TrimSpace(channel.ChannelID),
+		ChannelName:    strings.TrimSpace(channel.ChannelName),
+		ConversationID: strings.TrimSpace(channel.ConversationID),
+		DisplayLabel:   strings.TrimSpace(channel.DisplayLabel),
+	}
+	resolution.Status = targeting.StatusResolved
+	resolution.Selected = target
+
+	result := SendChannelResult{
+		Preview:    request.Preview,
+		Resolution: resolution,
+		Target:     target,
+		Text:       text,
+	}
+	if request.Preview {
+		return result, nil
+	}
+
+	sentMessage, err := service.Repository.SendChannelMessage(ctx, canonicalResolvedChannelSelector(channel), text)
+	if err != nil {
+		return SendChannelResult{}, err
+	}
+
+	messageID := strings.TrimSpace(sentMessage.ID)
+	if messageID != "" {
+		result.Message = &targeting.MessageReference{
+			MessageID:        messageID,
+			ConversationKind: "channel",
+			ChannelID:        target.ChannelID,
+			ChannelName:      target.ChannelName,
+		}
+	}
+
+	return result, nil
+}
+
+func (service SendChannelService) resolveInput(ctx context.Context, request SendChannelRequest) (targeting.ResolutionResult, string, error) {
+	target := strings.TrimSpace(request.Target)
+	selector := request.Channel
+	hasTarget := target != ""
+	hasSelector := selector.CanonicalValue() != ""
+
+	switch {
+	case hasTarget && hasSelector:
+		return targeting.ResolutionResult{}, "", coreerrors.New(
+			coreerrors.CodeCLIInvalid,
+			coreerrors.StageConfig,
+			"provide exactly one of --target, --channel-id, or --channel-name",
+		)
+	case !hasTarget && !hasSelector:
+		return targeting.ResolutionResult{}, "", coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "exactly one channel selector is required"),
+			map[string]any{"selectors": []string{"target", "channelId", "channelName"}},
+		)
+	}
+
+	if hasSelector {
+		if err := selector.Validate(); err != nil {
+			return targeting.ResolutionResult{}, "", err
+		}
+
+		inputKind := "channelName"
+		if strings.TrimSpace(selector.ChannelID) != "" {
+			inputKind = "channelId"
+		}
+
+		query := selector.CanonicalValue()
+		return targeting.ResolutionResult{
+			Input:            query,
+			InputKind:        inputKind,
+			SelectedInput:    query,
+			ResolutionSource: targeting.SourceLookup,
+		}, query, nil
+	}
+
+	if service.Targets != nil {
+		resolution, err := service.Targets.ResolveTargetInput(ctx, target)
+		if err != nil {
+			return targeting.ResolutionResult{}, "", err
+		}
+
+		switch resolution.Status {
+		case targeting.StatusResolved:
+			if resolution.Selected.Kind != targeting.TargetChannel {
+				return targeting.ResolutionResult{}, "", coreerrors.WithDetails(
+					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel send requires a channel target"),
+					map[string]any{
+						"input":        target,
+						"resolvedKind": string(resolution.Selected.Kind),
+					},
+				)
+			}
+
+			query := firstNonEmpty(resolution.Selected.ChannelID, resolution.Selected.ChannelName)
+			if query == "" {
+				return targeting.ResolutionResult{}, "", coreerrors.WithDetails(
+					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel target is missing a canonical selector"),
+					map[string]any{"input": target},
+				)
+			}
+			return resolution, query, nil
+		case targeting.StatusAmbiguous:
+			return targeting.ResolutionResult{}, "", coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "channel target is ambiguous"),
+				map[string]any{
+					"input":   target,
+					"matches": resolution.Matches,
+				},
+			)
+		case targeting.StatusInvalid:
+			return targeting.ResolutionResult{}, "", coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+				map[string]any{"input": target},
+			)
+		}
+	}
+
+	return targeting.ResolutionResult{
+		Input:            target,
+		InputKind:        "target",
+		SelectedInput:    target,
+		ResolutionSource: targeting.SourceLookup,
+	}, target, nil
+}
+
+func (service SendChannelService) resolveVisibleChannel(ctx context.Context, query string) (discovery.Conversation, error) {
+	lookupResult, err := discovery.ConversationService{Repository: sendChannelConversationRepository{repository: service.Repository}}.LookupConversation(ctx, discovery.ConversationLookupRequest{
+		Kind:  discovery.ConversationKindChannel,
+		Query: query,
+	})
+	if err != nil {
+		return discovery.Conversation{}, err
+	}
+
+	switch lookupResult.Status {
+	case targeting.StatusResolved:
+		if lookupResult.Selected == nil {
+			return discovery.Conversation{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "channel lookup resolved without a selected channel"),
+				map[string]any{"query": query},
+			)
+		}
+
+		channel := *lookupResult.Selected
+		if channel.Kind != discovery.ConversationKindChannel {
+			return discovery.Conversation{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel send requires a resolved channel"),
+				map[string]any{
+					"query":          query,
+					"kind":           string(channel.Kind),
+					"conversationId": strings.TrimSpace(channel.ConversationID),
+				},
+			)
+		}
+		if canonicalResolvedChannelSelector(channel).CanonicalValue() == "" {
+			return discovery.Conversation{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a canonical selector"),
+				map[string]any{
+					"query":          query,
+					"conversationId": strings.TrimSpace(channel.ConversationID),
+				},
+			)
+		}
+		return channel, nil
+	case targeting.StatusAmbiguous:
+		return discovery.Conversation{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "channel target is ambiguous"),
+			map[string]any{
+				"query":   query,
+				"matches": lookupResult.Matches,
+			},
+		)
+	case targeting.StatusNotFound:
+		return discovery.Conversation{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is not visible or does not exist"),
+			map[string]any{
+				"query":  query,
+				"status": string(lookupResult.Status),
+			},
+		)
+	default:
+		return discovery.Conversation{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target could not be resolved"),
+			map[string]any{
+				"query":  query,
+				"status": string(lookupResult.Status),
+			},
+		)
+	}
+}
+
+type sendChannelConversationRepository struct {
+	repository SendChannelRepository
+}
+
+func (repository sendChannelConversationRepository) ListConversations(ctx context.Context) ([]discovery.Conversation, error) {
+	return repository.repository.ListConversations(ctx)
+}
+
+func (repository sendChannelConversationRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
+	return discovery.Conversation{}, nil
+}

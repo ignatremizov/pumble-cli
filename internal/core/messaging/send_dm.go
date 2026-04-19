@@ -1,0 +1,314 @@
+package messaging
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/ignat/pumble-cli/internal/core/discovery"
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+	"github.com/ignat/pumble-cli/internal/core/targeting"
+)
+
+// DirectMessageTargetInputResolver resolves canonical or alias-backed target inputs before visible-user lookup.
+type DirectMessageTargetInputResolver interface {
+	ResolveTargetInput(ctx context.Context, input string) (targeting.ResolutionResult, error)
+}
+
+// DirectMessageSelector identifies one direct-message recipient by explicit input.
+type DirectMessageSelector struct {
+	Email  string `json:"email,omitempty"`
+	UserID string `json:"userId,omitempty"`
+	Target string `json:"target,omitempty"`
+}
+
+// Validate reports whether exactly one direct-message selector was provided.
+func (selector DirectMessageSelector) Validate() error {
+	email := strings.TrimSpace(selector.Email)
+	userID := strings.TrimSpace(selector.UserID)
+	target := strings.TrimSpace(selector.Target)
+
+	provided := 0
+	if email != "" {
+		provided++
+	}
+	if userID != "" {
+		provided++
+	}
+	if target != "" {
+		provided++
+	}
+
+	switch provided {
+	case 0:
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "exactly one direct-message selector is required"),
+			map[string]any{"selectors": []string{"email", "userId", "target"}},
+		)
+	case 1:
+		return nil
+	default:
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide only one of --email, --user-id, or --target"),
+			map[string]any{
+				"email":  email,
+				"userId": userID,
+				"target": target,
+			},
+		)
+	}
+}
+
+func (selector DirectMessageSelector) input() (string, string) {
+	if email := strings.TrimSpace(selector.Email); email != "" {
+		return email, "email"
+	}
+	if userID := strings.TrimSpace(selector.UserID); userID != "" {
+		return userID, "userId"
+	}
+	return strings.TrimSpace(selector.Target), "target"
+}
+
+// DirectMessageRequest captures one one-to-one direct-message request.
+type DirectMessageRequest struct {
+	Recipient DirectMessageSelector `json:"recipient"`
+	Text      string                `json:"text"`
+	Preview   bool                  `json:"preview"`
+}
+
+// DirectMessageResult is the preview/live output for one one-to-one DM action.
+type DirectMessageResult struct {
+	Preview    bool                       `json:"preview"`
+	Resolution targeting.ResolutionResult `json:"resolution"`
+	Target     targeting.ResolvedTarget   `json:"target"`
+	Text       string                     `json:"text"`
+}
+
+// RenderHuman renders one direct-message result.
+func (result DirectMessageResult) RenderHuman(w io.Writer) error {
+	action := "Sent"
+	if result.Preview {
+		action = "Preview"
+	}
+
+	if _, err := fmt.Fprintf(
+		w,
+		"%s direct message to %s [userId=%s email=%s]\n",
+		action,
+		renderResolvedTargetLabel(result.Target),
+		renderOptionalString(result.Target.UserID, "<none>"),
+		renderOptionalString(result.Target.Email, "<none>"),
+	); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(w, "Text: %s\n", result.Text); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(
+		w,
+		"Resolution: source=%s input=%q\n",
+		result.Resolution.ResolutionSource,
+		result.Resolution.Input,
+	); err != nil {
+		return err
+	}
+	if result.Preview {
+		_, err := fmt.Fprintln(w, "No remote mutation performed.")
+		return err
+	}
+	return nil
+}
+
+// DirectMessageRepository resolves visible users and sends one-to-one direct messages.
+type DirectMessageRepository interface {
+	ListUsers(ctx context.Context) ([]discovery.User, error)
+	SendDirectMessage(ctx context.Context, target targeting.ResolvedTarget, text string) error
+}
+
+// DirectMessageService resolves and optionally sends one one-to-one direct message.
+type DirectMessageService struct {
+	Repository DirectMessageRepository
+	Targets    DirectMessageTargetInputResolver
+}
+
+// Send resolves one intended recipient and performs the live send unless preview-only.
+func (service DirectMessageService) Send(ctx context.Context, request DirectMessageRequest) (DirectMessageResult, error) {
+	if err := request.Recipient.Validate(); err != nil {
+		return DirectMessageResult{}, err
+	}
+
+	text := request.Text
+	if strings.TrimSpace(text) == "" {
+		return DirectMessageResult{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "message text is required")
+	}
+
+	resolution, err := service.resolveRecipient(ctx, request.Recipient)
+	if err != nil {
+		return DirectMessageResult{}, err
+	}
+
+	result := DirectMessageResult{
+		Preview:    request.Preview,
+		Resolution: resolution,
+		Target:     resolution.Selected,
+		Text:       text,
+	}
+	if request.Preview {
+		return result, nil
+	}
+
+	if service.Repository == nil {
+		return DirectMessageResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "direct-message repository is required")
+	}
+	if err := service.Repository.SendDirectMessage(ctx, resolution.Selected, text); err != nil {
+		return DirectMessageResult{}, err
+	}
+	return result, nil
+}
+
+func (service DirectMessageService) resolveRecipient(ctx context.Context, selector DirectMessageSelector) (targeting.ResolutionResult, error) {
+	input, inputKind := selector.input()
+	if inputKind != "target" {
+		parsed := targeting.Parser{}.ParseTarget(input)
+		switch parsed.Status {
+		case targeting.StatusResolved:
+			if parsed.Selected.Kind != targeting.TargetUser {
+				return targeting.ResolutionResult{}, coreerrors.WithDetails(
+					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target must resolve to a user"),
+					map[string]any{
+						"input": input,
+						"kind":  string(parsed.Selected.Kind),
+					},
+				)
+			}
+			if parsed.InputKind == "" {
+				parsed.InputKind = inputKind
+			}
+			return parsed, nil
+		default:
+			return targeting.ResolutionResult{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
+				map[string]any{"input": input, "inputKind": inputKind},
+			)
+		}
+	}
+
+	parsed := targeting.Parser{}.ParseTarget(input)
+	if parsed.Status == targeting.StatusResolved {
+		if parsed.Selected.Kind != targeting.TargetUser {
+			return targeting.ResolutionResult{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target must resolve to a user"),
+				map[string]any{
+					"input": input,
+					"kind":  string(parsed.Selected.Kind),
+				},
+			)
+		}
+		return parsed, nil
+	}
+
+	if service.Targets != nil {
+		resolution, err := service.Targets.ResolveTargetInput(ctx, input)
+		if err != nil {
+			return targeting.ResolutionResult{}, err
+		}
+
+		switch resolution.Status {
+		case targeting.StatusResolved:
+			if resolution.Selected.Kind != targeting.TargetUser {
+				return targeting.ResolutionResult{}, coreerrors.WithDetails(
+					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target must resolve to a user"),
+					map[string]any{
+						"input": input,
+						"kind":  string(resolution.Selected.Kind),
+					},
+				)
+			}
+			return resolution, nil
+		case targeting.StatusAmbiguous:
+			return targeting.ResolutionResult{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "direct-message target matched multiple aliases"),
+				map[string]any{
+					"input":   input,
+					"matches": resolution.Matches,
+				},
+			)
+		case targeting.StatusInvalid:
+			return targeting.ResolutionResult{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
+				map[string]any{"input": input},
+			)
+		}
+	}
+
+	if service.Repository == nil {
+		return targeting.ResolutionResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "direct-message repository is required")
+	}
+
+	users, err := service.Repository.ListUsers(ctx)
+	if err != nil {
+		return targeting.ResolutionResult{}, err
+	}
+
+	result, err := discovery.UserService{
+		Repository: dmUserRepository{users: users},
+	}.LookupUser(ctx, discovery.UserLookupRequest{Query: input})
+	if err != nil {
+		return targeting.ResolutionResult{}, err
+	}
+
+	switch result.Status {
+	case targeting.StatusResolved:
+		selected := resolvedTargetFromUser(*result.Selected)
+		return targeting.ResolutionResult{
+			Input:            input,
+			InputKind:        "target",
+			SelectedInput:    firstNonEmpty(selected.UserID, selected.Email, input),
+			ResolutionSource: targeting.SourceLookup,
+			Status:           targeting.StatusResolved,
+			Selected:         selected,
+		}, nil
+	case targeting.StatusAmbiguous:
+		matches := make([]targeting.ResolvedTarget, 0, len(result.Matches))
+		for _, match := range result.Matches {
+			matches = append(matches, resolvedTargetFromUser(match))
+		}
+		return targeting.ResolutionResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "direct-message target matched multiple visible users"),
+			map[string]any{
+				"input":   input,
+				"matches": matches,
+			},
+		)
+	default:
+		return targeting.ResolutionResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target did not match a visible user"),
+			map[string]any{"input": input},
+		)
+	}
+}
+
+type dmUserRepository struct {
+	users []discovery.User
+}
+
+func (repository dmUserRepository) ListUsers(context.Context) ([]discovery.User, error) {
+	return repository.users, nil
+}
+
+func resolvedTargetFromUser(user discovery.User) targeting.ResolvedTarget {
+	return targeting.ResolvedTarget{
+		Kind:         targeting.TargetUser,
+		UserID:       strings.TrimSpace(user.ID),
+		Email:        strings.TrimSpace(user.Email),
+		DisplayLabel: user.DisplayLabel(),
+	}
+}
+
+func renderResolvedTargetLabel(target targeting.ResolvedTarget) string {
+	if label := strings.TrimSpace(target.DisplayLabel); label != "" {
+		return label
+	}
+	return firstNonEmpty(target.Email, target.UserID, target.ConversationID, "<unknown target>")
+}

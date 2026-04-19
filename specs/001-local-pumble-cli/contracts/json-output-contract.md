@@ -159,16 +159,57 @@ For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only
 
 `locatorState` is visibility-scoped and may be `present`, `missing`, or `ambiguous`. `ambiguous` means visible metadata was preserved, but no unique actionable follow-up target could be inferred from duplicate-looking weak references.
 
-### Send/reply/edit/delete/reaction success payload
+### Direct-message send payload
+
+```json
+{
+  "preview": true,
+  "resolution": {
+    "input": "ann",
+    "inputKind": "target",
+    "selectedInput": "u_123",
+    "resolutionSource": "lookup",
+    "status": "resolved",
+    "selected": {
+      "kind": "user",
+      "userId": "u_123",
+      "email": "ann@example.com",
+      "displayLabel": "Ann Morrison <ann@example.com>"
+    }
+  },
+  "target": {
+    "kind": "user",
+    "userId": "u_123",
+    "email": "ann@example.com",
+    "displayLabel": "Ann Morrison <ann@example.com>"
+  },
+  "text": "hello"
+}
+```
+
+### Channel-send payload
 
 ```json
 {
   "preview": false,
+  "resolution": {
+    "input": "bot",
+    "inputKind": "target",
+    "selectedInput": "c_123",
+    "resolutionSource": "alias",
+    "status": "resolved",
+    "selected": {
+      "kind": "channel",
+      "channelId": "c_123",
+      "channelName": "bot"
+    }
+  },
   "target": {
     "kind": "channel",
     "channelId": "c_123",
     "channelName": "bot"
   },
+  "text": "deploy complete",
   "message": {
     "messageId": "m_123",
     "conversationKind": "channel",

@@ -177,11 +177,27 @@ func TestConfigValidateJSONFailurePreservesConcreteCommandIdentifier(t *testing.
 	}
 }
 
-func TestDocumentedMessagePlaceholderLeafReturnsConcreteCommandIdentifier(t *testing.T) {
+func TestDocumentedMessageSendDMPreviewReturnsConcreteCommandIdentifier(t *testing.T) {
 	t.Parallel()
 
+	configDir := filepath.Join(t.TempDir(), "pumble-cli")
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  "https://example.invalid",
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+
 	var stdout bytes.Buffer
-	exitCode := Execute(context.Background(), []string{"message", "send-dm", "--json"}, IOStreams{
+	exitCode := Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"message", "send-dm",
+		"--email", "ann@example.com",
+		"--text", "hello",
+		"--preview",
+		"--json",
+	}, IOStreams{
 		Out:    &stdout,
 		ErrOut: &bytes.Buffer{},
 	})
@@ -190,13 +206,21 @@ func TestDocumentedMessagePlaceholderLeafReturnsConcreteCommandIdentifier(t *tes
 	}
 
 	var envelope struct {
-		Command string `json:"command"`
+		Command          string  `json:"command"`
+		Mode             string  `json:"mode"`
+		CredentialSource *string `json:"credentialSource"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
 		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
 	}
 	if envelope.Command != "message send-dm" {
 		t.Fatalf("command = %q, want %q", envelope.Command, "message send-dm")
+	}
+	if envelope.Mode != "preview" {
+		t.Fatalf("mode = %q, want %q", envelope.Mode, "preview")
+	}
+	if envelope.CredentialSource == nil || *envelope.CredentialSource != "saved" {
+		t.Fatalf("credentialSource = %#v, want saved", envelope.CredentialSource)
 	}
 }
 
