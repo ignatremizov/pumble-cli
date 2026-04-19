@@ -309,6 +309,12 @@ Replies to a channel message.
 - channel context: `--channel-id` or `--channel-name`
 - `--text <message>`
 
+**Contract**
+
+- preview validates the explicit message reference and preserves the authored body exactly as entered
+- live execution returns the acted-on message reference and, when upstream provides it, the created reply reference
+- message body text is not locally rewritten, mention-expanded, or alias-expanded
+
 ### `pumble reaction add`
 
 Adds one reaction to a selected channel message.
@@ -319,6 +325,11 @@ Adds one reaction to a selected channel message.
 - channel context
 - `--emoji <value>`
 
+**Contract**
+
+- preview validates the explicit message reference and emoji without mutating upstream state
+- live execution preserves the acted-on explicit message reference in human and JSON output
+
 ### `pumble reaction remove`
 
 Removes one reaction from a selected channel message.
@@ -328,6 +339,11 @@ Removes one reaction from a selected channel message.
 - `--message-id <id>`
 - channel context
 - `--emoji <value>`
+
+**Contract**
+
+- preview validates the explicit message reference and emoji without mutating upstream state
+- live execution fails with a structured remote error when the reaction cannot be removed upstream
 
 ### `pumble message edit`
 

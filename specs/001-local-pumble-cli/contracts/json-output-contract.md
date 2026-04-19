@@ -274,6 +274,66 @@ For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only
 }
 ```
 
+### Reply payload
+
+```json
+{
+  "preview": false,
+  "resolution": {
+    "input": "m_root",
+    "inputKind": "message-ref",
+    "resolutionSource": "explicit",
+    "status": "resolved",
+    "messageRef": {
+      "messageId": "m_root",
+      "conversationKind": "channel",
+      "channelId": "c_123",
+      "channelName": "bot"
+    }
+  },
+  "message": {
+    "messageId": "m_root",
+    "conversationKind": "channel",
+    "channelId": "c_123",
+    "channelName": "bot"
+  },
+  "text": "@channel deploy complete",
+  "reply": {
+    "messageId": "m_reply",
+    "conversationKind": "thread_reply",
+    "channelId": "c_123",
+    "channelName": "bot",
+    "threadRootMessageId": "m_root"
+  }
+}
+```
+
+### Reaction payload
+
+```json
+{
+  "preview": true,
+  "action": "remove",
+  "resolution": {
+    "input": "m_123",
+    "inputKind": "message-ref",
+    "resolutionSource": "explicit",
+    "status": "resolved",
+    "messageRef": {
+      "messageId": "m_123",
+      "conversationKind": "channel",
+      "channelName": "bot"
+    }
+  },
+  "message": {
+    "messageId": "m_123",
+    "conversationKind": "channel",
+    "channelName": "bot"
+  },
+  "emoji": ":wave:"
+}
+```
+
 ### File download payload
 
 ```json
@@ -321,3 +381,4 @@ For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only
 - Ambiguity failures include enough context in `details` for scripts or users to pick a precise follow-up input.
 - File-transfer failures include the failing stage so partial progress is not mistaken for full success.
 - Successful delete responses identify the deleted message reference but must not claim any attached file is still retrievable unless a fresh retrieval check actually succeeded.
+- Reply and reaction payloads preserve explicit channel message references; they do not collapse follow-up targets into opaque combined tokens.

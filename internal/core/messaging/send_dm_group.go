@@ -33,10 +33,7 @@ type DirectMessageGroupResult struct {
 
 // RenderHuman renders one direct-message-group result.
 func (result DirectMessageGroupResult) RenderHuman(w io.Writer) error {
-	action := "Sent"
-	if result.Preview {
-		action = "Preview"
-	}
+	action := mutationActionLabel(result.Preview, "Sent")
 
 	if _, err := fmt.Fprintf(w, "%s group direct message to:\n", action); err != nil {
 		return err
@@ -82,8 +79,9 @@ func (service DirectMessageGroupService) Send(ctx context.Context, request Direc
 	if err != nil {
 		return DirectMessageGroupResult{}, err
 	}
-	if strings.TrimSpace(request.Text) == "" {
-		return DirectMessageGroupResult{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "message text is required")
+	text, err := PrepareAuthoredText(request.Text, "message text is required")
+	if err != nil {
+		return DirectMessageGroupResult{}, err
 	}
 
 	usersByEmail, usersByID := service.visibleUsers(ctx)
@@ -108,7 +106,7 @@ func (service DirectMessageGroupService) Send(ctx context.Context, request Direc
 		Inputs:           append([]string(nil), inputs...),
 		ResolutionSource: targeting.SourceExplicit,
 		Target:           target,
-		Text:             request.Text,
+		Text:             text,
 	}
 	if request.Preview {
 		return result, nil
@@ -117,7 +115,7 @@ func (service DirectMessageGroupService) Send(ctx context.Context, request Direc
 	if service.Repository == nil {
 		return DirectMessageGroupResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "direct-message-group repository is required")
 	}
-	if err := service.Repository.SendDirectMessageGroup(ctx, inputKind, inputs, target, request.Text); err != nil {
+	if err := service.Repository.SendDirectMessageGroup(ctx, inputKind, inputs, target, text); err != nil {
 		return DirectMessageGroupResult{}, err
 	}
 	return result, nil

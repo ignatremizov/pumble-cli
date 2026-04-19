@@ -87,10 +87,7 @@ type DirectMessageResult struct {
 
 // RenderHuman renders one direct-message result.
 func (result DirectMessageResult) RenderHuman(w io.Writer) error {
-	action := "Sent"
-	if result.Preview {
-		action = "Preview"
-	}
+	action := mutationActionLabel(result.Preview, "Sent")
 
 	if _, err := fmt.Fprintf(
 		w,
@@ -138,9 +135,9 @@ func (service DirectMessageService) Send(ctx context.Context, request DirectMess
 		return DirectMessageResult{}, err
 	}
 
-	text := request.Text
-	if strings.TrimSpace(text) == "" {
-		return DirectMessageResult{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "message text is required")
+	text, err := PrepareAuthoredText(request.Text, "message text is required")
+	if err != nil {
+		return DirectMessageResult{}, err
 	}
 
 	resolution, err := service.resolveRecipient(ctx, request.Recipient)

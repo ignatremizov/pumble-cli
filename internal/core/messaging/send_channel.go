@@ -41,10 +41,7 @@ type SendChannelResult struct {
 
 // RenderHuman renders one channel-send preview or success result.
 func (result SendChannelResult) RenderHuman(w io.Writer) error {
-	modeLabel := "Preview"
-	if !result.Preview {
-		modeLabel = "Sent"
-	}
+	modeLabel := mutationActionLabel(result.Preview, "Sent")
 
 	channelLabel := result.Target.ChannelName
 	if channelLabel == "" {
@@ -82,9 +79,9 @@ func (service SendChannelService) Send(ctx context.Context, request SendChannelR
 		return SendChannelResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "channel send repository is required")
 	}
 
-	text := request.Text
-	if strings.TrimSpace(text) == "" {
-		return SendChannelResult{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "channel message text is required")
+	text, err := PrepareAuthoredText(request.Text, "channel message text is required")
+	if err != nil {
+		return SendChannelResult{}, err
 	}
 
 	resolution, lookupQuery, err := service.resolveInput(ctx, request)

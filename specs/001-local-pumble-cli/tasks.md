@@ -87,8 +87,8 @@
 
 **Independent test criteria**: DM, DM-group, channel-send, and reply flows preserve authored mention-like tokens exactly in preview and live request shaping, and body text that resembles an alias never triggers body rewriting.
 
-- [ ] T027 [US3] Implement shared composed-message body handling that preserves authored mention and channel-link text without local alias expansion, inline mention validation/canonicalization, autocomplete requirements, or notification guarantees in `internal/core/messaging/body.go` and `internal/core/messaging/preview.go` (FR-038, FR-039, FR-040, FR-041, FR-042, FR-043, FR-044, FR-045)
-- [ ] T028 [US3] Add mention-preservation coverage across DM, channel, and reply use cases in `internal/core/messaging/body_test.go` and `internal/core/messaging/preview_test.go` (SC-008, SC-009, SC-011)
+- [x] T027 [US3] Implement shared composed-message body handling that preserves authored mention and channel-link text without local alias expansion, inline mention validation/canonicalization, autocomplete requirements, or notification guarantees in `internal/core/messaging/body.go` and `internal/core/messaging/preview.go` (FR-038, FR-039, FR-040, FR-041, FR-042, FR-043, FR-044, FR-045)
+- [x] T028 [US3] Add mention-preservation coverage across DM, channel, and reply use cases in `internal/core/messaging/body_test.go` and `internal/core/messaging/preview_test.go` (SC-008, SC-009, SC-011)
 - [ ] T059 [US3] Update `AGENTS.md`, message-body technical docs, and exported comments to make the no-rewrite, no-local-validation, and no-notification-guarantee rules explicit for future workers (Maintainability, reviewability)
 
 ## User Story 5 - Inspect a message thread as a first-class workflow (Priority: P2)
@@ -108,11 +108,11 @@
 
 **Independent test criteria**: The CLI can preview and execute reply, reaction-add, and reaction-remove flows for a valid channel message reference while failing safely on ambiguous, missing, inaccessible, or non-removable targets.
 
-- [ ] T032 [US6] Implement reply use case with explicit channel message references in `internal/core/messaging/reply.go` and `internal/adapters/addonapi/reply.go` (FR-011, FR-019, FR-020, FR-027)
-- [ ] T033 [P] [US6] Implement reaction add/remove use cases in `internal/core/reactions/service.go` and `internal/adapters/addonapi/reactions.go` (FR-012, FR-013, FR-020, FR-024)
-- [ ] T034 [US6] Add reply and reaction CLI commands with preview and structured output in `internal/cli/message_cmd.go` and `internal/cli/reaction_cmd.go` (FR-020, FR-023, FR-037)
-- [ ] T035 [US6] Add unit and contract coverage for reply preview, reaction add/remove success, and non-removable reaction errors in `internal/core/messaging/reply_test.go`, `internal/core/reactions/service_test.go`, and `test/integration/addonapi_reactions_test.go` (SC-002, SC-004, SC-005)
-- [ ] T061 [US6] Update `AGENTS.md`, CLI docs/examples, and exported comments for reply/reaction workflows, including message-reference requirements and actor-visible reaction semantics (Maintainability, reviewability)
+- [x] T032 [US6] Implement reply use case with explicit channel message references in `internal/core/messaging/reply.go` and `internal/adapters/addonapi/reply.go` (FR-011, FR-019, FR-020, FR-027)
+- [x] T033 [P] [US6] Implement reaction add/remove use cases in `internal/core/reactions/service.go` and `internal/adapters/addonapi/reactions.go` (FR-012, FR-013, FR-020, FR-024)
+- [x] T034 [US6] Add reply and reaction CLI commands with preview and structured output in `internal/cli/message_cmd.go` and `internal/cli/reaction_cmd.go` (FR-020, FR-023, FR-037)
+- [x] T035 [US6] Add unit and contract coverage for reply preview, reaction add/remove success, and non-removable reaction errors in `internal/core/messaging/reply_test.go`, `internal/core/reactions/service_test.go`, and `test/integration/addonapi_reactions_test.go` (SC-002, SC-004, SC-005)
+- [x] T061 [US6] Update `AGENTS.md`, CLI docs/examples, and exported comments for reply/reaction workflows, including message-reference requirements and actor-visible reaction semantics (Maintainability, reviewability)
 
 ## User Story 7 - Edit or delete an existing message (Priority: P2)
 

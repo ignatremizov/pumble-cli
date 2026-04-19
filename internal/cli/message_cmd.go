@@ -24,7 +24,7 @@ func newMessageCommand(commandContext *CommandContext) *cobra.Command {
 		newMessageSendChannelCommand(commandContext),
 		newMessageHistoryCommand(commandContext),
 		newMessageSearchCommand(commandContext),
-		newPlaceholderCommand("reply", "Reply to one message", "message reply", commandContext),
+		newMessageReplyCommand(commandContext),
 		newPlaceholderCommand("edit", "Edit one message", "message edit", commandContext),
 		newPlaceholderCommand("delete", "Delete one message", "message delete", commandContext),
 	)
@@ -269,6 +269,49 @@ func newMessageSearchCommand(commandContext *CommandContext) *cobra.Command {
 	command.Flags().StringVar(&channelID, "channel-id", "", "Exact visible channel ID")
 	command.Flags().StringVar(&query, "query", "", "Case-insensitive message text query")
 	_ = command.MarkFlagRequired("query")
+	return command
+}
+
+func newMessageReplyCommand(commandContext *CommandContext) *cobra.Command {
+	var messageID string
+	var channelName string
+	var channelID string
+	var text string
+
+	command := &cobra.Command{
+		Use:     "reply",
+		Short:   "Reply to one message",
+		Args:    cobra.NoArgs,
+		Example: "pumble message reply --channel-name bot --message-id m_root --text 'deploy complete'",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			client, credentials, err := newAddonClient(commandContext)
+			if err != nil {
+				return commandFailure(err, sendMode(commandContext), nil)
+			}
+
+			service := messaging.ReplyService{Repository: client}
+			result, err := service.Reply(commandContext.Context, messaging.ReplyRequest{
+				Channel: messaging.ChannelSelector{
+					ChannelID:   channelID,
+					ChannelName: channelName,
+				},
+				MessageID: messageID,
+				Text:      text,
+				Preview:   commandContext.Options.Preview,
+			})
+			if err != nil {
+				return commandFailure(err, sendMode(commandContext), output.CredentialSourceValue(string(credentials.Source.Kind)))
+			}
+
+			return renderCommandResult(commandContext, "message reply", sendMode(commandContext), string(credentials.Source.Kind), result)
+		},
+	}
+	command.Flags().StringVar(&messageID, "message-id", "", "Exact visible message ID")
+	command.Flags().StringVar(&channelName, "channel-name", "", "Exact visible channel name")
+	command.Flags().StringVar(&channelID, "channel-id", "", "Exact visible channel ID")
+	command.Flags().StringVar(&text, "text", "", "Reply body")
+	_ = command.MarkFlagRequired("message-id")
+	_ = command.MarkFlagRequired("text")
 	return command
 }
 

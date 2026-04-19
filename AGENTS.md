@@ -103,11 +103,14 @@ When implementing any task slice:
   - `internal/core/messaging/{history,search,inspect}.go` for channel-only history/search plus explicit message-reference shaping
   - `internal/core/files/inspect.go` for visible file/attachment shaping used by message inspection
 - Messaging-send foundations now also live in:
-  - `internal/core/messaging/{send_dm,send_dm_group,send_channel}.go` for preview/live send use cases and explicit target/result shaping
-  - `internal/adapters/addonapi/{dm,dm_group,channel_send}.go` for the documented addon send endpoints
+  - `internal/core/messaging/{body,preview,send_dm,send_dm_group,send_channel,reply}.go` for authored-text preservation, preview/live send use cases, and explicit target/result shaping
+  - `internal/core/reactions/service.go` for explicit message-reference reaction add/remove flows
+  - `internal/adapters/addonapi/{dm,dm_group,channel_send,reply,reactions}.go` for the documented addon send/reply/reaction endpoints
 - Direct-message `--target` resolution should prefer canonical parsing first, then local alias resolution, then visible-user lookup.
 - Channel-send `--target` resolution should prefer canonical/alias-backed target resolution first and always collapse to one canonical visible-channel selector before `/sendMessage`.
 - `message send-dm-group` accepts only one homogeneous recipient kind per invocation (`--email` or `--user-id`) and rejects duplicates before mutation.
+- `message reply`, `reaction add`, and `reaction remove` are implemented command paths now; they require explicit `--message-id` plus channel context and must not silently infer message targets from history/search output.
+- Authored message text for DM, DM-group, channel-send, and reply flows must remain byte-for-byte as entered aside from blank-body validation; do not add local alias expansion or mention canonicalization inside the body.
 - The addon API discovery surface is now grounded against the generated addon OpenAPI at `/api-docs`, including `/listUsers`, `/listChannels`, `/getChannel`, `/listMessages`, and `/searchMessages`.
 - `message history` and `message search` are intentionally channel-scoped only in v1. Do not imply DM history/search or workspace-wide search.
 - Discovery and inspection outputs are visibility-scoped. They reflect only the subset exposed to the configured API key and must preserve explicit message and file references rather than opaque local handles.
