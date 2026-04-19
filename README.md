@@ -197,6 +197,7 @@ pumble file upload
 Unsupported trailing tokens and typos under those reserved namespaces fail as local CLI/config errors rather than returning placeholder success.
 
 The documented command leaves above are now implemented in the current tree. JSON help for namespaces still returns the shared envelope with available subcommands so automation can introspect the CLI surface without scraping human help text.
+JSON help for implemented commands now returns a concrete help payload in the shared envelope rather than placeholder data.
 
 When the current reserved command surface is probed with `--json`, the CLI now returns the shared JSON envelope with placeholder data instead of human help text so automation always receives valid JSON.
 The `help` helper is an intentional supported command in that surface; JSON help uses `command` identifiers of `help` for root help and `help <command path>` for targeted help such as `help message send-dm`.

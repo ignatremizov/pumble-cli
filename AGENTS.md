@@ -83,6 +83,8 @@ When implementing any task slice:
   - `internal/adapters/sessionapi/` for upload token, upload bytes, finalize, and final-send request shaping
   - `internal/adapters/filehost/download.go` for authenticated file retrieval
 - Session-backed file transfer still reports `sessionSource` separately from `credentialSource` in JSON output.
+- Desktop/browser session resolvers may surface upload-only or download-only local capability; do not require cookies for upload-only paths or auth/workspace state for download-only paths when choosing a session source.
+- Sessionstore payload selection must keep workspace-scoped state aligned with the resolved token claims; do not merge unrelated workspace blobs into one synthetic session.
 - `file download` and `file upload` are implemented command paths now; `file upload` is live-only in v1 and must surface stage-specific diagnostics using `details.uploadStage`.
 - `file upload` uses `--channel-target` for alias-backed channel uploads so DM target resolution can keep `--target`.
 - Session-backed file transfer remains intentionally separate from addon API work. Early live-fixture curation is split between:

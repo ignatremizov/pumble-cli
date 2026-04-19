@@ -43,6 +43,7 @@ This document records implementation-facing notes established by the dependency-
 - `--json` responses use one top-level envelope with `ok`, `command`, `mode`, `credentialSource`, `sessionSource`, `data`, and `error`.
 - Unauthenticated placeholder or local-only responses keep `credentialSource` present as explicit `null` to preserve the documented schema.
 - The CLI intentionally exposes `help` as a supported helper command; JSON help uses `help` for root help and `help <command path>` for targeted help command identifiers.
+- JSON help for implemented commands is not placeholder data; it returns a concrete help payload with topic, usage, and visible subcommands while preserving the shared envelope.
 - The reserved command tree now registers the documented concrete leaf command identifiers so placeholder JSON responses can report stable command IDs like `config validate` or `message send-dm`.
 - The config and alias command slice now emits live JSON/human output for `config init|show|validate` and `alias add|update|list|remove`; the remaining reserved leaves still use placeholder output.
 - Central CLI failures that happen before command execution, including Cobra flag parsing errors, also emit the shared failure envelope in JSON mode.

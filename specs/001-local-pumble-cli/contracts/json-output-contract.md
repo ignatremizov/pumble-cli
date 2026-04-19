@@ -67,14 +67,13 @@ All commands that support `--json` return the same top-level envelope.
   "resolutionSource": "alias",
   "selected": {
     "kind": "channel",
-    "channelId": "abc123",
+    "channelId": "68e65fd5b94c5e5900e302b5",
     "channelName": "bot",
     "displayLabel": "#bot"
   }
 }
 ```
-
-Opaque mixed alphanumeric channel identifiers such as `"abc123"` are valid canonical `channelId` values for shared resolution output.
+Canonical opaque channel identifiers use the documented upstream channel ID values, for example 24-character hex IDs such as `"68e65fd5b94c5e5900e302b5"`.
 
 ### User discovery payload
 
