@@ -52,8 +52,9 @@ func newThreadGetCommand(commandContext *CommandContext) *cobra.Command {
 					ChannelID:   channelID,
 					ChannelName: channelName,
 				},
-				MessageID: messageID,
-				Limit:     limit,
+				MessageID:     messageID,
+				Limit:         limit,
+				LimitProvided: cmd.Flags().Changed("limit"),
 			})
 			if err != nil {
 				return commandFailure(err, output.ModeInspect, output.CredentialSourceValue(string(credentials.Source.Kind)))

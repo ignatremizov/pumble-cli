@@ -2,6 +2,7 @@ package threads
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -18,6 +19,8 @@ type GetRequest struct {
 	Channel   messaging.ChannelSelector `json:"channel"`
 	MessageID string                    `json:"messageId"`
 	Limit     int                       `json:"limit,omitempty"`
+	// LimitProvided distinguishes an explicit zero from an omitted limit.
+	LimitProvided bool `json:"-"`
 }
 
 // RenderHuman renders one thread view with explicit root and ordered replies.
@@ -76,7 +79,7 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 	if err := request.Channel.Validate(); err != nil {
 		return View{}, err
 	}
-	if request.Limit < 0 {
+	if request.Limit < 0 || (request.Limit == 0 && request.LimitProvided) {
 		return View{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "thread reply limit must be greater than zero")
 	}
 	messageID := strings.TrimSpace(request.MessageID)
@@ -133,7 +136,10 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 		return View{}, err
 	}
 
-	authorDisplays := service.authorDisplayIndex(ctx)
+	authorDisplays, err := service.authorDisplayIndex(ctx)
+	if err != nil {
+		return View{}, err
+	}
 	channelContext := messaging.ChannelContext{
 		ChannelID:   firstNonEmpty(channel.ChannelID, request.Channel.ChannelID),
 		ChannelName: firstNonEmpty(channel.ChannelName, request.Channel.ChannelName),
@@ -174,14 +180,17 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 	}, nil
 }
 
-func (service Service) authorDisplayIndex(ctx context.Context) map[string]string {
+func (service Service) authorDisplayIndex(ctx context.Context) (map[string]string, error) {
 	if service.Users == nil {
-		return map[string]string{}
+		return map[string]string{}, nil
 	}
 
 	users, err := service.Users.ListUsers(ctx)
 	if err != nil {
-		return map[string]string{}
+		if ctx != nil && (ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+			return nil, err
+		}
+		return map[string]string{}, nil
 	}
 
 	index := make(map[string]string, len(users))
@@ -191,7 +200,7 @@ func (service Service) authorDisplayIndex(ctx context.Context) map[string]string
 		}
 		index[user.ID] = user.DisplayLabel()
 	}
-	return index
+	return index, nil
 }
 
 func resolveChannelSelector(channel discovery.Conversation) (messaging.ChannelSelector, error) {

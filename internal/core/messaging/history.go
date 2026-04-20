@@ -2,6 +2,7 @@ package messaging
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -164,7 +165,10 @@ func (service HistoryService) History(ctx context.Context, request HistoryReques
 		return HistoryResult{}, err
 	}
 
-	authorDisplays := service.authorDisplayIndex(ctx)
+	authorDisplays, err := service.authorDisplayIndex(ctx)
+	if err != nil {
+		return HistoryResult{}, err
+	}
 
 	channelContext := ChannelContext{
 		ChannelID:   firstNonEmpty(channel.ChannelID, request.Channel.ChannelID),
@@ -185,14 +189,17 @@ func (service HistoryService) History(ctx context.Context, request HistoryReques
 	}, nil
 }
 
-func (service HistoryService) authorDisplayIndex(ctx context.Context) map[string]string {
+func (service HistoryService) authorDisplayIndex(ctx context.Context) (map[string]string, error) {
 	if service.Users == nil {
-		return map[string]string{}
+		return map[string]string{}, nil
 	}
 
 	users, err := service.Users.ListUsers(ctx)
 	if err != nil {
-		return map[string]string{}
+		if isContextCancellation(ctx, err) {
+			return nil, err
+		}
+		return map[string]string{}, nil
 	}
 
 	index := make(map[string]string, len(users))
@@ -202,7 +209,17 @@ func (service HistoryService) authorDisplayIndex(ctx context.Context) map[string
 		}
 		index[user.ID] = user.DisplayLabel()
 	}
-	return index
+	return index, nil
+}
+
+func isContextCancellation(ctx context.Context, err error) bool {
+	if err == nil {
+		return false
+	}
+	if ctx != nil && ctx.Err() != nil {
+		return true
+	}
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 const discoveryVisibleScope = "visible subset only"

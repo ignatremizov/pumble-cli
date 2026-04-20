@@ -102,6 +102,7 @@ func chromiumCookieDBCandidates(sessionPaths paths.LinuxSessionPaths) []string {
 				continue
 			}
 			candidates = append(candidates, filepath.Join(rootDir, name, "Cookies"))
+			candidates = append(candidates, filepath.Join(rootDir, name, "Network", "Cookies"))
 		}
 	}
 	seen := make(map[string]struct{}, len(candidates))
@@ -155,7 +156,8 @@ func resolveChromiumProfile(cookieDB string) (files.SessionSource, error) {
 	if cookieDB == "" {
 		return files.SessionSource{}, errors.New("chromium cookie database path is empty")
 	}
-	stateDir := filepath.Join(filepath.Dir(cookieDB), "Local Storage", "leveldb")
+	profileDir := chromiumProfileDir(cookieDB)
+	stateDir := filepath.Join(profileDir, "Local Storage", "leveldb")
 	state, stateErr := loadChromiumState(stateDir)
 	cookies, cookieHeader, cookieErr := loadSQLiteCookies(cookieDB, "files.pumble.com", "cookies")
 
@@ -168,8 +170,16 @@ func resolveChromiumProfile(cookieDB string) (files.SessionSource, error) {
 		CookieHeader:    strings.TrimSpace(cookieHeader),
 		Cookies:         cookies,
 		WorkspaceID:     firstNonEmpty(mapString(state, "id"), mapString(claims, "workspace")),
-		WorkspaceUserID: strings.TrimSpace(mapString(claims, "workspaceUser")),
+		WorkspaceUserID: firstNonEmpty(mapString(claims, "workspaceUser"), mapString(state, "workspaceUserId")),
 	}, "chromium browser profile did not contain auth token or cookies", stateErr, cookieErr)
+}
+
+func chromiumProfileDir(cookieDB string) string {
+	profileDir := filepath.Dir(strings.TrimSpace(cookieDB))
+	if strings.EqualFold(filepath.Base(profileDir), "Network") {
+		return filepath.Dir(profileDir)
+	}
+	return profileDir
 }
 
 func loadChromiumState(leveldbDir string) (map[string]any, error) {

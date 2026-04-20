@@ -45,26 +45,13 @@ func newMessageSendDMCommand(commandContext *CommandContext) *cobra.Command {
 			if err := validateSendDMCommandInput(email, userID, target, text); err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
 			}
-			var aliasResolver *alias.CommandService
-			var err error
-			if strings.TrimSpace(target) != "" {
-				aliasResolver, err = newAliasCommandService(commandContext)
-				if err != nil {
-					return commandFailure(err, sendMode(commandContext), nil)
-				}
-				if err := validateLocalDirectMessageTarget(commandContext.Context, aliasResolver, target); err != nil {
-					return commandFailure(err, sendMode(commandContext), nil)
-				}
+			aliasResolver, err := prepareDirectMessageAliasResolver(commandContext, target)
+			if err != nil {
+				return commandFailure(err, sendMode(commandContext), nil)
 			}
 			client, credentials, err := newAddonClient(commandContext)
 			if err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
-			}
-			if aliasResolver == nil && strings.TrimSpace(target) != "" {
-				aliasResolver, err = newAliasCommandService(commandContext)
-				if err != nil {
-					return commandFailure(err, sendMode(commandContext), output.CredentialSourceValue(string(credentials.Source.Kind)))
-				}
 			}
 
 			service := messaging.DirectMessageService{
@@ -164,26 +151,13 @@ func newMessageSendChannelCommand(commandContext *CommandContext) *cobra.Command
 			if err := validateSendChannelCommandInput(channelID, channelName, target, text); err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
 			}
-			var aliasResolver *alias.CommandService
-			var err error
-			if strings.TrimSpace(target) != "" {
-				aliasResolver, err = newAliasCommandService(commandContext)
-				if err != nil {
-					return commandFailure(err, sendMode(commandContext), nil)
-				}
-				if err := validateLocalChannelTarget(commandContext.Context, aliasResolver, target); err != nil {
-					return commandFailure(err, sendMode(commandContext), nil)
-				}
+			aliasResolver, err := prepareChannelAliasResolver(commandContext, target)
+			if err != nil {
+				return commandFailure(err, sendMode(commandContext), nil)
 			}
 			client, credentials, err := newAddonClient(commandContext)
 			if err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
-			}
-			if aliasResolver == nil && strings.TrimSpace(target) != "" {
-				aliasResolver, err = newAliasCommandService(commandContext)
-				if err != nil {
-					return commandFailure(err, sendMode(commandContext), output.CredentialSourceValue(string(credentials.Source.Kind)))
-				}
 			}
 
 			service := messaging.SendChannelService{
@@ -533,6 +507,78 @@ func newAliasCommandService(commandContext *CommandContext) (*alias.CommandServi
 	}, nil
 }
 
+func prepareDirectMessageAliasResolver(commandContext *CommandContext, target string) (*alias.CommandService, error) {
+	target = strings.TrimSpace(target)
+	if target == "" || (targeting.Parser{}).ParseTarget(target).Status == targeting.StatusResolved {
+		return nil, nil
+	}
+
+	aliasResolver, aliasErr := newAliasCommandService(commandContext)
+	if aliasErr == nil {
+		resolution, resolveErr := aliasResolver.ResolveTargetInput(commandContext.Context, target)
+		if resolveErr == nil {
+			switch resolution.Status {
+			case targeting.StatusResolved:
+				if resolution.Selected.Kind != targeting.TargetUser {
+					return nil, coreerrors.WithDetails(
+						coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target must resolve to a user"),
+						map[string]any{"input": target, "kind": string(resolution.Selected.Kind)},
+					)
+				}
+			case targeting.StatusAmbiguous:
+				return nil, coreerrors.WithDetails(
+					coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "direct-message target matched multiple aliases"),
+					map[string]any{"input": target, "matches": resolution.Matches},
+				)
+			case targeting.StatusInvalid:
+				return nil, coreerrors.WithDetails(
+					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
+					map[string]any{"input": target},
+				)
+			}
+		}
+	} else {
+		aliasResolver = nil
+	}
+	return aliasResolver, nil
+}
+
+func prepareChannelAliasResolver(commandContext *CommandContext, target string) (*alias.CommandService, error) {
+	target = strings.TrimSpace(target)
+	if target == "" || (targeting.Parser{}).ParseTarget(target).Status == targeting.StatusResolved {
+		return nil, nil
+	}
+
+	aliasResolver, aliasErr := newAliasCommandService(commandContext)
+	if aliasErr == nil {
+		resolution, resolveErr := aliasResolver.ResolveTargetInput(commandContext.Context, target)
+		if resolveErr == nil {
+			switch resolution.Status {
+			case targeting.StatusResolved:
+				if resolution.Selected.Kind != targeting.TargetChannel {
+					return nil, coreerrors.WithDetails(
+						coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target must resolve to a channel"),
+						map[string]any{"input": target, "kind": string(resolution.Selected.Kind)},
+					)
+				}
+			case targeting.StatusAmbiguous:
+				return nil, coreerrors.WithDetails(
+					coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "channel target matched multiple aliases"),
+					map[string]any{"input": target, "matches": resolution.Matches},
+				)
+			case targeting.StatusInvalid:
+				return nil, coreerrors.WithDetails(
+					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+					map[string]any{"input": target},
+				)
+			}
+		}
+	} else {
+		aliasResolver = nil
+	}
+	return aliasResolver, nil
+}
+
 func sendMode(commandContext *CommandContext) output.Mode {
 	if commandContext.Options.Preview {
 		return output.ModePreview
@@ -572,11 +618,7 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 		return participantRefForUserID(candidateIDs[0], usersByID, participantsByID), nil
 	}
 
-	return targeting.ParticipantRef{}, coreerrors.New(
-		coreerrors.CodeCLIInvalid,
-		coreerrors.StageResolution,
-		"unable to determine caller identity for direct-message-group safety checks",
-	)
+	return targeting.ParticipantRef{}, nil
 }
 
 func normalizeRecipientEmails(emails []string) map[string]struct{} {
@@ -751,94 +793,6 @@ func intersectSet(left, right map[string]struct{}) map[string]struct{} {
 		return nil
 	}
 	return intersection
-}
-
-func validateLocalDirectMessageTarget(ctx context.Context, resolver *alias.CommandService, input string) error {
-	trimmed := strings.TrimSpace(input)
-	if trimmed == "" {
-		return nil
-	}
-	parsed := targeting.Parser{}.ParseTarget(trimmed)
-	if parsed.Status == targeting.StatusResolved {
-		if parsed.Selected.Kind != targeting.TargetUser {
-			return coreerrors.WithDetails(
-				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target must resolve to a user"),
-				map[string]any{"input": input, "resolvedKind": string(parsed.Selected.Kind)},
-			)
-		}
-		return nil
-	}
-	if resolver == nil {
-		return nil
-	}
-	resolution, err := resolver.ResolveTargetInput(ctx, input)
-	if err != nil {
-		return err
-	}
-	switch resolution.Status {
-	case targeting.StatusResolved:
-		if resolution.Selected.Kind != targeting.TargetUser {
-			return coreerrors.WithDetails(
-				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target must resolve to a user"),
-				map[string]any{"input": input, "resolvedKind": string(resolution.Selected.Kind)},
-			)
-		}
-	case targeting.StatusAmbiguous:
-		return coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "direct-message target matched multiple aliases"),
-			map[string]any{"input": input, "matches": resolution.Matches},
-		)
-	case targeting.StatusInvalid:
-		return coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
-			map[string]any{"input": input},
-		)
-	}
-	return nil
-}
-
-func validateLocalChannelTarget(ctx context.Context, resolver *alias.CommandService, input string) error {
-	trimmed := strings.TrimSpace(input)
-	if trimmed == "" {
-		return nil
-	}
-	parsed := targeting.Parser{}.ParseTarget(trimmed)
-	if parsed.Status == targeting.StatusResolved {
-		if parsed.Selected.Kind != targeting.TargetChannel {
-			return coreerrors.WithDetails(
-				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target must resolve to a channel"),
-				map[string]any{"input": input, "resolvedKind": string(parsed.Selected.Kind)},
-			)
-		}
-		return nil
-	}
-	if resolver == nil {
-		return nil
-	}
-	resolution, err := resolver.ResolveTargetInput(ctx, input)
-	if err != nil {
-		return err
-	}
-	switch resolution.Status {
-	case targeting.StatusResolved:
-		if resolution.Selected.Kind != targeting.TargetChannel {
-			return coreerrors.WithDetails(
-				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target must resolve to a channel"),
-				map[string]any{"input": input, "resolvedKind": string(resolution.Selected.Kind)},
-			)
-		}
-	case targeting.StatusAmbiguous:
-		return coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "channel target is ambiguous"),
-			map[string]any{"input": input, "matches": resolution.Matches},
-		)
-	case targeting.StatusInvalid:
-		return coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
-			map[string]any{"input": input},
-		)
-	}
-	return nil
 }
 
 func currentUserCandidateIDs(conversations []discovery.Conversation) []string {

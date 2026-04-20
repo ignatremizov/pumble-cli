@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"regexp"
 	"strings"
 
 	"github.com/ignat/pumble-cli/internal/core/discovery"
@@ -129,8 +128,6 @@ type DirectMessageService struct {
 	Repository DirectMessageRepository
 	Targets    DirectMessageTargetInputResolver
 }
-
-var explicitUserIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_]*$`)
 
 // Send resolves one intended recipient and performs the live send unless preview-only.
 func (service DirectMessageService) Send(ctx context.Context, request DirectMessageRequest) (DirectMessageResult, error) {
@@ -382,10 +379,10 @@ func (service DirectMessageService) enrichExplicitRecipient(ctx context.Context,
 func isExplicitUserID(input string) bool {
 	trimmed := strings.TrimSpace(input)
 	parsed := targeting.Parser{}.ParseTarget(trimmed)
-	if parsed.Status == targeting.StatusResolved {
-		return parsed.InputKind == "userId" && parsed.Selected.Kind == targeting.TargetUser && strings.TrimSpace(parsed.Selected.UserID) != ""
-	}
-	return explicitUserIDPattern.MatchString(trimmed)
+	return parsed.Status == targeting.StatusResolved &&
+		parsed.InputKind == "userId" &&
+		parsed.Selected.Kind == targeting.TargetUser &&
+		strings.TrimSpace(parsed.Selected.UserID) != ""
 }
 
 func isCanonicalTargetUserID(input string) bool {

@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
@@ -31,21 +30,16 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 		}
 		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to reserve download destination", err)
 	}
-	if err := reservation.Close(); err != nil {
-		_ = os.Remove(outputPath)
-		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to prepare download destination", err)
-	}
-	tempFile, err := os.CreateTemp(filepath.Dir(outputPath), ".pumble-download-*")
+	reservedInfo, err := reservation.Stat()
 	if err != nil {
+		_ = reservation.Close()
 		_ = os.Remove(outputPath)
-		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to create download destination", err)
+		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to inspect reserved download destination", err)
 	}
-	tempPath := tempFile.Name()
 	success := false
 	defer func() {
-		_ = tempFile.Close()
 		if !success {
-			_ = os.Remove(tempPath)
+			_ = reservation.Close()
 			_ = os.Remove(outputPath)
 		}
 	}()
@@ -82,14 +76,19 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 		)
 	}
 
-	if _, err := io.Copy(tempFile, response.Body); err != nil {
+	if _, err := io.Copy(reservation, response.Body); err != nil {
 		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to save downloaded file", err)
 	}
-	if err := tempFile.Close(); err != nil {
+	if err := reservation.Sync(); err != nil {
 		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to finalize downloaded file", err)
 	}
-	if err := os.Rename(tempPath, outputPath); err != nil {
-		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to move downloaded file into place", err)
+	if currentInfo, err := os.Stat(outputPath); err != nil {
+		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "download destination became unavailable before final placement", err)
+	} else if !os.SameFile(reservedInfo, currentInfo) {
+		return coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "download destination became unsafe before final placement")
+	}
+	if err := reservation.Close(); err != nil {
+		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to finalize downloaded file", err)
 	}
 	success = true
 	return nil

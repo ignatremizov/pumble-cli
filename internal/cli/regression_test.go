@@ -14,6 +14,7 @@ import (
 	"github.com/ignat/pumble-cli/internal/adapters/configstore"
 	"github.com/ignat/pumble-cli/internal/core/alias"
 	"github.com/ignat/pumble-cli/internal/core/auth"
+	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
 func TestJSONIntentIgnoresLiteralFlagLikeTextOperand(t *testing.T) {
@@ -417,7 +418,7 @@ func TestDeriveDirectMessageGroupActorPreservesInferredCallerIDWhenListUsersOmit
 	}
 }
 
-func TestDeriveDirectMessageGroupActorFailsClosedWhenCallerCannotBeDerived(t *testing.T) {
+func TestDeriveDirectMessageGroupActorReturnsZeroActorWhenCallerCannotBeDerived(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -456,9 +457,12 @@ func TestDeriveDirectMessageGroupActorFailsClosedWhenCallerCannotBeDerived(t *te
 		t.Fatalf("newAddonClient() error = %v", err)
 	}
 
-	_, err = deriveDirectMessageGroupActor(context.Background(), client, []string{"ann@example.com", "carol@example.com"}, nil)
-	if err == nil {
-		t.Fatal("deriveDirectMessageGroupActor() error = nil, want fail-closed caller derivation error")
+	actor, err := deriveDirectMessageGroupActor(context.Background(), client, []string{"ann@example.com", "carol@example.com"}, nil)
+	if err != nil {
+		t.Fatalf("deriveDirectMessageGroupActor() error = %v", err)
+	}
+	if actor != (targeting.ParticipantRef{}) {
+		t.Fatalf("actor = %#v, want zero-value actor when caller cannot be derived", actor)
 	}
 }
 

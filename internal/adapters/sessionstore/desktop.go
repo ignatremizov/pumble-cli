@@ -46,7 +46,7 @@ func (resolver DesktopResolver) Resolve(context.Context) (files.SessionSource, e
 	if source.WorkspaceID == "" {
 		source.WorkspaceID = strings.TrimSpace(mapString(claims, "workspace"))
 	}
-	source.WorkspaceUserID = strings.TrimSpace(mapString(claims, "workspaceUser"))
+	source.WorkspaceUserID = firstNonEmpty(mapString(claims, "workspaceUser"), mapString(state, "workspaceUserId"))
 	return finalizeSessionSource(source, "desktop session stores did not contain auth token or cookies", stateErr, cookieErr)
 }
 

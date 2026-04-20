@@ -171,6 +171,9 @@ func (service ConversationService) ListConversations(ctx context.Context, reques
 	if err != nil {
 		return ConversationListResult{}, err
 	}
+	if service.Repository == nil {
+		return ConversationListResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "conversation repository is required")
+	}
 
 	conversations, err := service.Repository.ListConversations(ctx)
 	if err != nil {
@@ -194,6 +197,9 @@ func (service ConversationService) LookupConversation(ctx context.Context, reque
 	kind, err := ValidateConversationKind(request.Kind)
 	if err != nil {
 		return ConversationLookupResult{}, err
+	}
+	if service.Repository == nil {
+		return ConversationLookupResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "conversation repository is required")
 	}
 
 	conversations, err := service.Repository.ListConversations(ctx)

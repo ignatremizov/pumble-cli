@@ -131,6 +131,40 @@ func TestConversationServiceListFiltersByKindAndQuery(t *testing.T) {
 	}
 }
 
+func TestUserServiceRequiresRepository(t *testing.T) {
+	t.Parallel()
+
+	service := discovery.UserService{}
+	_, err := service.ListUsers(context.Background(), discovery.UserListRequest{})
+	if err == nil {
+		t.Fatal("ListUsers() error = nil, want config invalid error")
+	}
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) {
+		t.Fatalf("error = %T, want *errors.Error", err)
+	}
+	if appErr.Code != coreerrors.CodeConfigInvalid || appErr.Stage != coreerrors.StageConfig {
+		t.Fatalf("appErr = %#v, want config_invalid/config", appErr)
+	}
+}
+
+func TestConversationServiceRequiresRepository(t *testing.T) {
+	t.Parallel()
+
+	service := discovery.ConversationService{}
+	_, err := service.ListConversations(context.Background(), discovery.ConversationListRequest{})
+	if err == nil {
+		t.Fatal("ListConversations() error = nil, want config invalid error")
+	}
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) {
+		t.Fatalf("error = %T, want *errors.Error", err)
+	}
+	if appErr.Code != coreerrors.CodeConfigInvalid || appErr.Stage != coreerrors.StageConfig {
+		t.Fatalf("appErr = %#v, want config_invalid/config", appErr)
+	}
+}
+
 func TestConversationServiceLookupResolvesExactChannelName(t *testing.T) {
 	t.Parallel()
 

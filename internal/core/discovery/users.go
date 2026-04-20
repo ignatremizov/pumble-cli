@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
@@ -127,6 +128,9 @@ type UserService struct {
 
 // ListUsers returns visible users filtered by the optional query.
 func (service UserService) ListUsers(ctx context.Context, request UserListRequest) (UserListResult, error) {
+	if service.Repository == nil {
+		return UserListResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "user repository is required")
+	}
 	users, err := service.Repository.ListUsers(ctx)
 	if err != nil {
 		return UserListResult{}, err
@@ -145,6 +149,9 @@ func (service UserService) ListUsers(ctx context.Context, request UserListReques
 
 // LookupUser narrows one query to one visible user or an ambiguity-safe result.
 func (service UserService) LookupUser(ctx context.Context, request UserLookupRequest) (UserLookupResult, error) {
+	if service.Repository == nil {
+		return UserLookupResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "user repository is required")
+	}
 	users, err := service.Repository.ListUsers(ctx)
 	if err != nil {
 		return UserLookupResult{}, err

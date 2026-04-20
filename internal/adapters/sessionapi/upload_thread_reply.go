@@ -130,6 +130,12 @@ func (uploader ThreadReplyUploader) SendThreadReplyUploadedMessage(
 	if strings.TrimSpace(response.ID) == "" {
 		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "thread-reply upload send response omitted message id")
 	}
+	if returnedChannelID := strings.TrimSpace(response.ChannelID); returnedChannelID != "" && returnedChannelID != channelID {
+		return targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "thread-reply upload send response referenced a different channel"),
+			map[string]any{"channelId": channelID, "returnedChannelId": returnedChannelID, "messageId": strings.TrimSpace(response.ID)},
+		)
+	}
 
 	return targeting.MessageReference{
 		MessageID:           strings.TrimSpace(response.ID),

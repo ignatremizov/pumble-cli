@@ -2,6 +2,7 @@ package addonapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -43,6 +44,9 @@ func (client *Client) ListConversations(ctx context.Context) ([]discovery.Conver
 
 	usersByID, err := client.listUsersByID(ctx)
 	if err != nil {
+		if ctx != nil && (ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+			return nil, err
+		}
 		usersByID = nil
 	}
 

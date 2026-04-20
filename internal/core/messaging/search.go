@@ -84,7 +84,10 @@ func (service SearchService) Search(ctx context.Context, request SearchRequest) 
 	}
 
 	historyService := HistoryService{Users: service.Users}
-	authorDisplays := historyService.authorDisplayIndex(ctx)
+	authorDisplays, err := historyService.authorDisplayIndex(ctx)
+	if err != nil {
+		return SearchResult{}, err
+	}
 
 	channelContext := ChannelContext{
 		ChannelID:   firstNonEmpty(channel.ChannelID, request.Channel.ChannelID),

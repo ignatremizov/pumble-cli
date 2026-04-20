@@ -25,7 +25,7 @@ func resolveFirefoxProfile(profile string) (files.SessionSource, error) {
 		CookieHeader:    strings.TrimSpace(cookieHeader),
 		Cookies:         cookies,
 		WorkspaceID:     firstNonEmpty(mapString(state, "id"), mapString(claims, "workspace")),
-		WorkspaceUserID: strings.TrimSpace(mapString(claims, "workspaceUser")),
+		WorkspaceUserID: firstNonEmpty(mapString(claims, "workspaceUser"), mapString(state, "workspaceUserId")),
 	}, "firefox browser profile did not contain auth token or cookies", stateErr, cookieErr)
 }
 

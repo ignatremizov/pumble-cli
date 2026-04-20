@@ -24,6 +24,7 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 	args = normalizeExplicitHelpArgs(root, args)
 	options.RawArgs = append([]string(nil), args...)
 	jsonIntent := hasJSONIntent(root, args)
+	previewIntentPresent, previewIntentValue := boolFlagIntent(root, args, "preview")
 	options.APIKeyProvided = hasAPIKeyIntent(root, args)
 	commandID := requestedCommandID(root, args)
 	if internalHelper := unsupportedInternalHelperCommand(args); internalHelper != "" {
@@ -34,7 +35,7 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 		writeError(streams, internalHelper, output.ModeInspect, err, jsonIntent || options.JSON)
 		return coreerrors.ExitCode(err)
 	}
-	if _, ok := inferHelpFlagCommandID(root, args); ok {
+	if helpTargetCommandID, ok := inferHelpFlagCommandID(root, args); ok {
 		if targetArgs := helpFlagTargetArgs(root, args); len(targetArgs) > 0 {
 			_, targetCommandID, exact := inferExactCommand(root, targetArgs)
 			if !exact {
@@ -49,6 +50,14 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 				writeError(streams, failureCommandID, output.ModeInspect, err, jsonIntent || options.JSON)
 				return coreerrors.ExitCode(err)
 			}
+			helpTargetCommandID = targetCommandID
+		}
+		if err := validateGlobalFlagSupport(helpTargetCommandID, &GlobalOptions{
+			Preview:        previewIntentPresent && previewIntentValue,
+			APIKeyProvided: options.APIKeyProvided,
+		}); err != nil {
+			writeError(streams, helpCommandID(helpTargetCommandID), output.ModeInspect, err, jsonIntent || options.JSON)
+			return coreerrors.ExitCode(err)
 		}
 	}
 	root.SetArgs(args)
@@ -101,7 +110,7 @@ func normalizeExplicitHelpTail(root *cobra.Command, args []string) []string {
 		if strings.HasPrefix(arg, "-") {
 			flagName, hasInlineValue := parseFlagName(arg)
 			known, consumesValue := classifyFlagForCommand(current, arg)
-			if known && (flagName == "help" || flagName == "h") && !hasInlineValue {
+			if known && (flagName == "help" || flagName == "h") && helpFlagEnabled(arg, hasInlineValue) {
 				continue
 			}
 			normalized = append(normalized, arg)
@@ -423,7 +432,7 @@ func helpFlagTargetArgs(root *cobra.Command, args []string) []string {
 		if strings.HasPrefix(arg, "-") {
 			flagName, hasInlineValue := parseFlagName(arg)
 			known, consumesValue := classifyFlagForCommand(current, arg)
-			if (flagName == "help" || flagName == "h") && known && !hasInlineValue {
+			if (flagName == "help" || flagName == "h") && known && helpFlagEnabled(arg, hasInlineValue) {
 				remaining := append(append([]string(nil), commandPath...), args[index+1:]...)
 				return normalizeHelpTopicArgs(root, remaining)
 			}
@@ -668,7 +677,7 @@ func inferHelpFlagCommandID(root *cobra.Command, args []string) (string, bool) {
 				continue
 			}
 			if flagName == "help" || flagName == "h" {
-				if hasInlineValue {
+				if hasInlineValue && !helpFlagEnabled(arg, hasInlineValue) {
 					return "", false
 				}
 				if current != nil && current.Name() == "help" {
@@ -694,6 +703,22 @@ func helpCommandID(targetCommandID string) string {
 		return "help"
 	}
 	return "help " + targetCommandID
+}
+
+func helpFlagEnabled(arg string, hasInlineValue bool) bool {
+	if !hasInlineValue {
+		return true
+	}
+	_, value, found := strings.Cut(strings.TrimSpace(arg), "=")
+	if !found {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "1", "t", "true", "y", "yes", "on":
+		return true
+	default:
+		return false
+	}
 }
 
 func helpTargetArgs(root *cobra.Command, args []string) []string {

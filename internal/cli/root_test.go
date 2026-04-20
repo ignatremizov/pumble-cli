@@ -256,6 +256,67 @@ func TestExplicitHelpTopicWithHelpFlagPreservesTopic(t *testing.T) {
 	}
 }
 
+func TestExplicitHelpTopicWithInlineTruthyHelpFlagPreservesTopic(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "user", "--help=true", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Command string         `json:"command"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help user" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help user")
+	}
+	if envelope.Data["topic"] != "help user" {
+		t.Fatalf("data.topic = %v, want %q", envelope.Data["topic"], "help user")
+	}
+}
+
+func TestInlineTruthyHelpFlagStillValidatesUnsupportedGlobals(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"config", "show", "--help=true", "--preview", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code  string `json:"code"`
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help config show" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help config show")
+	}
+	if envelope.Error.Code != "cli_invalid" || envelope.Error.Stage != "config" {
+		t.Fatalf("error = %#v, want cli_invalid/config", envelope.Error)
+	}
+}
+
 func TestExplicitHelpTopicAfterLeadingPersistentFlagPreservesTopic(t *testing.T) {
 	t.Parallel()
 
