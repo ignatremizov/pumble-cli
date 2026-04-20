@@ -304,7 +304,7 @@ For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only
 }
 ```
 
-`locatorState` is visibility-scoped and may be `present`, `missing`, or `ambiguous`. `ambiguous` means visible metadata was preserved, but no unique actionable follow-up target could be inferred from duplicate-looking weak references.
+`locatorState` is visibility-scoped and may be `present`, `missing`, or `ambiguous`. `present` means the visible metadata exposed a concrete downloadable locator such as `path`. `ambiguous` means visible metadata was preserved, but no unique actionable follow-up target could be inferred from duplicate-looking weak references.
 
 ### Direct-message send payload
 

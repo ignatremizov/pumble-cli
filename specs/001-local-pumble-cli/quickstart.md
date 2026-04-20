@@ -211,6 +211,15 @@ Upload to a channel message:
   --text "latest draft"
 ```
 
+Alias-backed channel upload uses the same target surface:
+
+```bash
+./bin/pumble file upload \
+  --channel-target bot \
+  --file ./design.pdf \
+  --text "latest draft"
+```
+
 Upload to a thread reply:
 
 ```bash
@@ -232,7 +241,7 @@ Upload to a direct message:
 
 Expected result:
 
-- local file validation happens before any remote upload stage
+- local file validation happens before target resolution and any remote upload stage
 - `file upload` is live-only in v1; `--preview` is not supported
 - upload output identifies the target kind and final sent message reference
 - failures identify the failing stage: token acquisition, byte upload, finalize, or final send

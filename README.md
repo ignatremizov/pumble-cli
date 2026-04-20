@@ -72,7 +72,7 @@ Highlights:
 - `message edit` resolves one visible channel to a canonical selector before sending the documented `/editMessage` request.
 - `message delete` uses the same explicit message-reference contract and does not claim anything about attached-file retention after deletion.
 - `file download` resolves one explicit visible file from inspected message metadata, uses desktop-session cookies first and browser fallback second, and reports the active `sessionSource` in JSON output.
-- `file upload` is a staged live-only workflow in v1. It validates the local file first, resolves a compatible local session, uploads bytes, finalizes the file, and then sends through one of three final-send paths: channel message, thread reply, or direct message.
+- `file upload` is a staged live-only workflow in v1. It validates the local file first, resolves the final target, resolves a compatible local session, uploads bytes, finalizes the file, and then sends through one of three final-send paths: channel message, thread reply, or direct message.
 - Channel-message upload is grounded against validated web-session traces; thread-reply and direct-message upload final-send shapes are isolated behind dedicated adapters and remain explicitly inferred pending broader live capture.
 - Message bodies are passed through exactly as authored in this slice; no local body rewriting, alias expansion, mention canonicalization, local mention validation, or notification guarantees occur.
 
