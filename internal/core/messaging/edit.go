@@ -116,7 +116,7 @@ func ResolveCanonicalMessageReference(ctx context.Context, repository interface 
 
 	resolvedChannel, err := repository.GetChannel(ctx, channel.ChannelID, channel.ChannelName)
 	if err != nil {
-		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, MapMissingChannelMessageReferenceError(err, channel, trimmedMessageID, failureMessage)
 	}
 	resolvedChannelID := strings.TrimSpace(resolvedChannel.ChannelID)
 	resolvedChannelName := strings.TrimSpace(resolvedChannel.ChannelName)
@@ -188,6 +188,38 @@ func MapMissingMessageReferenceError(err error, messageID string) error {
 		}
 	}
 	return err
+}
+
+// MapMissingChannelMessageReferenceError normalizes channel-lookup 404s into actionable resolution failures for explicit channel message references.
+func MapMissingChannelMessageReferenceError(err error, channel ChannelSelector, messageID, failureMessage string) error {
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) || appErr == nil {
+		return err
+	}
+	if appErr.Code != coreerrors.CodeRemoteFailure {
+		return err
+	}
+	status := 0
+	switch typed := appErr.Details["status"].(type) {
+	case int:
+		status = typed
+	case float64:
+		status = int(typed)
+	}
+	if status != 404 {
+		return err
+	}
+	details := map[string]any{"messageId": strings.TrimSpace(messageID)}
+	if channelID := strings.TrimSpace(channel.ChannelID); channelID != "" {
+		details["channelId"] = channelID
+	}
+	if channelName := strings.TrimSpace(channel.ChannelName); channelName != "" {
+		details["channel"] = channelName
+	}
+	return coreerrors.WithDetails(
+		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, failureMessage),
+		details,
+	)
 }
 
 // ShapeResolvedMessageReference builds one canonical message reference from the explicit message id plus fetched payload metadata.

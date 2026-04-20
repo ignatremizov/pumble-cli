@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"syscall"
 
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 )
@@ -206,6 +207,11 @@ func profileFileExists(store ProfileStore) (bool, error) {
 	if store == nil {
 		return false, nil
 	}
+	if dir := strings.TrimSpace(store.Dir()); dir != "" {
+		if err := validateOptionalStoreDir(dir); err != nil {
+			return false, err
+		}
+	}
 	profilePath := strings.TrimSpace(store.ProfilePath())
 	if profilePath == "" {
 		return false, nil
@@ -219,6 +225,44 @@ func profileFileExists(store ProfileStore) (bool, error) {
 	default:
 		return false, coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "failed to inspect saved profile path", err)
 	}
+}
+
+func validateOptionalStoreDir(path string) error {
+	lstatInfo, err := os.Lstat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "failed to inspect config directory", err)
+	}
+	if lstatInfo.Mode()&os.ModeSymlink != 0 {
+		return coreerrors.New(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "config directory must not use symlinked paths")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "config directory is missing", err)
+	}
+	if !info.IsDir() {
+		return coreerrors.New(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "config path is not a directory")
+	}
+	if info.Mode().Perm() != 0o700 {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "config directory must use 0700 permissions"),
+			map[string]any{"path": path, "mode": fmt.Sprintf("%#o", info.Mode().Perm())},
+		)
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || stat == nil {
+		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "failed to inspect config ownership", fmt.Errorf("missing stat owner metadata"))
+	}
+	currentUID := os.Geteuid()
+	if int(stat.Uid) != currentUID {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "config storage must be owned by the local user"),
+			map[string]any{"path": path, "ownerUid": int(stat.Uid), "currentUid": currentUID},
+		)
+	}
+	return nil
 }
 
 // Execute validates the active credential source and local addon request configuration.

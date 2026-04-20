@@ -83,43 +83,55 @@ func newConversationLookupCommand(commandContext *CommandContext) *cobra.Command
 			if err != nil {
 				return err
 			}
-			aliasResolver, err := newAliasCommandService(commandContext)
-			if err != nil {
-				return err
-			}
-			resolution, err := aliasResolver.ResolveTargetInput(commandContext.Context, trimmedQuery)
-			if err != nil {
-				return err
-			}
-			switch resolution.Status {
-			case targeting.StatusResolved:
-				switch resolution.Selected.Kind {
-				case targeting.TargetChannel:
-					if selectedChannelID := strings.TrimSpace(resolution.Selected.ChannelID); selectedChannelID != "" {
-						trimmedQuery = selectedChannelID
-					} else if selectedChannelName := strings.TrimSpace(resolution.Selected.ChannelName); selectedChannelName != "" {
-						trimmedQuery = selectedChannelName
-					}
-					if parsedKind == discovery.ConversationKindAll {
-						parsedKind = discovery.ConversationKindChannel
-					}
-				case targeting.TargetUser:
-					if selectedUserID := strings.TrimSpace(resolution.Selected.UserID); selectedUserID != "" {
-						trimmedQuery = selectedUserID
-					} else if selectedEmail := strings.TrimSpace(resolution.Selected.Email); selectedEmail != "" {
-						trimmedQuery = selectedEmail
-					}
+			var resolution *targeting.ResolutionResult
+			if aliasResolver, err := newAliasCommandService(commandContext); err == nil {
+				resolved, resolveErr := aliasResolver.ResolveTargetInput(commandContext.Context, trimmedQuery)
+				if resolveErr != nil {
+					return resolveErr
 				}
-			case targeting.StatusAmbiguous:
-				return coreerrors.WithDetails(
-					coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "conversation lookup query matched multiple aliases"),
-					map[string]any{"query": trimmedQuery, "matches": resolution.Matches},
-				)
-			case targeting.StatusInvalid:
-				return coreerrors.WithDetails(
-					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "conversation lookup query is invalid"),
-					map[string]any{"query": trimmedQuery},
-				)
+				resolution = &resolved
+				switch resolved.Status {
+				case targeting.StatusResolved:
+					switch resolved.Selected.Kind {
+					case targeting.TargetChannel:
+						if parsedKind != discovery.ConversationKindAll && parsedKind != discovery.ConversationKindChannel {
+							return coreerrors.WithDetails(
+								coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "conversation lookup query kind does not match the resolved alias target"),
+								map[string]any{"query": trimmedQuery, "kind": string(parsedKind), "resolvedKind": string(resolved.Selected.Kind)},
+							)
+						}
+						if selectedChannelID := strings.TrimSpace(resolved.Selected.ChannelID); selectedChannelID != "" {
+							trimmedQuery = selectedChannelID
+						} else if selectedChannelName := strings.TrimSpace(resolved.Selected.ChannelName); selectedChannelName != "" {
+							trimmedQuery = selectedChannelName
+						}
+						if parsedKind == discovery.ConversationKindAll {
+							parsedKind = discovery.ConversationKindChannel
+						}
+					case targeting.TargetUser:
+						if parsedKind == discovery.ConversationKindChannel {
+							return coreerrors.WithDetails(
+								coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "conversation lookup query kind does not match the resolved alias target"),
+								map[string]any{"query": trimmedQuery, "kind": string(parsedKind), "resolvedKind": string(resolved.Selected.Kind)},
+							)
+						}
+						if selectedUserID := strings.TrimSpace(resolved.Selected.UserID); selectedUserID != "" {
+							trimmedQuery = selectedUserID
+						} else if selectedEmail := strings.TrimSpace(resolved.Selected.Email); selectedEmail != "" {
+							trimmedQuery = selectedEmail
+						}
+					}
+				case targeting.StatusAmbiguous:
+					return coreerrors.WithDetails(
+						coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "conversation lookup query matched multiple aliases"),
+						map[string]any{"query": trimmedQuery, "matches": resolved.Matches},
+					)
+				case targeting.StatusInvalid:
+					return coreerrors.WithDetails(
+						coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "conversation lookup query is invalid"),
+						map[string]any{"query": trimmedQuery},
+					)
+				}
 			}
 
 			client, credentials, err := newAddonClient(commandContext)
@@ -136,6 +148,7 @@ func newConversationLookupCommand(commandContext *CommandContext) *cobra.Command
 				return commandFailure(err, output.ModeInspect, output.CredentialSourceValue(string(credentials.Source.Kind)))
 			}
 			result.Query = originalQuery
+			result.Resolution = resolution
 
 			return renderCommandResult(commandContext, "conversation lookup", output.ModeInspect, string(credentials.Source.Kind), result)
 		},

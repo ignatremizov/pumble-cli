@@ -770,7 +770,7 @@ func TestNewAddonClientEnvAuthRejectsBrokenSavedProfileMetadata(t *testing.T) {
 	}
 }
 
-func TestNewAddonClientEnvAuthIgnoresNonPrivateDirWhenProfileIsAbsent(t *testing.T) {
+func TestNewAddonClientEnvAuthRejectsNonPrivateDirWhenProfileIsAbsent(t *testing.T) {
 	t.Parallel()
 
 	configDir := filepath.Join(t.TempDir(), "pumble-cli")
@@ -778,7 +778,7 @@ func TestNewAddonClientEnvAuthIgnoresNonPrivateDirWhenProfileIsAbsent(t *testing
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
 
-	client, credentials, err := newAddonClient(&CommandContext{
+	_, _, err := newAddonClient(&CommandContext{
 		Context: context.Background(),
 		Streams: IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}},
 		Options: &GlobalOptions{
@@ -787,17 +787,11 @@ func TestNewAddonClientEnvAuthIgnoresNonPrivateDirWhenProfileIsAbsent(t *testing
 			APIKeyProvided: true,
 		},
 	})
-	if err != nil {
-		t.Fatalf("newAddonClient() error = %v", err)
+	if err == nil {
+		t.Fatal("newAddonClient() error = nil, want config-directory trust failure")
 	}
-	if credentials.Source.Kind != auth.CredentialSourceEnv {
-		t.Fatalf("credentials.Source.Kind = %q, want %q", credentials.Source.Kind, auth.CredentialSourceEnv)
-	}
-	if credentials.Profile != nil {
-		t.Fatalf("credentials.Profile = %#v, want nil without saved profile", credentials.Profile)
-	}
-	if client.BaseURL() != auth.DefaultAPIBaseURL {
-		t.Fatalf("client.BaseURL() = %q, want %q", client.BaseURL(), auth.DefaultAPIBaseURL)
+	if !strings.Contains(err.Error(), "0700") {
+		t.Fatalf("newAddonClient() error = %q, want 0700 trust failure", err.Error())
 	}
 }
 

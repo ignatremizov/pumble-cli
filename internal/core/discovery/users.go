@@ -83,11 +83,12 @@ type UserLookupRequest struct {
 
 // UserLookupResult is the user-lookup output.
 type UserLookupResult struct {
-	Query           string                     `json:"query"`
-	Status          targeting.ResolutionStatus `json:"status"`
-	Selected        *User                      `json:"selected,omitempty"`
-	Matches         []User                     `json:"matches,omitempty"`
-	VisibilityScope string                     `json:"visibilityScope"`
+	Query           string                      `json:"query"`
+	Status          targeting.ResolutionStatus  `json:"status"`
+	Resolution      *targeting.ResolutionResult `json:"resolution,omitempty"`
+	Selected        *User                       `json:"selected,omitempty"`
+	Matches         []User                      `json:"matches,omitempty"`
+	VisibilityScope string                      `json:"visibilityScope"`
 }
 
 // RenderHuman renders one user-lookup result.

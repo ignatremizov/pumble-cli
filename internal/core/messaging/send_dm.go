@@ -359,9 +359,11 @@ func (service DirectMessageService) revalidateAliasResolvedRecipient(
 		)
 	case userByID != nil:
 		resolution.Selected = resolvedTargetFromUser(*userByID)
+		resolution.SelectedInput = firstNonEmpty(resolution.Selected.UserID, resolution.Selected.Email, strings.TrimSpace(input))
 		return resolution, nil
 	case userByEmail != nil:
 		resolution.Selected = resolvedTargetFromUser(*userByEmail)
+		resolution.SelectedInput = firstNonEmpty(resolution.Selected.UserID, resolution.Selected.Email, strings.TrimSpace(input))
 		return resolution, nil
 	default:
 		return targeting.ResolutionResult{}, coreerrors.WithDetails(

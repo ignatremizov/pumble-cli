@@ -1001,6 +1001,9 @@ func newAddonClient(commandContext *CommandContext) (*addonapi.Client, auth.Acti
 }
 
 func loadOptionalSavedProfile(ctx context.Context, store *configstore.Store) (*auth.Profile, error) {
+	if err := validateOptionalSavedProfileDir(store); err != nil {
+		return nil, err
+	}
 	if _, err := os.Lstat(store.ProfilePath()); err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -1018,6 +1021,19 @@ func loadOptionalSavedProfile(ctx context.Context, store *configstore.Store) (*a
 	}
 
 	return nil, err
+}
+
+func validateOptionalSavedProfileDir(store *configstore.Store) error {
+	if store == nil {
+		return nil
+	}
+	if _, err := os.Lstat(store.Dir()); err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "failed to inspect config directory", err)
+	}
+	return store.ValidateDirPermissions()
 }
 
 func inferCommandMode(root *cobra.Command, args []string) output.Mode {

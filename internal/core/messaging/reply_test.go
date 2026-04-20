@@ -21,6 +21,7 @@ type stubReplyRepository struct {
 	lastText        string
 	sendResult      messaging.SourceMessage
 	fetchResult     messaging.SourceMessage
+	fetchResults    map[string]messaging.SourceMessage
 	sendErr         error
 	fetchErr        error
 }
@@ -37,6 +38,11 @@ func (repository *stubReplyRepository) FetchMessage(_ context.Context, selector 
 	repository.fetchCalls++
 	if repository.fetchErr != nil {
 		return messaging.SourceMessage{}, repository.fetchErr
+	}
+	if repository.fetchResults != nil {
+		if result, ok := repository.fetchResults[messageID]; ok {
+			return result, nil
+		}
 	}
 	if repository.fetchResult.ID != "" || repository.fetchResult.ThreadReplyInfo != nil {
 		return repository.fetchResult, nil
@@ -137,8 +143,11 @@ func TestReplyServiceLiveSendPreservesExistingThreadRootWhenTargetIsReply(t *tes
 	t.Parallel()
 
 	repository := &stubReplyRepository{
-		sendResult:  messaging.SourceMessage{ID: "m_reply", ChannelID: "c_123", ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
-		fetchResult: messaging.SourceMessage{ID: "m_child", ChannelID: "c_123", ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
+		sendResult: messaging.SourceMessage{ID: "m_reply", ChannelID: "c_123", ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
+		fetchResults: map[string]messaging.SourceMessage{
+			"m_child": {ID: "m_child", ChannelID: "c_123", ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
+			"m_root":  {ID: "m_root", ChannelID: "c_123"},
+		},
 	}
 	service := messaging.ReplyService{Repository: repository}
 
@@ -153,11 +162,42 @@ func TestReplyServiceLiveSendPreservesExistingThreadRootWhenTargetIsReply(t *tes
 	if result.Reply == nil {
 		t.Fatal("reply = nil, want created reply reference")
 	}
+	if result.Message.MessageID != "m_root" {
+		t.Fatalf("message.messageId = %q, want acted-on thread root %q", result.Message.MessageID, "m_root")
+	}
 	if result.Reply.ThreadRootMessageID != "m_root" {
 		t.Fatalf("reply.threadRootMessageId = %q, want %q", result.Reply.ThreadRootMessageID, "m_root")
 	}
 	if repository.lastMessageRef.MessageID != "m_root" {
 		t.Fatalf("send.messageId = %q, want canonical thread root %q", repository.lastMessageRef.MessageID, "m_root")
+	}
+}
+
+func TestReplyServicePreviewNormalizesReplyTargetToThreadRoot(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubReplyRepository{
+		fetchResults: map[string]messaging.SourceMessage{
+			"m_child": {ID: "m_child", ChannelID: "c_123", ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
+			"m_root":  {ID: "m_root", ChannelID: "c_123"},
+		},
+	}
+	service := messaging.ReplyService{Repository: repository}
+
+	result, err := service.Reply(context.Background(), messaging.ReplyRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_child",
+		Text:      "reply to reply",
+		Preview:   true,
+	})
+	if err != nil {
+		t.Fatalf("Reply() error = %v", err)
+	}
+	if result.Message.MessageID != "m_root" {
+		t.Fatalf("message.messageId = %q, want acted-on root %q", result.Message.MessageID, "m_root")
+	}
+	if repository.fetchCalls != 2 {
+		t.Fatalf("FetchMessage() calls = %d, want 2 for reply root normalization", repository.fetchCalls)
 	}
 }
 
@@ -259,6 +299,72 @@ func TestReplyServiceRejectsMissingTargetMessageBeforeMutation(t *testing.T) {
 		t.Fatal("Reply() error = nil, want message lookup failure")
 	}
 	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageRemote)
+}
+
+func TestReplyServiceRejectsReplyResponseThatReusesRootMessageID(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubReplyRepository{
+		sendResult: messaging.SourceMessage{ID: "m_root", ChannelID: "c_123", ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
+	}
+	service := messaging.ReplyService{Repository: repository}
+
+	_, err := service.Reply(context.Background(), messaging.ReplyRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_root",
+		Text:      "thread follow-up",
+	})
+	if err == nil {
+		t.Fatal("Reply() error = nil, want reused-root rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageRemote)
+}
+
+func TestReplyServiceRejectsReplyResponseThatReusesSelectedReplyID(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubReplyRepository{
+		sendResult: messaging.SourceMessage{ID: "m_child", ChannelID: "c_123", ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
+		fetchResults: map[string]messaging.SourceMessage{
+			"m_child": {ID: "m_child", ChannelID: "c_123", ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
+			"m_root":  {ID: "m_root", ChannelID: "c_123"},
+		},
+	}
+	service := messaging.ReplyService{Repository: repository}
+
+	_, err := service.Reply(context.Background(), messaging.ReplyRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_child",
+		Text:      "reply to reply",
+	})
+	if err == nil {
+		t.Fatal("Reply() error = nil, want reused-selected-message rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageRemote)
+}
+
+func TestReplyServiceAcceptsMissingThreadMetadataWhenReplyIDIsNew(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubReplyRepository{
+		sendResult: messaging.SourceMessage{ID: "m_reply", ChannelID: "c_123"},
+	}
+	service := messaging.ReplyService{Repository: repository}
+
+	result, err := service.Reply(context.Background(), messaging.ReplyRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_root",
+		Text:      "thread follow-up",
+	})
+	if err != nil {
+		t.Fatalf("Reply() error = %v", err)
+	}
+	if result.Reply == nil {
+		t.Fatal("reply = nil, want created reply reference")
+	}
+	if result.Reply.ThreadRootMessageID != "m_root" {
+		t.Fatalf("reply.threadRootMessageId = %q, want %q", result.Reply.ThreadRootMessageID, "m_root")
+	}
 }
 
 func TestReplyServiceRejectsFetchedMessageFromDifferentChannel(t *testing.T) {

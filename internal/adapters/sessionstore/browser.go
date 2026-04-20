@@ -250,6 +250,15 @@ func copyToTemp(path string) (string, func(), error) {
 		if err != nil {
 			return err
 		}
+		var stat unix.Stat_t
+		if err := unix.Fstat(fd, &stat); err != nil {
+			_ = unix.Close(fd)
+			return err
+		}
+		if stat.Mode&unix.S_IFMT != unix.S_IFREG {
+			_ = unix.Close(fd)
+			return errors.New("browser session database must be a regular file")
+		}
 		source := os.NewFile(uintptr(fd), sourcePath)
 		defer func() { _ = source.Close() }()
 

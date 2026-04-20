@@ -406,6 +406,63 @@ func TestResolveDownloadSourcePrefersBestUsableBrowserCandidate(t *testing.T) {
 	}
 }
 
+func TestResolveDownloadSourcePrefersExactWorkspaceMatchOverUnknownWorkspace(t *testing.T) {
+	t.Parallel()
+
+	outputDir := t.TempDir()
+	downloader := &stubDownloader{}
+	service := files.DownloadService{
+		Repository: stubDownloadRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+				WorkspaceID: "ws_browser",
+			},
+			message: files.SourceMessageSnapshot{
+				ID:        "m_123",
+				ChannelID: "c_123",
+				Files: []map[string]any{
+					{
+						"id":   "f_123",
+						"name": "design.pdf",
+						"path": "https://files.example/design.pdf",
+					},
+				},
+			},
+		},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubMultiDownloadSessionStore{
+				sources: []files.SessionSource{
+					{Kind: "desktop", StoreType: "electron-leveldb", CookieHeader: "AuthToken=desktop-cookie"},
+				},
+			},
+			Browser: stubMultiDownloadSessionStore{
+				sources: []files.SessionSource{
+					{Kind: "browser", StoreType: "firefox-local-storage", CookieHeader: "AuthToken=browser-cookie", WorkspaceID: "ws_browser"},
+				},
+			},
+		},
+		Downloader: downloader,
+	}
+
+	_, sessionSource, err := service.Download(context.Background(), files.DownloadRequest{
+		ChannelName: "bot",
+		MessageID:   "m_123",
+		FileID:      "f_123",
+		OutputPath:  filepath.Join(outputDir, "design.pdf"),
+	})
+	if err != nil {
+		t.Fatalf("Download() error = %v", err)
+	}
+	if sessionSource == nil || sessionSource.StoreType != "firefox-local-storage" {
+		t.Fatalf("sessionSource = %#v, want exact-workspace browser source", sessionSource)
+	}
+	if downloader.cookieHeader != "AuthToken=browser-cookie" {
+		t.Fatalf("downloader.cookieHeader = %q, want exact-workspace browser cookie", downloader.cookieHeader)
+	}
+}
+
 func TestValidateDownloadDestinationRequiresExistingParent(t *testing.T) {
 	t.Parallel()
 

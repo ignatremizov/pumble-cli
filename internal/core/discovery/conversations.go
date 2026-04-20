@@ -91,12 +91,13 @@ type ConversationLookupRequest struct {
 
 // ConversationLookupResult is the conversation-lookup output.
 type ConversationLookupResult struct {
-	Kind            ConversationKind           `json:"kind"`
-	Query           string                     `json:"query"`
-	Status          targeting.ResolutionStatus `json:"status"`
-	Selected        *Conversation              `json:"selected,omitempty"`
-	Matches         []Conversation             `json:"matches,omitempty"`
-	VisibilityScope string                     `json:"visibilityScope"`
+	Kind            ConversationKind            `json:"kind"`
+	Query           string                      `json:"query"`
+	Status          targeting.ResolutionStatus  `json:"status"`
+	Resolution      *targeting.ResolutionResult `json:"resolution,omitempty"`
+	Selected        *Conversation               `json:"selected,omitempty"`
+	Matches         []Conversation              `json:"matches,omitempty"`
+	VisibilityScope string                      `json:"visibilityScope"`
 }
 
 // RenderHuman renders one conversation-lookup result.

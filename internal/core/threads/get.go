@@ -117,7 +117,7 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 	}
 	messageID := strings.TrimSpace(request.MessageID)
 	if messageID == "" {
-		return View{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "thread root message ID is required")
+		return View{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "thread root message ID is required")
 	}
 	if service.Repository == nil {
 		return View{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "thread repository is required")
@@ -172,7 +172,7 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 	}
 	replies, err := service.Repository.FetchThreadReplies(ctx, resolvedSelector, messageID, request.Limit)
 	if err != nil {
-		return View{}, messaging.MapMissingMessageReferenceError(err, messageID)
+		return View{}, err
 	}
 
 	authorDisplays, err := service.authorDisplayIndex(ctx)
@@ -195,6 +195,12 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 			return View{}, coreerrors.WithDetails(
 				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "thread reply is missing a message ID"),
 				map[string]any{"requestedRootMessageId": rootView.Ref.MessageID},
+			)
+		}
+		if strings.TrimSpace(reply.ID) == rootView.Ref.MessageID {
+			return View{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "thread replies payload included the thread root message"),
+				map[string]any{"requestedRootMessageId": rootView.Ref.MessageID, "messageId": strings.TrimSpace(reply.ID)},
 			)
 		}
 		if err := messaging.EnsureMessageBelongsToChannel(reply.ChannelID, channel.ChannelID, reply.ID); err != nil {

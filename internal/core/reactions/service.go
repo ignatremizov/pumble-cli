@@ -174,7 +174,12 @@ func resolveCanonicalMessageReference(
 
 	channel, err := repository.GetChannel(ctx, channelID, channelName)
 	if err != nil {
-		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, messaging.MapMissingChannelMessageReferenceError(
+			err,
+			messaging.ChannelSelector{ChannelID: channelID, ChannelName: channelName},
+			trimmedMessageID,
+			"reaction requires an explicit channel message reference",
+		)
 	}
 	resolvedChannelID := strings.TrimSpace(channel.ChannelID)
 	resolvedChannelName := strings.TrimSpace(channel.ChannelName)

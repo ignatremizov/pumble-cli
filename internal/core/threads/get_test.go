@@ -156,6 +156,41 @@ func TestServiceGetRejectsReplyWithMismatchedRoot(t *testing.T) {
 	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
 }
 
+func TestServiceGetRejectsRepliesPayloadThatIncludesRootMessage(t *testing.T) {
+	t.Parallel()
+
+	service := threads.Service{
+		Repository: &stubRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+			},
+			root: messaging.SourceMessage{
+				ID:             "m_root",
+				ChannelID:      "c_123",
+				Text:           "root",
+				ThreadRootInfo: map[string]any{"repliesCount": 1},
+			},
+			replies: []messaging.SourceMessage{{
+				ID:              "m_root",
+				ChannelID:       "c_123",
+				Text:            "root duplicate",
+				ThreadReplyInfo: map[string]any{"threadRootId": "m_root"},
+			}},
+		},
+	}
+
+	_, err := service.Get(context.Background(), threads.GetRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_root",
+	})
+	if err == nil {
+		t.Fatal("Get() error = nil, want duplicate-root rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
+}
+
 func TestServiceGetRejectsExplicitZeroLimit(t *testing.T) {
 	t.Parallel()
 
@@ -183,6 +218,27 @@ func TestServiceGetRejectsExplicitZeroLimit(t *testing.T) {
 		t.Fatal("Get() error = nil, want explicit zero limit rejection")
 	}
 	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageConfig)
+}
+
+func TestServiceGetRejectsEmptyMessageIDAsResolutionFailure(t *testing.T) {
+	t.Parallel()
+
+	service := threads.Service{
+		Repository: &stubRepository{
+			channel: discovery.Conversation{
+				Kind:      discovery.ConversationKindChannel,
+				ChannelID: "c_123",
+			},
+		},
+	}
+
+	_, err := service.Get(context.Background(), threads.GetRequest{
+		Channel: messaging.ChannelSelector{ChannelID: "c_123"},
+	})
+	if err == nil {
+		t.Fatal("Get() error = nil, want empty-message rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
 }
 
 func TestServiceGetRejectsFetchedRootIDMismatch(t *testing.T) {

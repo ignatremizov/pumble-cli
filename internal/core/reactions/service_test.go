@@ -24,10 +24,14 @@ type stubRepository struct {
 	removeErr       error
 	fetchErr        error
 	fetchResult     messaging.SourceMessage
+	getChannelErr   error
 }
 
 func (repository *stubRepository) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
 	repository.getChannelCalls++
+	if repository.getChannelErr != nil {
+		return discovery.Conversation{}, repository.getChannelErr
+	}
 	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
 }
 
@@ -179,6 +183,29 @@ func TestServiceRejectsMismatchedResolvedChannel(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("Remove() error = nil, want mismatched-channel rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
+}
+
+func TestServiceMapsMissingChannelLookupToResolutionFailure(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubRepository{
+		getChannelErr: coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "channel not found"),
+			map[string]any{"status": 404},
+		),
+	}
+	service := reactions.Service{Repository: repository}
+
+	_, err := service.Add(context.Background(), reactions.MutationRequest{
+		MessageID: "m_123",
+		ChannelID: "c_missing",
+		Emoji:     ":wave:",
+		Preview:   true,
+	})
+	if err == nil {
+		t.Fatal("Add() error = nil, want missing-channel rejection")
 	}
 	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
 }

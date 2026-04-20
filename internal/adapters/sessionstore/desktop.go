@@ -126,7 +126,18 @@ func copyDir(src, dst string) error {
 	if err := os.MkdirAll(dst, 0o700); err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(src)
+	fd, err := unix.Open(src, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_DIRECTORY, 0)
+	if err != nil {
+		return err
+	}
+	sourceDir := os.NewFile(uintptr(fd), src)
+	defer func() { _ = sourceDir.Close() }()
+	if info, err := sourceDir.Stat(); err != nil {
+		return err
+	} else if !info.IsDir() {
+		return errors.New("desktop session store root must remain a directory")
+	}
+	entries, err := sourceDir.ReadDir(-1)
 	if err != nil {
 		return err
 	}
@@ -152,6 +163,15 @@ func copyDir(src, dst string) error {
 		fd, err := unix.Open(sourcePath, unix.O_RDONLY|unix.O_NOFOLLOW, 0)
 		if err != nil {
 			return err
+		}
+		var stat unix.Stat_t
+		if err := unix.Fstat(fd, &stat); err != nil {
+			_ = unix.Close(fd)
+			return err
+		}
+		if stat.Mode&unix.S_IFMT != unix.S_IFREG {
+			_ = unix.Close(fd)
+			return errors.New("desktop session store must contain only regular files")
 		}
 		source := os.NewFile(uintptr(fd), sourcePath)
 		destination, err := os.OpenFile(targetPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)

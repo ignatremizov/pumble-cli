@@ -12,8 +12,9 @@ import (
 )
 
 type listConversationEnvelope struct {
-	Channel conversationPayload `json:"channel"`
-	Users   []string            `json:"users"`
+	Channel     conversationPayload `json:"channel"`
+	Users       []string            `json:"users"`
+	WorkspaceID string              `json:"workspaceId"`
 }
 
 type conversationPayload struct {
@@ -25,9 +26,10 @@ type conversationPayload struct {
 }
 
 type getChannelResponse struct {
-	Channel conversationPayload `json:"channel"`
-	ID      string              `json:"id"`
-	Name    string              `json:"name"`
+	Channel     conversationPayload `json:"channel"`
+	ID          string              `json:"id"`
+	Name        string              `json:"name"`
+	WorkspaceID string              `json:"workspaceId"`
 }
 
 // ListConversations returns visible channels, direct messages, and DM groups.
@@ -52,7 +54,11 @@ func (client *Client) ListConversations(ctx context.Context) ([]discovery.Conver
 
 	conversations := make([]discovery.Conversation, 0, len(response))
 	for _, rawConversation := range response {
-		conversations = append(conversations, shapeConversation(rawConversation.Channel, rawConversation.Users, usersByID))
+		payload := rawConversation.Channel
+		if payload.WorkspaceID == "" && rawConversation.WorkspaceID != "" {
+			payload.WorkspaceID = rawConversation.WorkspaceID
+		}
+		conversations = append(conversations, shapeConversation(payload, rawConversation.Users, usersByID))
 	}
 	return conversations, nil
 }
@@ -99,6 +105,9 @@ func (client *Client) GetChannel(ctx context.Context, channelID, channelName str
 	}
 	if payload.Name == "" && response.Name != "" {
 		payload.Name = response.Name
+	}
+	if payload.WorkspaceID == "" && response.WorkspaceID != "" {
+		payload.WorkspaceID = response.WorkspaceID
 	}
 
 	conversation := shapeConversation(payload, nil, nil)

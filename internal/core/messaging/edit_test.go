@@ -199,3 +199,26 @@ func TestEditServiceSurfacesRepositoryFailure(t *testing.T) {
 	}
 	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageRemote)
 }
+
+func TestEditServiceMapsMissingChannelLookupToResolutionFailure(t *testing.T) {
+	t.Parallel()
+
+	service := messaging.EditService{
+		Repository: &stubEditRepository{
+			getChannelErr: coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "channel not found"),
+				map[string]any{"status": 404},
+			),
+		},
+	}
+
+	_, err := service.Edit(context.Background(), messaging.EditRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_missing"},
+		MessageID: "m_123",
+		Text:      "replacement",
+	})
+	if err == nil {
+		t.Fatal("Edit() error = nil, want missing-channel rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
+}

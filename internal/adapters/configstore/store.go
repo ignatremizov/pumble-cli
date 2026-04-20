@@ -154,10 +154,20 @@ func (store *Store) ValidateSavedCredentialPermissions() error {
 	return validatePrivateFile(store.ProfilePath())
 }
 
+// ValidateDirPermissions enforces local-only access rules for the config directory itself.
+func (store *Store) ValidateDirPermissions() error {
+	return validatePrivateDir(store.dir)
+}
+
 func ensurePrivateDir(path string) error {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
 		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageLocalFS, "failed to normalize config directory", err)
+	}
+	_, statErr := os.Lstat(absPath)
+	existed := statErr == nil
+	if statErr != nil && !os.IsNotExist(statErr) {
+		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageLocalFS, "failed to inspect config directory", statErr)
 	}
 	if err := secureEnsureDirTree(absPath, 0o700); err != nil {
 		return err
@@ -165,15 +175,17 @@ func ensurePrivateDir(path string) error {
 	if err := rejectSymlink(absPath, "config directory"); err != nil {
 		return err
 	}
-	if err := os.Chmod(absPath, 0o700); err != nil {
-		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageLocalFS, "failed to set config directory permissions", err)
-	}
 	info, err := os.Stat(absPath)
 	if err != nil {
 		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "config directory is missing after creation", err)
 	}
 	if err := validateLocalOwnership(absPath, info); err != nil {
 		return err
+	}
+	if !existed || info.Mode().Perm() != 0o700 {
+		if err := os.Chmod(absPath, 0o700); err != nil {
+			return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageLocalFS, "failed to set config directory permissions", err)
+		}
 	}
 	return nil
 }
@@ -307,6 +319,13 @@ func readJSONFile(path string, target any) error {
 	defer func() {
 		_ = file.Close()
 	}()
+	info, err := file.Stat()
+	if err != nil {
+		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "failed to inspect config file", err)
+	}
+	if !info.Mode().IsRegular() {
+		return coreerrors.New(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "config file must be a regular file")
+	}
 	data, err := io.ReadAll(file)
 	if err != nil {
 		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "failed to read config file", err)

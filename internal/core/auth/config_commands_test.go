@@ -169,7 +169,7 @@ func TestConfigShowCommandReturnsEmptyStateWhenConfigDirIsMissing(t *testing.T) 
 	}
 }
 
-func TestConfigShowCommandReturnsEmptyStateWhenProfileFileIsAbsentInRelaxedConfigDir(t *testing.T) {
+func TestConfigShowCommandRejectsRelaxedConfigDirWhenProfileFileIsAbsent(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -182,14 +182,12 @@ func TestConfigShowCommandReturnsEmptyStateWhenProfileFileIsAbsentInRelaxedConfi
 		Store:    store,
 		Selector: auth.Selector{},
 	}).Execute(context.Background())
-	if err != nil {
-		t.Fatalf("Execute() error = %v", err)
+	if err == nil {
+		t.Fatal("Execute() error = nil, want config-directory trust failure")
 	}
-	if result.SavedCredentialPresent {
-		t.Fatal("SavedCredentialPresent = true, want false")
-	}
-	if result.CredentialSource != "" {
-		t.Fatalf("CredentialSource = %q, want empty", result.CredentialSource)
+	_ = result
+	if !strings.Contains(err.Error(), "0700") {
+		t.Fatalf("Execute() error = %q, want 0700 trust failure", err.Error())
 	}
 }
 
@@ -269,6 +267,9 @@ func TestConfigValidateCommandWithEnvOverrideStillFailsOnInvalidSavedProfileMeta
 	t.Parallel()
 
 	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
 	profilePath := filepath.Join(dir, "profile.json")
 	if err := os.WriteFile(profilePath, []byte("{}"), 0o600); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
@@ -308,7 +309,7 @@ func TestConfigValidateCommandWithEnvOverrideStillFailsOnInvalidSavedProfileMeta
 	}
 }
 
-func TestConfigValidateCommandEnvOverrideIgnoresAbsentProfileInRelaxedConfigDir(t *testing.T) {
+func TestConfigValidateCommandEnvOverrideRejectsAbsentProfileInRelaxedConfigDir(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -323,17 +324,15 @@ func TestConfigValidateCommandEnvOverrideIgnoresAbsentProfileInRelaxedConfigDir(
 			EnvAPIKey: "env-key",
 		},
 	}).Execute(context.Background())
-	if err != nil {
-		t.Fatalf("Execute() error = %v", err)
+	if err == nil {
+		t.Fatal("Execute() error = nil, want config-directory trust failure")
 	}
+	_ = result
 	if source != auth.CredentialSourceEnv {
 		t.Fatalf("source = %q, want %q", source, auth.CredentialSourceEnv)
 	}
-	if result.CredentialSource != "env" {
-		t.Fatalf("CredentialSource = %q, want env", result.CredentialSource)
-	}
-	if result.SavedCredentialUsable {
-		t.Fatal("SavedCredentialUsable = true, want false")
+	if !strings.Contains(err.Error(), "0700") {
+		t.Fatalf("Execute() error = %q, want 0700 trust failure", err.Error())
 	}
 }
 
@@ -341,6 +340,9 @@ func TestConfigShowCommandLoadsMetadataOnlyProfileUnderEnvOverride(t *testing.T)
 	t.Parallel()
 
 	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
 	profilePath := filepath.Join(dir, "profile.json")
 	if err := os.WriteFile(profilePath, []byte(`{"apiBaseURL":"https://saved.example.com","workspaceLabel":"primary","createdAt":"2026-04-20T00:00:00Z","updatedAt":"2026-04-20T00:00:00Z"}`), 0o600); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
@@ -380,6 +382,9 @@ func TestConfigValidateCommandLoadsMetadataOnlyProfileUnderEnvOverride(t *testin
 	t.Parallel()
 
 	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
 	profilePath := filepath.Join(dir, "profile.json")
 	if err := os.WriteFile(profilePath, []byte(`{"apiBaseURL":"https://saved.example.com","workspaceLabel":"primary","createdAt":"2026-04-20T00:00:00Z","updatedAt":"2026-04-20T00:00:00Z"}`), 0o600); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)

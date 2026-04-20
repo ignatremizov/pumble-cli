@@ -105,6 +105,9 @@ func (service SessionResolutionService) resolve(ctx context.Context, usable func
 		{name: "browser", store: service.Browser},
 	}
 	failures := make([]string, 0, len(candidates))
+	bestSourceIndex := -1
+	bestScore := -1
+	bestSources := make([]SessionSource, 0, 8)
 	for _, candidate := range candidates {
 		if candidate.store == nil {
 			continue
@@ -115,29 +118,16 @@ func (service SessionResolutionService) resolve(ctx context.Context, usable func
 				failures = append(failures, candidate.name+": "+err.Error())
 				continue
 			}
-			if candidate.name == "browser" {
-				bestSourceIndex := -1
-				bestScore := -1
-				for index, source := range sources {
-					if !usable(source) {
-						failures = append(failures, candidate.name+": missing required session data")
-						continue
-					}
-					sourceScore := score(source)
-					if sourceScore > bestScore {
-						bestSourceIndex = index
-						bestScore = sourceScore
-					}
-				}
-				if bestSourceIndex >= 0 {
-					return sources[bestSourceIndex], nil
-				}
-			} else {
-				for _, source := range sources {
-					if usable(source) {
-						return source, nil
-					}
+			for _, source := range sources {
+				if !usable(source) {
 					failures = append(failures, candidate.name+": missing required session data")
+					continue
+				}
+				bestSources = append(bestSources, source)
+				sourceScore := score(source)
+				if sourceScore > bestScore {
+					bestSourceIndex = len(bestSources) - 1
+					bestScore = sourceScore
 				}
 			}
 			if len(sources) == 0 {
@@ -151,10 +141,20 @@ func (service SessionResolutionService) resolve(ctx context.Context, usable func
 			failures = append(failures, candidate.name+": "+err.Error())
 			continue
 		}
-		if usable(source) {
-			return source, nil
+		if !usable(source) {
+			failures = append(failures, candidate.name+": missing required session data")
+			continue
 		}
-		failures = append(failures, candidate.name+": missing required session data")
+		bestSources = append(bestSources, source)
+		sourceScore := score(source)
+		if sourceScore > bestScore {
+			bestSourceIndex = len(bestSources) - 1
+			bestScore = sourceScore
+		}
+	}
+
+	if bestSourceIndex >= 0 {
+		return bestSources[bestSourceIndex], nil
 	}
 
 	return SessionSource{}, coreerrors.WithDetails(
