@@ -74,11 +74,19 @@ func RenderInspectedMessage(w io.Writer, message InspectedMessage) error {
 	); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(w, "  text: %s\n", message.Text); err != nil {
+	if err := renderMultilineField(w, "text", message.Text); err != nil {
 		return err
 	}
 	if message.Ref.ConversationKind == "thread_reply" && strings.TrimSpace(message.Ref.ThreadRootMessageID) != "" {
 		if _, err := fmt.Fprintf(w, "  thread: reply to message=%s\n", message.Ref.ThreadRootMessageID); err != nil {
+			return err
+		}
+	} else if message.IsThreadRoot {
+		if message.ReplyCount != nil {
+			if _, err := fmt.Fprintf(w, "  thread: root replies=%d\n", *message.ReplyCount); err != nil {
+				return err
+			}
+		} else if _, err := fmt.Fprintln(w, "  thread: root"); err != nil {
 			return err
 		}
 	}
@@ -193,6 +201,22 @@ func renderThumbnails(thumbnails []string) string {
 		return "<none>"
 	}
 	return strings.Join(thumbnails, ",")
+}
+
+func renderMultilineField(w io.Writer, label string, value string) error {
+	lines := strings.Split(value, "\n")
+	if len(lines) == 0 {
+		lines = []string{""}
+	}
+	if _, err := fmt.Fprintf(w, "  %s: %s\n", label, lines[0]); err != nil {
+		return err
+	}
+	for _, line := range lines[1:] {
+		if _, err := fmt.Fprintf(w, "    %s\n", line); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func mapString(source map[string]any, key string) string {

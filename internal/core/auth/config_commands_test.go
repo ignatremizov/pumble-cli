@@ -165,6 +165,30 @@ func TestConfigShowCommandReturnsEmptyStateWhenConfigDirIsMissing(t *testing.T) 
 	}
 }
 
+func TestConfigShowCommandReturnsEmptyStateWhenProfileFileIsAbsentInRelaxedConfigDir(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
+	store := configstore.NewStore(dir, func() time.Time { return time.Unix(200, 0).UTC() })
+
+	result, err := (auth.ConfigShowCommand{
+		Store:    store,
+		Selector: auth.Selector{},
+	}).Execute(context.Background())
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if result.SavedCredentialPresent {
+		t.Fatal("SavedCredentialPresent = true, want false")
+	}
+	if result.CredentialSource != "" {
+		t.Fatalf("CredentialSource = %q, want empty", result.CredentialSource)
+	}
+}
+
 func TestConfigShowCommandExplicitEmptyOverrideDoesNotReportSavedAsActive(t *testing.T) {
 	t.Parallel()
 
@@ -237,9 +261,14 @@ func TestConfigValidateCommandPrefersEnvironmentCredentialSource(t *testing.T) {
 func TestConfigValidateCommandWithEnvOverrideStillFailsOnInvalidSavedProfileMetadata(t *testing.T) {
 	t.Parallel()
 
+	dir := t.TempDir()
+	profilePath := filepath.Join(dir, "profile.json")
+	if err := os.WriteFile(profilePath, []byte("{}"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
 	store := stubProfileStore{
-		dir:         "/tmp/pumble-cli",
-		profilePath: "/tmp/pumble-cli/profile.json",
+		dir:         dir,
+		profilePath: profilePath,
 		loadProfile: func(context.Context) (*auth.Profile, error) {
 			return nil, auth.ErrInvalidProfile("apiBaseURL must be a valid absolute URL")
 		},
@@ -269,6 +298,35 @@ func TestConfigValidateCommandWithEnvOverrideStillFailsOnInvalidSavedProfileMeta
 	}
 	if appErr.Stage != coreerrors.StageConfig {
 		t.Fatalf("error.stage = %q, want %q", appErr.Stage, coreerrors.StageConfig)
+	}
+}
+
+func TestConfigValidateCommandEnvOverrideIgnoresAbsentProfileInRelaxedConfigDir(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
+	store := configstore.NewStore(dir, func() time.Time { return time.Unix(200, 0).UTC() })
+
+	result, source, err := (auth.ConfigValidateCommand{
+		Store: store,
+		Selector: auth.Selector{
+			EnvAPIKey: "env-key",
+		},
+	}).Execute(context.Background())
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if source != auth.CredentialSourceEnv {
+		t.Fatalf("source = %q, want %q", source, auth.CredentialSourceEnv)
+	}
+	if result.CredentialSource != "env" {
+		t.Fatalf("CredentialSource = %q, want env", result.CredentialSource)
+	}
+	if result.SavedCredentialUsable {
+		t.Fatal("SavedCredentialUsable = true, want false")
 	}
 }
 

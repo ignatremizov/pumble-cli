@@ -132,6 +132,51 @@ func TestBrowserResolverFallsBackToChromiumStateAndCookies(t *testing.T) {
 	}
 }
 
+func TestBrowserResolverAcceptsParentDomainCookiesForFilesHost(t *testing.T) {
+	t.Parallel()
+
+	rootDir := t.TempDir()
+	profileDir := filepath.Join(rootDir, "chromium", "Default")
+	stateDir := filepath.Join(profileDir, "Local Storage", "leveldb")
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll(stateDir) error = %v", err)
+	}
+	db, err := leveldb.OpenFile(stateDir, nil)
+	if err != nil {
+		t.Fatalf("leveldb.OpenFile() error = %v", err)
+	}
+	payload := `{"id":"ws_123","token":"` + fakeJWT(map[string]any{
+		"workspace":     "ws_123",
+		"workspaceUser": "wu_456",
+	}) + `"}`
+	value := append([]byte{1}, encodeUTF16LEBrowser(payload)...)
+	if err := db.Put([]byte("_https://app.pumble.com\x00\x01persist:pmbl-root"), value, nil); err != nil {
+		t.Fatalf("db.Put() error = %v", err)
+	}
+	_ = db.Close()
+
+	cookieDB := filepath.Join(profileDir, "Cookies")
+	createCookieDB(t, cookieDB, "cookies", "host_key", []cookieRow{
+		{name: "AuthToken", value: "cookie-token", host: ".pumble.com"},
+	})
+
+	resolver := BrowserResolver{
+		PathProvider: func() (paths.LinuxSessionPaths, error) {
+			return paths.LinuxSessionPaths{
+				ChromiumCookieDBCandidates: []string{cookieDB},
+			}, nil
+		},
+	}
+
+	source, err := resolver.Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if source.CookieHeader != "AuthToken=cookie-token" {
+		t.Fatalf("source.CookieHeader = %q, want parent-domain cookie auth", source.CookieHeader)
+	}
+}
+
 func TestBrowserResolverFindsNonDefaultChromiumProfile(t *testing.T) {
 	t.Parallel()
 

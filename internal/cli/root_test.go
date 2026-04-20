@@ -731,6 +731,41 @@ func TestConfigValidatePreviewFalseKeepsValidateMode(t *testing.T) {
 	}
 }
 
+func TestConfigInitJSONRequiresSavedAPIKeyInsteadOfPrompting(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"config", "init", "--json"}, IOStreams{
+		In:     strings.NewReader("saved-key\n"),
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code  string `json:"code"`
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "config init" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "config init")
+	}
+	if envelope.Error.Code != "config_invalid" || envelope.Error.Stage != "config" {
+		t.Fatalf("error = %#v, want config_invalid/config", envelope.Error)
+	}
+}
+
 func TestRootJSONFlagErrorReturnsFailureEnvelope(t *testing.T) {
 	t.Parallel()
 

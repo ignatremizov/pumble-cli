@@ -125,9 +125,17 @@ func (command ConfigShowCommand) Execute(ctx context.Context) (ConfigShowResult,
 		return ConfigShowResult{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "config store is required")
 	}
 
-	profile, err := command.Store.LoadProfile(ctx)
-	if err != nil && !isMissingStoredProfile(err) {
+	profileExists, err := profileFileExists(command.Store)
+	if err != nil {
 		return ConfigShowResult{}, err
+	}
+
+	var profile *Profile
+	if profileExists {
+		profile, err = command.Store.LoadProfile(ctx)
+		if err != nil && !isMissingStoredProfile(err) {
+			return ConfigShowResult{}, err
+		}
 	}
 
 	result := ConfigShowResult{
@@ -194,6 +202,25 @@ type ConfigValidateCommand struct {
 	Validator ActiveCredentialValidator
 }
 
+func profileFileExists(store ProfileStore) (bool, error) {
+	if store == nil {
+		return false, nil
+	}
+	profilePath := strings.TrimSpace(store.ProfilePath())
+	if profilePath == "" {
+		return false, nil
+	}
+	_, err := os.Lstat(profilePath)
+	switch {
+	case err == nil:
+		return true, nil
+	case os.IsNotExist(err):
+		return false, nil
+	default:
+		return false, coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "failed to inspect saved profile path", err)
+	}
+}
+
 // Execute validates the active credential source and local addon request configuration.
 func (command ConfigValidateCommand) Execute(ctx context.Context) (ConfigValidateResult, CredentialSourceKind, error) {
 	if command.Validator == nil {
@@ -213,15 +240,21 @@ func (command ConfigValidateCommand) Execute(ctx context.Context) (ConfigValidat
 		workspaceLabel = credentials.Profile.WorkspaceLabel
 		savedCredentialUsable = true
 	} else if command.Store != nil {
-		profile, profileErr := command.Store.LoadProfile(ctx)
-		if profileErr != nil {
-			if !isMissingStoredProfile(profileErr) {
-				return ConfigValidateResult{}, credentials.Source.Kind, profileErr
+		profileExists, profileExistsErr := profileFileExists(command.Store)
+		if profileExistsErr != nil {
+			return ConfigValidateResult{}, credentials.Source.Kind, profileExistsErr
+		}
+		if profileExists {
+			profile, profileErr := command.Store.LoadProfile(ctx)
+			if profileErr != nil {
+				if !isMissingStoredProfile(profileErr) {
+					return ConfigValidateResult{}, credentials.Source.Kind, profileErr
+				}
+			} else {
+				baseURL = profile.APIBaseURL
+				workspaceLabel = profile.WorkspaceLabel
+				savedCredentialUsable = strings.TrimSpace(profile.SavedAPIKey) != ""
 			}
-		} else {
-			baseURL = profile.APIBaseURL
-			workspaceLabel = profile.WorkspaceLabel
-			savedCredentialUsable = strings.TrimSpace(profile.SavedAPIKey) != ""
 		}
 	}
 

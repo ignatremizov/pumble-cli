@@ -178,7 +178,7 @@ func (stubThreadUploadRepository) SendThreadReplyUploadedMessage(_ context.Conte
 type stubDirectUploadRepository struct{}
 
 func (stubDirectUploadRepository) ListUsers(context.Context) ([]discovery.User, error) {
-	return []discovery.User{{ID: "u_123", Email: "ann@example.com", Name: "Ann Morrison"}}, nil
+	return []discovery.User{{ID: "u_123", Email: "ann@example.com", Name: "Ann Morrison", WorkspaceID: "ws_123"}}, nil
 }
 
 func (stubDirectUploadRepository) GetUploadToken(context.Context, files.SessionSource, files.LocalInput) (string, error) {
@@ -658,6 +658,37 @@ func TestResolveUploadSourcePrefersBestUsableBrowserCandidate(t *testing.T) {
 	}
 }
 
+func TestDirectMessageUploadServiceAcceptsOpaqueCanonicalTargetUserID(t *testing.T) {
+	t.Parallel()
+
+	_, _, err := files.DirectMessageUploadService{
+		Repository: stubDirectUploadRepository{},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}.Upload(context.Background(), files.DirectMessageUploadRequest{
+		FilePath: writeUploadFixture(t),
+		Text:     "sharing the file",
+		Target:   "user_owner",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want missing-workspace rejection after canonical target acceptance")
+	}
+	appErr := assertUploadError(t, err)
+	if appErr.Stage != coreerrors.StageResolution {
+		t.Fatalf("stage = %q, want %q", appErr.Stage, coreerrors.StageResolution)
+	}
+	if got := appErr.Details["uploadStage"]; got != string(files.UploadStageResolveTarget) {
+		t.Fatalf("details.uploadStage = %#v, want %q", got, files.UploadStageResolveTarget)
+	}
+}
+
 func TestResolveUploadSourcePrefersWorkspaceMatchingBrowserCandidate(t *testing.T) {
 	t.Parallel()
 
@@ -831,6 +862,40 @@ func TestDirectMessageUploadServiceRequiresMatchingWorkspaceBeforeUploadStages(t
 	appErr := assertUploadError(t, err)
 	if appErr.Stage != coreerrors.StageAuth {
 		t.Fatalf("stage = %q, want %q", appErr.Stage, coreerrors.StageAuth)
+	}
+}
+
+func TestDirectMessageUploadServiceRejectsUnknownRecipientWorkspaceBeforeSessionSelection(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	service := files.DirectMessageUploadService{
+		Repository: directUploadRepositoryUsers{users: []discovery.User{}},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	_, _, err := service.Upload(context.Background(), files.DirectMessageUploadRequest{
+		FilePath: filePath,
+		Text:     "sharing the file",
+		UserID:   "user_owner",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want unknown-workspace rejection")
+	}
+	appErr := assertUploadError(t, err)
+	if appErr.Stage != coreerrors.StageResolution {
+		t.Fatalf("stage = %q, want %q", appErr.Stage, coreerrors.StageResolution)
+	}
+	if got := appErr.Details["uploadStage"]; got != string(files.UploadStageResolveTarget) {
+		t.Fatalf("details.uploadStage = %#v, want %q", got, files.UploadStageResolveTarget)
 	}
 }
 

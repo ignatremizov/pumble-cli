@@ -38,9 +38,15 @@ func (view View) RenderHuman(w io.Writer) error {
 	if _, err := fmt.Fprintln(w, "Replies:"); err != nil {
 		return err
 	}
-	for _, reply := range view.Replies {
-		if err := messaging.RenderInspectedMessage(w, reply); err != nil {
+	if len(view.Replies) == 0 {
+		if _, err := fmt.Fprintln(w, "  []"); err != nil {
 			return err
+		}
+	} else {
+		for _, reply := range view.Replies {
+			if err := messaging.RenderInspectedMessage(w, reply); err != nil {
+				return err
+			}
 		}
 	}
 	_, err := fmt.Fprintf(w, "Visibility scope: %s\n", view.VisibilityScope)

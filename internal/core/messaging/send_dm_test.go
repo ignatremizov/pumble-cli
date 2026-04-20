@@ -271,6 +271,27 @@ func TestDirectMessageServiceAcceptsOpaqueExplicitUserID(t *testing.T) {
 	}
 }
 
+func TestDirectMessageServiceAcceptsOpaqueCanonicalTargetUserID(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubDirectMessageRepository{}
+	service := messaging.DirectMessageService{Repository: repository}
+
+	result, err := service.Send(context.Background(), messaging.DirectMessageRequest{
+		Recipient: messaging.DirectMessageSelector{Target: "user_owner"},
+		Text:      "hello",
+	})
+	if err != nil {
+		t.Fatalf("Send() error = %v", err)
+	}
+	if repository.sendCalls != 1 {
+		t.Fatalf("SendDirectMessage() calls = %d, want 1", repository.sendCalls)
+	}
+	if got := result.Target.UserID; got != "user_owner" {
+		t.Fatalf("target.userId = %q, want %q", got, "user_owner")
+	}
+}
+
 func TestDirectMessageServiceRejectsChannelShapedExplicitUserID(t *testing.T) {
 	t.Parallel()
 

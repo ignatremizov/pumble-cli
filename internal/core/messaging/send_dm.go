@@ -217,6 +217,20 @@ func (service DirectMessageService) resolveRecipient(ctx context.Context, select
 		}
 		return parsed, nil
 	}
+	if isCanonicalTargetUserID(input) {
+		return targeting.ResolutionResult{
+			Input:            input,
+			InputKind:        "userId",
+			SelectedInput:    strings.TrimSpace(input),
+			ResolutionSource: targeting.SourceCanonical,
+			Status:           targeting.StatusResolved,
+			Selected: targeting.ResolvedTarget{
+				Kind:         targeting.TargetUser,
+				UserID:       strings.TrimSpace(input),
+				DisplayLabel: strings.TrimSpace(input),
+			},
+		}, nil
+	}
 
 	if service.Targets != nil {
 		resolution, err := service.Targets.ResolveTargetInput(ctx, input)
@@ -373,6 +387,11 @@ func isExplicitUserID(input string) bool {
 		return parsed.InputKind == "userId" && parsed.Selected.Kind == targeting.TargetUser && strings.TrimSpace(parsed.Selected.UserID) != ""
 	}
 	return explicitUserIDPattern.MatchString(trimmed)
+}
+
+func isCanonicalTargetUserID(input string) bool {
+	trimmed := strings.TrimSpace(input)
+	return strings.Contains(trimmed, "_") && isExplicitUserID(trimmed) && !strings.HasPrefix(trimmed, "c_")
 }
 
 type dmUserRepository struct {

@@ -1,6 +1,7 @@
 package messaging_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -151,6 +152,51 @@ func TestHistoryServicePreservesExplicitZeroReplyCount(t *testing.T) {
 	}
 	if !result.Messages[0].IsThreadRoot {
 		t.Fatal("isThreadRoot = false, want true for explicit zero-reply thread root")
+	}
+}
+
+func TestRenderInspectedMessageShowsThreadRootReplyCount(t *testing.T) {
+	t.Parallel()
+
+	var output bytes.Buffer
+	replyCount := 2
+	err := messaging.RenderInspectedMessage(&output, messaging.InspectedMessage{
+		Ref: targeting.MessageReference{
+			MessageID:        "m_root",
+			ConversationKind: "channel",
+			ChannelID:        "c_123",
+			ChannelName:      "bot",
+		},
+		Text:         "root",
+		IsThreadRoot: true,
+		ReplyCount:   &replyCount,
+	})
+	if err != nil {
+		t.Fatalf("RenderInspectedMessage() error = %v", err)
+	}
+	if !strings.Contains(output.String(), "thread: root replies=2") {
+		t.Fatalf("output = %q, want thread-root marker", output.String())
+	}
+}
+
+func TestRenderInspectedMessagePreservesMultilineTextIndentation(t *testing.T) {
+	t.Parallel()
+
+	var output bytes.Buffer
+	err := messaging.RenderInspectedMessage(&output, messaging.InspectedMessage{
+		Ref: targeting.MessageReference{
+			MessageID:        "m_123",
+			ConversationKind: "channel",
+			ChannelID:        "c_123",
+			ChannelName:      "bot",
+		},
+		Text: "first line\nsecond line",
+	})
+	if err != nil {
+		t.Fatalf("RenderInspectedMessage() error = %v", err)
+	}
+	if !strings.Contains(output.String(), "  text: first line\n    second line\n") {
+		t.Fatalf("output = %q, want indented multiline text", output.String())
 	}
 }
 

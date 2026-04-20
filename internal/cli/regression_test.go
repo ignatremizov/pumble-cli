@@ -14,7 +14,6 @@ import (
 	"github.com/ignat/pumble-cli/internal/adapters/configstore"
 	"github.com/ignat/pumble-cli/internal/core/alias"
 	"github.com/ignat/pumble-cli/internal/core/auth"
-	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
 func TestJSONIntentIgnoresLiteralFlagLikeTextOperand(t *testing.T) {
@@ -185,7 +184,7 @@ func TestFileUploadTargetEmailResolvesBeforeSessionFailure(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/listUsers":
-			_, _ = w.Write([]byte(`[{"id":"u_123","email":"ann@example.com","name":"Ann Morrison"}]`))
+			_, _ = w.Write([]byte(`[{"id":"u_123","email":"ann@example.com","name":"Ann Morrison","workspaceId":"ws_123"}]`))
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
@@ -216,8 +215,8 @@ func TestFileUploadTargetEmailResolvesBeforeSessionFailure(t *testing.T) {
 		"--text", "hello",
 		"--json",
 	}, IOStreams{Out: &stdout, ErrOut: &stderr})
-	if exitCode != 5 {
-		t.Fatalf("Execute() exitCode = %d, want 5 for session-backed auth-stage failure after target lookup", exitCode)
+	if exitCode != 3 {
+		t.Fatalf("Execute() exitCode = %d, want 3 for session-backed auth failure after target lookup", exitCode)
 	}
 	if stderr.Len() != 0 {
 		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
@@ -235,8 +234,8 @@ func TestFileUploadTargetEmailResolvesBeforeSessionFailure(t *testing.T) {
 	if envelope.CredentialSource == nil || *envelope.CredentialSource != "saved" {
 		t.Fatalf("credentialSource = %#v, want saved", envelope.CredentialSource)
 	}
-	if envelope.Error.Stage != "upload" {
-		t.Fatalf("error.stage = %q, want upload after visible-user lookup succeeds and session resolution fails", envelope.Error.Stage)
+	if envelope.Error.Stage != "auth" {
+		t.Fatalf("error.stage = %q, want auth after visible-user lookup succeeds and session resolution fails", envelope.Error.Stage)
 	}
 }
 
@@ -246,7 +245,7 @@ func TestFileUploadTargetEmailAliasResolvesBeforeSessionFailure(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/listUsers":
-			_, _ = w.Write([]byte(`[{"id":"u_123","email":"ann@example.com","name":"Ann Morrison"}]`))
+			_, _ = w.Write([]byte(`[{"id":"u_123","email":"ann@example.com","name":"Ann Morrison","workspaceId":"ws_123"}]`))
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
@@ -288,8 +287,8 @@ func TestFileUploadTargetEmailAliasResolvesBeforeSessionFailure(t *testing.T) {
 		"--text", "hello",
 		"--json",
 	}, IOStreams{Out: &stdout, ErrOut: &stderr})
-	if exitCode != 5 {
-		t.Fatalf("Execute() exitCode = %d, want 5 for session-backed auth-stage failure after alias-backed lookup", exitCode)
+	if exitCode != 3 {
+		t.Fatalf("Execute() exitCode = %d, want 3 for session-backed auth failure after alias-backed lookup", exitCode)
 	}
 
 	var envelope struct {
@@ -304,8 +303,8 @@ func TestFileUploadTargetEmailAliasResolvesBeforeSessionFailure(t *testing.T) {
 	if envelope.CredentialSource == nil || *envelope.CredentialSource != "saved" {
 		t.Fatalf("credentialSource = %#v, want saved", envelope.CredentialSource)
 	}
-	if envelope.Error.Stage != "upload" {
-		t.Fatalf("error.stage = %q, want upload after alias-backed visible-user lookup succeeds and session resolution fails", envelope.Error.Stage)
+	if envelope.Error.Stage != "auth" {
+		t.Fatalf("error.stage = %q, want auth after alias-backed visible-user lookup succeeds and session resolution fails", envelope.Error.Stage)
 	}
 }
 
@@ -315,7 +314,7 @@ func TestFileUploadTargetFallsThroughToVisibleUserLookupAfterAliasMiss(t *testin
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/listUsers":
-			_, _ = w.Write([]byte(`[{"id":"u_123","email":"ann@example.com","name":"Ann Morrison"}]`))
+			_, _ = w.Write([]byte(`[{"id":"u_123","email":"ann@example.com","name":"Ann Morrison","workspaceId":"ws_123"}]`))
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
@@ -346,8 +345,8 @@ func TestFileUploadTargetFallsThroughToVisibleUserLookupAfterAliasMiss(t *testin
 		"--text", "hello",
 		"--json",
 	}, IOStreams{Out: &stdout, ErrOut: &stderr})
-	if exitCode != 5 {
-		t.Fatalf("Execute() exitCode = %d, want 5 for missing local session after visible-user lookup", exitCode)
+	if exitCode != 3 {
+		t.Fatalf("Execute() exitCode = %d, want 3 for missing local session after visible-user lookup", exitCode)
 	}
 	if stderr.Len() != 0 {
 		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
@@ -365,12 +364,12 @@ func TestFileUploadTargetFallsThroughToVisibleUserLookupAfterAliasMiss(t *testin
 	if envelope.CredentialSource == nil || *envelope.CredentialSource != "saved" {
 		t.Fatalf("credentialSource = %#v, want saved", envelope.CredentialSource)
 	}
-	if envelope.Error.Stage != "upload" {
-		t.Fatalf("error.stage = %q, want upload after user lookup succeeds and session resolution fails", envelope.Error.Stage)
+	if envelope.Error.Stage != "auth" {
+		t.Fatalf("error.stage = %q, want auth after user lookup succeeds and session resolution fails", envelope.Error.Stage)
 	}
 }
 
-func TestDeriveDirectMessageGroupActorAllowsUnrelatedRecipientSetWhenCallerIsUnknown(t *testing.T) {
+func TestDeriveDirectMessageGroupActorFailsWhenCallerIsUnknown(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -409,12 +408,10 @@ func TestDeriveDirectMessageGroupActorAllowsUnrelatedRecipientSetWhenCallerIsUnk
 	}
 
 	actor, err := deriveDirectMessageGroupActor(context.Background(), client, []string{"ann@example.com", "carol@example.com"}, nil)
-	if err != nil {
-		t.Fatalf("deriveDirectMessageGroupActor() error = %v, want nil for unrelated recipients", err)
+	if err == nil {
+		t.Fatal("deriveDirectMessageGroupActor() error = nil, want caller-identity failure")
 	}
-	if actor != (targeting.ParticipantRef{}) {
-		t.Fatalf("actor = %#v, want zero-value best-effort actor", actor)
-	}
+	_ = actor
 }
 
 func writeSavedProfile(t *testing.T) string {

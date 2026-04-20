@@ -146,6 +146,49 @@ func TestSendChannelServiceUsesAliasResolvedTargetForLiveSend(t *testing.T) {
 	}
 }
 
+func TestSendChannelServicePrefersAliasChannelIDWhenAliasNameIsStale(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubChannelSendRepository{
+		getChannel: discovery.Conversation{
+			Kind:         discovery.ConversationKindChannel,
+			ChannelID:    "c_123",
+			ChannelName:  "bot-renamed",
+			DisplayLabel: "#bot-renamed",
+		},
+		sendResult: messaging.SourceMessage{ID: "m_123"},
+	}
+	service := messaging.SendChannelService{
+		Repository: repository,
+		Targets: stubChannelTargetResolver{
+			result: targeting.ResolutionResult{
+				Input:            "deploys",
+				InputKind:        "target",
+				SelectedInput:    "c_123",
+				ResolutionSource: targeting.SourceAlias,
+				Status:           targeting.StatusResolved,
+				Selected: targeting.ResolvedTarget{
+					Kind:         targeting.TargetChannel,
+					ChannelID:    "c_123",
+					ChannelName:  "bot",
+					DisplayLabel: "#bot",
+				},
+			},
+		},
+	}
+
+	_, err := service.Send(context.Background(), messaging.SendChannelRequest{
+		Target: "deploys",
+		Text:   "deploy complete",
+	})
+	if err != nil {
+		t.Fatalf("Send() error = %v", err)
+	}
+	if repository.lastSelector.ChannelID != "c_123" || repository.lastSelector.ChannelName != "" {
+		t.Fatalf("lastSelector = %#v, want channelId-only selector", repository.lastSelector)
+	}
+}
+
 func TestSendChannelServiceRejectsAmbiguousTarget(t *testing.T) {
 	t.Parallel()
 

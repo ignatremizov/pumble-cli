@@ -541,7 +541,13 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 		return participantRefForUser(usersByID[currentUserIDs[0]]), nil
 	}
 
-	return targeting.ParticipantRef{}, nil
+	return targeting.ParticipantRef{}, coreerrors.WithDetails(
+		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message-group could not determine caller identity for self-recipient validation"),
+		map[string]any{
+			"emails":  slices.Clone(emails),
+			"userIds": slices.Clone(userIDs),
+		},
+	)
 }
 
 func normalizeRecipientEmails(emails []string) map[string]struct{} {

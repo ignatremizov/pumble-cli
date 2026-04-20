@@ -227,13 +227,13 @@ func (service SendChannelService) resolveInput(ctx context.Context, request Send
 }
 
 func (service SendChannelService) resolveVisibleChannel(ctx context.Context, resolution targeting.ResolutionResult, query string) (discovery.Conversation, error) {
+	normalizedResolution := normalizeChannelResolution(resolution)
 	if (resolution.InputKind == "channelId" || resolution.InputKind == "channelName") ||
 		(resolution.Status == targeting.StatusResolved && resolution.Selected.Kind == targeting.TargetChannel) {
 		channelID := firstIf(resolution.InputKind == "channelId", resolution.Input)
 		channelName := firstIf(resolution.InputKind == "channelName", resolution.Input)
-		if resolution.Status == targeting.StatusResolved && resolution.Selected.Kind == targeting.TargetChannel {
-			channelID = strings.TrimSpace(resolution.Selected.ChannelID)
-			channelName = strings.TrimSpace(resolution.Selected.ChannelName)
+		if normalizedResolution.Status == targeting.StatusResolved && normalizedResolution.Selected.Kind == targeting.TargetChannel {
+			channelID, channelName = canonicalChannelLookupSelector(normalizedResolution.Selected)
 		}
 		channel, err := service.Repository.GetChannel(
 			ctx,
@@ -252,7 +252,7 @@ func (service SendChannelService) resolveVisibleChannel(ctx context.Context, res
 				},
 			)
 		}
-		if err := ensureResolutionMatchesSelector(resolution, channel); err != nil {
+		if err := ensureResolutionMatchesSelector(normalizedResolution, channel); err != nil {
 			return discovery.Conversation{}, err
 		}
 		return channel, nil
@@ -295,7 +295,7 @@ func (service SendChannelService) resolveVisibleChannel(ctx context.Context, res
 				},
 			)
 		}
-		if err := ensureResolutionMatchesSelector(resolution, channel); err != nil {
+		if err := ensureResolutionMatchesSelector(normalizedResolution, channel); err != nil {
 			return discovery.Conversation{}, err
 		}
 		return channel, nil
@@ -331,6 +331,26 @@ func firstIf(ok bool, value string) string {
 		return value
 	}
 	return ""
+}
+
+func canonicalChannelLookupSelector(target targeting.ResolvedTarget) (string, string) {
+	channelID := strings.TrimSpace(target.ChannelID)
+	if channelID != "" {
+		return channelID, ""
+	}
+	return "", strings.TrimSpace(target.ChannelName)
+}
+
+func normalizeChannelResolution(resolution targeting.ResolutionResult) targeting.ResolutionResult {
+	if resolution.Status != targeting.StatusResolved || resolution.Selected.Kind != targeting.TargetChannel {
+		return resolution
+	}
+	if strings.TrimSpace(resolution.Selected.ChannelID) == "" {
+		return resolution
+	}
+	normalized := resolution
+	normalized.Selected.ChannelName = ""
+	return normalized
 }
 
 func ensureResolutionMatchesSelector(resolution targeting.ResolutionResult, channel discovery.Conversation) error {

@@ -307,19 +307,45 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 	if hasPathColumn {
 		pathExpr = "path"
 	}
+	hostColumn := "host_key"
+	if table == "moz_cookies" {
+		hostColumn = "host"
+	}
+	hostCandidates := sqliteCookieHosts(host)
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(hostCandidates)), ",")
+	args := make([]any, 0, len(hostCandidates)+1)
+	for _, candidate := range hostCandidates {
+		args = append(args, candidate)
+	}
+	args = append(args, host)
 	query := fmt.Sprintf(
-		`select name, %s, host_key, %s, %s from %s where host_key = ? or host_key = ? order by case when host_key = ? then 0 else 1 end asc, length(host_key) asc, length(%s) desc, %s desc, name asc`,
+		`select name, %s, %s, %s, %s from %s where %s in (`+placeholders+`) order by case when %s = ? then 0 else 1 end asc, length(%s) asc, length(%s) desc, %s desc, name asc`,
 		valueExpr,
+		hostColumn,
 		expiryExpr,
 		pathExpr,
 		table,
+		hostColumn,
+		hostColumn,
+		hostColumn,
 		pathExpr,
 		pathExpr,
 	)
 	if table == "moz_cookies" {
-		query = fmt.Sprintf(`select name, value, '', host, %s, %s from moz_cookies where host = ? or host = ? order by case when host = ? then 0 else 1 end asc, length(host) asc, length(%s) desc, %s desc, name asc`, expiryExpr, pathExpr, pathExpr, pathExpr)
+		query = fmt.Sprintf(
+			`select name, value, '', %s, %s, %s from %s where %s in (`+placeholders+`) order by case when %s = ? then 0 else 1 end asc, length(%s) asc, length(%s) desc, %s desc, name asc`,
+			hostColumn,
+			expiryExpr,
+			pathExpr,
+			table,
+			hostColumn,
+			hostColumn,
+			hostColumn,
+			pathExpr,
+			pathExpr,
+		)
 	}
-	rows, err := db.Query(query, host, "."+host, host)
+	rows, err := db.Query(query, args...)
 	if err != nil {
 		return "", err
 	}
@@ -366,6 +392,35 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 		return "", errors.New("no matching cookies found")
 	}
 	return strings.Join(pairs, "; "), nil
+}
+
+func sqliteCookieHosts(host string) []string {
+	trimmed := strings.ToLower(strings.TrimSpace(host))
+	if trimmed == "" {
+		return nil
+	}
+	seen := make(map[string]struct{})
+	result := make([]string, 0, 6)
+	add := func(value string) {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			return
+		}
+		if _, ok := seen[value]; ok {
+			return
+		}
+		seen[value] = struct{}{}
+		result = append(result, value)
+	}
+	add(trimmed)
+	add("." + trimmed)
+	parts := strings.Split(trimmed, ".")
+	for index := 1; index < len(parts)-1; index++ {
+		parent := strings.Join(parts[index:], ".")
+		add(parent)
+		add("." + parent)
+	}
+	return result
 }
 
 func sqliteTableHasColumn(db *sql.DB, table string, column string) (bool, error) {

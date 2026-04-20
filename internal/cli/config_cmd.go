@@ -54,9 +54,10 @@ func newConfigInitCommand(commandContext *CommandContext) *cobra.Command {
 			}
 
 			if !cmd.Flags().Changed("saved-api-key") {
-				if !commandContext.Options.JSON {
-					_, _ = fmt.Fprint(commandContext.Streams.ErrOut, "Saved API key: ")
+				if commandContext.Options.JSON {
+					return commandFailure(auth.ErrInvalidProfile("config init --json requires --saved-api-key to avoid interactive secret input"), output.ModeInspect, nil)
 				}
+				_, _ = fmt.Fprint(commandContext.Streams.ErrOut, "Saved API key: ")
 				savedAPIKey, err = auth.ReadAPIKeyInput(commandContext.Streams.In)
 				if err != nil {
 					return commandFailure(err, output.ModeInspect, nil)

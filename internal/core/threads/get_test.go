@@ -1,12 +1,15 @@
 package threads_test
 
 import (
+	"bytes"
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/messaging"
+	"github.com/ignat/pumble-cli/internal/core/targeting"
 	"github.com/ignat/pumble-cli/internal/core/threads"
 )
 
@@ -269,6 +272,31 @@ func TestServiceGetSupportsEmptyReplyThreads(t *testing.T) {
 	}
 	if view.VisibilityScope != "visible replies only" {
 		t.Fatalf("visibilityScope = %q, want %q", view.VisibilityScope, "visible replies only")
+	}
+}
+
+func TestViewRenderHumanMarksEmptyRepliesExplicitly(t *testing.T) {
+	t.Parallel()
+
+	var output bytes.Buffer
+	err := (threads.View{
+		Root: messaging.InspectedMessage{
+			Ref: targeting.MessageReference{
+				MessageID:        "m_root",
+				ConversationKind: "channel",
+				ChannelID:        "c_123",
+				ChannelName:      "bot",
+			},
+			Text: "root",
+		},
+		Replies:         nil,
+		VisibilityScope: "visible replies only",
+	}).RenderHuman(&output)
+	if err != nil {
+		t.Fatalf("RenderHuman() error = %v", err)
+	}
+	if !strings.Contains(output.String(), "Replies:\n  []\n") {
+		t.Fatalf("output = %q, want explicit empty replies marker", output.String())
 	}
 }
 
