@@ -55,13 +55,13 @@ All commands that support `--json` return the same top-level envelope.
 | `code` | string | Stable machine-readable code. |
 | `message` | string | Human-actionable explanation. |
 | `stage` | string | `config`, `auth`, `resolution`, `preview`, `remote`, `download`, `upload`, or `local_fs`. |
-| `details` | object | Optional context safe for logs and scripts. File-upload failures include `uploadStage` once control has passed into the staged upload service; earlier local validation failures may not. File-transfer auth failures may also include `attempts` describing each probed local session source. |
+| `details` | object | Optional context safe for logs and scripts. File-upload failures include `uploadStage` once control has passed into the staged upload service; earlier local validation failures may not. Stable `uploadStage` values are `validate_local`, `resolve_session`, `resolve_target`, `get_upload_token`, `upload_bytes`, `finalize_upload`, `send_channel_message`, `send_thread_reply`, and `send_direct_message`. File-transfer auth failures may also include `attempts` describing each probed local session source. |
 
 ## Core success payload shapes
 
 ### Placeholder payload
 
-`pumble --json` and namespace probes such as `pumble user --json` return a stable placeholder payload until a concrete subcommand is selected.
+`pumble --json` and namespace probes such as `pumble user --json` return a stable placeholder payload until a concrete subcommand is selected. The top-level `command` field is `"pumble"` for the root probe and the namespace identifier for namespace probes.
 
 ```json
 {

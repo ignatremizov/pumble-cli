@@ -407,7 +407,7 @@ Downloads one file from inspected message metadata.
 
 - `--message-id <id>`
 - channel context
-- one file selector: `--file-id`, `--file-name`, or `--file-index`
+- one file selector: `--file-id`, `--file-name`, or `--file-index` (1-based)
 - `--output <path>`
 
 **Contract**

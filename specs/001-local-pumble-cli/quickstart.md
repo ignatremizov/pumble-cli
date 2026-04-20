@@ -252,6 +252,7 @@ Expected result:
 - credential selection prefers `PUMBLE_API_KEY` when both env and saved credentials exist
 - ambiguous alias or target inputs fail before remote mutation
 - all in-scope messaging mutation commands support preview
+  - `file upload` remains live-only and must reject `--preview`
 - all core commands support `--json`
 - history/search/thread outputs expose explicit message references
 - file download and upload only succeed when compatible local session access is present
