@@ -264,10 +264,24 @@ func exactVisibleUserByEmail(ctx context.Context, repository DirectMessageUpload
 		return discovery.User{}, err
 	}
 	needle := strings.ToLower(strings.TrimSpace(email))
+	matches := make([]discovery.User, 0, 2)
 	for _, user := range users {
 		if strings.ToLower(strings.TrimSpace(user.Email)) == needle {
-			return user, nil
+			matches = append(matches, user)
 		}
+	}
+	if len(matches) == 1 {
+		return matches[0], nil
+	}
+	if len(matches) > 1 {
+		resolved := make([]targeting.ResolvedTarget, 0, len(matches))
+		for _, user := range matches {
+			resolved = append(resolved, resolvedTargetFromVisibleUser(user))
+		}
+		return discovery.User{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "direct-message target matched multiple visible users"),
+			map[string]any{"input": email, "matches": resolved},
+		)
 	}
 	return discovery.User{}, coreerrors.WithDetails(
 		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),

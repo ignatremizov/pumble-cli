@@ -66,10 +66,10 @@ func RenderInspectedMessage(w io.Writer, message InspectedMessage) error {
 	if _, err := fmt.Fprintf(
 		w,
 		"- message=%s channelId=%s channelName=%s author=%s sentAt=%s\n",
-		message.Ref.MessageID,
-		message.Ref.ChannelID,
-		message.Ref.ChannelName,
-		firstNonEmpty(message.AuthorDisplay, message.Ref.AuthorUserID),
+		sanitizeHumanLine(message.Ref.MessageID),
+		sanitizeHumanLine(message.Ref.ChannelID),
+		sanitizeHumanLine(message.Ref.ChannelName),
+		sanitizeHumanLine(firstNonEmpty(message.AuthorDisplay, message.Ref.AuthorUserID)),
 		renderTime(message.Ref.SentAt),
 	); err != nil {
 		return err
@@ -96,12 +96,12 @@ func RenderInspectedMessage(w io.Writer, message InspectedMessage) error {
 		}
 		for _, reaction := range message.Reactions {
 			if reaction.ActorHasReacted == nil {
-				if _, err := fmt.Fprintf(w, "  - %s x%d\n", reaction.Emoji, reaction.Count); err != nil {
+				if _, err := fmt.Fprintf(w, "  - %s x%d\n", sanitizeHumanLine(reaction.Emoji), reaction.Count); err != nil {
 					return err
 				}
 				continue
 			}
-			if _, err := fmt.Fprintf(w, "  - %s x%d actorHasReacted=%t\n", reaction.Emoji, reaction.Count, *reaction.ActorHasReacted); err != nil {
+			if _, err := fmt.Fprintf(w, "  - %s x%d actorHasReacted=%t\n", sanitizeHumanLine(reaction.Emoji), reaction.Count, *reaction.ActorHasReacted); err != nil {
 				return err
 			}
 		}
@@ -115,11 +115,11 @@ func RenderInspectedMessage(w io.Writer, message InspectedMessage) error {
 				w,
 				"  %d. %s [fileId=%s mimeType=%s locator=%s path=%s thumbnails=%s createdAt=%s updatedAt=%s]\n",
 				index+1,
-				renderOptionalString(file.Name, "<unnamed>"),
-				renderOptionalString(file.FileID, "<none>"),
-				renderOptionalString(file.MIMEType, "<none>"),
-				renderOptionalString(file.LocatorState, "<unknown>"),
-				renderOptionalString(file.Path, "<none>"),
+				sanitizeHumanLine(renderOptionalString(file.Name, "<unnamed>")),
+				sanitizeHumanLine(renderOptionalString(file.FileID, "<none>")),
+				sanitizeHumanLine(renderOptionalString(file.MIMEType, "<none>")),
+				sanitizeHumanLine(renderOptionalString(file.LocatorState, "<unknown>")),
+				sanitizeHumanLine(renderOptionalString(file.Path, "<none>")),
 				renderThumbnails(file.Thumbnails),
 				renderTime(file.CreatedAt),
 				renderTime(file.UpdatedAt),
@@ -205,19 +205,51 @@ func renderThumbnails(thumbnails []string) string {
 }
 
 func renderMultilineField(w io.Writer, label string, value string) error {
-	lines := strings.Split(value, "\n")
+	lines := strings.Split(strings.ReplaceAll(value, "\r\n", "\n"), "\n")
 	if len(lines) == 0 {
 		lines = []string{""}
 	}
-	if _, err := fmt.Fprintf(w, "  %s: %s\n", label, lines[0]); err != nil {
+	if _, err := fmt.Fprintf(w, "  %s: %s\n", sanitizeHumanLine(label), sanitizeHumanMultilineLine(lines[0])); err != nil {
 		return err
 	}
 	for _, line := range lines[1:] {
-		if _, err := fmt.Fprintf(w, "    %s\n", line); err != nil {
+		if _, err := fmt.Fprintf(w, "    %s\n", sanitizeHumanMultilineLine(line)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func sanitizeHumanLine(value string) string {
+	var builder strings.Builder
+	builder.Grow(len(value))
+	for _, r := range value {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t':
+			builder.WriteByte(' ')
+		case r < 0x20 || r == 0x7f:
+			builder.WriteByte(' ')
+		default:
+			builder.WriteRune(r)
+		}
+	}
+	return builder.String()
+}
+
+func sanitizeHumanMultilineLine(value string) string {
+	var builder strings.Builder
+	builder.Grow(len(value))
+	for _, r := range value {
+		switch {
+		case r == '\r' || r == '\t':
+			builder.WriteByte(' ')
+		case r < 0x20 || r == 0x7f:
+			builder.WriteByte(' ')
+		default:
+			builder.WriteRune(r)
+		}
+	}
+	return builder.String()
 }
 
 func mapString(source map[string]any, key string) string {

@@ -986,6 +986,36 @@ func TestUnsupportedInternalCompletionHelperReturnsStructuredFailure(t *testing.
 	}
 }
 
+func TestUnsupportedInternalCompletionHelperHonorsLastJSONFlagValue(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--json=false", "--json", "__complete"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "__complete" || envelope.Error.Code != "cli_invalid" {
+		t.Fatalf("envelope = %#v, want structured cli_invalid helper failure", envelope)
+	}
+}
+
 func TestRootHelpFlagInvalidTopicUsesHelpCommandIdentifier(t *testing.T) {
 	t.Parallel()
 
@@ -1006,6 +1036,72 @@ func TestRootHelpFlagInvalidTopicUsesHelpCommandIdentifier(t *testing.T) {
 	}
 	if envelope.Command != "help" {
 		t.Fatalf("command = %q, want %q", envelope.Command, "help")
+	}
+}
+
+func TestLaterTruthyHelpFlagStillRunsUnsupportedGlobalValidation(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"config", "show", "--help=false", "--help", "--preview", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help config show" || envelope.Error.Code != "cli_invalid" {
+		t.Fatalf("envelope = %#v, want help config show cli_invalid failure", envelope)
+	}
+}
+
+func TestParserFailureUsesEffectiveLastPreviewFlagValue(t *testing.T) {
+	t.Parallel()
+
+	configDir := writeSavedProfile(t)
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"message", "send-dm",
+		"--email", "ann@example.com",
+		"--text", "hi",
+		"--preview=false",
+		"--preview",
+		"--bogus-flag",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Mode    string `json:"mode"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "message send-dm" || envelope.Mode != "preview" {
+		t.Fatalf("envelope = %#v, want preview-mode send-dm failure", envelope)
 	}
 }
 
@@ -1035,6 +1131,66 @@ func TestConfigInitRejectsUnsupportedGlobalFlags(t *testing.T) {
 	}
 	if envelope.Error.Code != "cli_invalid" {
 		t.Fatalf("error.code = %q, want cli_invalid", envelope.Error.Code)
+	}
+}
+
+func TestMessageHistoryRejectsMalformedChannelIDBeforeCredentialLookup(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"message", "history", "--channel-id", "bot", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 4 {
+		t.Fatalf("Execute() exitCode = %d, want 4", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "message history" || envelope.Error.Code != "cli_invalid" {
+		t.Fatalf("envelope = %#v, want local selector failure", envelope)
+	}
+}
+
+func TestMessageSendDMRejectsMalformedExplicitEmailBeforeCredentialLookup(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"message", "send-dm", "--email", "bob", "--text", "hi", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 4 {
+		t.Fatalf("Execute() exitCode = %d, want 4", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "message send-dm" || envelope.Error.Code != "cli_invalid" {
+		t.Fatalf("envelope = %#v, want local DM selector failure", envelope)
 	}
 }
 

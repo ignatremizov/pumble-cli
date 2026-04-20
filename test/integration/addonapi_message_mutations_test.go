@@ -111,6 +111,35 @@ func TestAddonClientDeleteMessageRemoteFailureStaysStructured(t *testing.T) {
 	}
 }
 
+func TestAddonClientMessageMutationsRejectMissingChannelContext(t *testing.T) {
+	t.Parallel()
+
+	client := addonapi.NewClient(addonapi.Options{
+		BaseURL: "https://example.invalid",
+		Credential: auth.ActiveCredentials{
+			APIKey: "test-key",
+			Source: auth.CredentialSource{Kind: auth.CredentialSourceSaved},
+		},
+	})
+
+	err := client.EditMessage(context.Background(), targeting.MessageReference{MessageID: "m_123"}, "replacement")
+	if err == nil {
+		t.Fatal("EditMessage() error = nil, want missing-channel rejection")
+	}
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) || appErr.Code != coreerrors.CodeCLIInvalid || appErr.Stage != coreerrors.StageResolution {
+		t.Fatalf("EditMessage() error = %#v, want cli_invalid/resolution", err)
+	}
+
+	err = client.DeleteMessage(context.Background(), targeting.MessageReference{MessageID: "m_123"})
+	if err == nil {
+		t.Fatal("DeleteMessage() error = nil, want missing-channel rejection")
+	}
+	if !coreerrors.As(err, &appErr) || appErr.Code != coreerrors.CodeCLIInvalid || appErr.Stage != coreerrors.StageResolution {
+		t.Fatalf("DeleteMessage() error = %#v, want cli_invalid/resolution", err)
+	}
+}
+
 func TestCLIMessageDeletePreviewReturnsConcreteCommandIdentifier(t *testing.T) {
 	t.Parallel()
 

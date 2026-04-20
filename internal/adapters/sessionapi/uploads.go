@@ -3,6 +3,8 @@ package sessionapi
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"mime/multipart"
@@ -111,6 +113,16 @@ func (client UploadClient) UploadBytes(ctx context.Context, uploadToken string, 
 	}
 	if fileInfo.Size() != input.SizeBytes {
 		return files.UploadedBinary{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "upload file changed after validation")
+	}
+	hasher := sha256.New()
+	if _, err := io.Copy(hasher, file); err != nil {
+		return files.UploadedBinary{}, coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to hash reopened upload file", err)
+	}
+	if input.DigestSHA != "" && hex.EncodeToString(hasher.Sum(nil)) != input.DigestSHA {
+		return files.UploadedBinary{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "upload file changed after validation")
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return files.UploadedBinary{}, coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to rewind upload file", err)
 	}
 
 	bodyReader, bodyWriter := io.Pipe()

@@ -47,6 +47,21 @@ func (selector DirectMessageSelector) Validate() error {
 			map[string]any{"selectors": []string{"email", "userId", "target"}},
 		)
 	case 1:
+		if email != "" {
+			parsed := targeting.Parser{}.ParseTarget(email)
+			if parsed.Status != targeting.StatusResolved || parsed.InputKind != "email" || parsed.Selected.Kind != targeting.TargetUser {
+				return coreerrors.WithDetails(
+					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
+					map[string]any{"input": email, "inputKind": "email"},
+				)
+			}
+		}
+		if userID != "" && !isExplicitUserID(userID) {
+			return coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
+				map[string]any{"input": userID, "inputKind": "userId"},
+			)
+		}
 		return nil
 	default:
 		return coreerrors.WithDetails(

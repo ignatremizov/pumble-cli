@@ -2,6 +2,7 @@ package files
 
 import (
 	"context"
+	"net/url"
 	"strings"
 
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
@@ -175,12 +176,18 @@ func (source SessionSource) CookieHeaderForURL(rawURL string) string {
 	}
 	requestPath := "/"
 	if trimmed := strings.TrimSpace(rawURL); trimmed != "" {
-		if index := strings.Index(trimmed, "://"); index >= 0 {
-			if slash := strings.Index(trimmed[index+3:], "/"); slash >= 0 {
-				requestPath = trimmed[index+3+slash:]
+		if parsed, err := url.Parse(trimmed); err == nil {
+			if path := strings.TrimSpace(parsed.EscapedPath()); path != "" {
+				requestPath = path
 			}
 		} else if strings.HasPrefix(trimmed, "/") {
-			requestPath = trimmed
+			if parsed, err := url.ParseRequestURI(trimmed); err == nil {
+				if path := strings.TrimSpace(parsed.EscapedPath()); path != "" {
+					requestPath = path
+				}
+			} else {
+				requestPath = trimmed
+			}
 		}
 	}
 	requestPath = strings.TrimSpace(requestPath)

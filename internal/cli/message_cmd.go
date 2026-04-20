@@ -607,9 +607,6 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 	currentUserIDs := currentUserCandidateIDs(conversations)
 	if len(currentUserIDs) == 1 {
 		actor := participantRefForUserID(currentUserIDs[0], usersByID, participantsByID)
-		if requestedRecipientsContainParticipant(actor, recipientEmails, recipientUserIDs) {
-			return actor, nil
-		}
 		return actor, nil
 	}
 
@@ -618,7 +615,7 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 		return participantRefForUserID(candidateIDs[0], usersByID, participantsByID), nil
 	}
 
-	return targeting.ParticipantRef{}, nil
+	return targeting.ParticipantRef{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message-group could not verify caller identity for self-recipient protection")
 }
 
 func normalizeRecipientEmails(emails []string) map[string]struct{} {
@@ -721,25 +718,6 @@ func participantRefForUser(user discovery.User) targeting.ParticipantRef {
 		Email:       strings.TrimSpace(user.Email),
 		DisplayName: strings.TrimSpace(user.Name),
 	}
-}
-
-func requestedRecipientsContainParticipant(
-	participant targeting.ParticipantRef,
-	recipientEmails map[string]struct{},
-	recipientUserIDs map[string]struct{},
-) bool {
-	userID := strings.TrimSpace(participant.UserID)
-	if userID != "" {
-		if _, ok := recipientUserIDs[userID]; ok {
-			return true
-		}
-	}
-	email := strings.ToLower(strings.TrimSpace(participant.Email))
-	if email == "" {
-		return false
-	}
-	_, ok := recipientEmails[email]
-	return ok
 }
 
 func participantMetadataByID(conversations []discovery.Conversation) map[string]targeting.ParticipantRef {

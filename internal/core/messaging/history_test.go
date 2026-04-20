@@ -200,6 +200,29 @@ func TestRenderInspectedMessagePreservesMultilineTextIndentation(t *testing.T) {
 	}
 }
 
+func TestRenderInspectedMessageSanitizesControlCharacters(t *testing.T) {
+	t.Parallel()
+
+	var output bytes.Buffer
+	err := messaging.RenderInspectedMessage(&output, messaging.InspectedMessage{
+		Ref: targeting.MessageReference{
+			MessageID:        "m_\x1b[31m123",
+			ConversationKind: "channel",
+			ChannelID:        "c_123",
+			ChannelName:      "bot\rname",
+		},
+		AuthorDisplay: "Ann\x1b[2J",
+		Text:          "first\rline\nsecond\x1b[31mline",
+	})
+	if err != nil {
+		t.Fatalf("RenderInspectedMessage() error = %v", err)
+	}
+	rendered := output.String()
+	if strings.Contains(rendered, "\x1b") || strings.Contains(rendered, "\r") {
+		t.Fatalf("output = %q, want control characters stripped", rendered)
+	}
+}
+
 func TestSearchServiceRequiresScopedQuery(t *testing.T) {
 	t.Parallel()
 

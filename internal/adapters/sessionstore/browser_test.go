@@ -307,6 +307,44 @@ func TestBrowserResolverSupportsTokenOnlyFirefoxSource(t *testing.T) {
 	}
 }
 
+func TestBrowserResolverMergesFirefoxWorkspacePayloadWhenPresent(t *testing.T) {
+	t.Parallel()
+
+	rootDir := t.TempDir()
+	profileDir := filepath.Join(rootDir, "firefox.default")
+	storageDir := filepath.Join(profileDir, "storage", "default", "https+++app.pumble.com", "ls")
+	if err := os.MkdirAll(storageDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll(storageDir) error = %v", err)
+	}
+	stateDB := filepath.Join(storageDir, "data.sqlite")
+	state, err := sql.Open("sqlite", stateDB)
+	if err != nil {
+		t.Fatalf("sql.Open(stateDB) error = %v", err)
+	}
+	if _, err := state.Exec("create table data (key text, value blob)"); err != nil {
+		t.Fatalf("create table data error = %v", err)
+	}
+	token := fakeJWT(map[string]any{"workspace": "ws_123"})
+	if _, err := state.Exec("insert into data (key, value) values (?, ?)", "persist:pmbl-root", snappy.Encode(nil, []byte(`{"token":"`+token+`"}`))); err != nil {
+		t.Fatalf("insert root state error = %v", err)
+	}
+	if _, err := state.Exec("insert into data (key, value) values (?, ?)", "wspace_ws_123", snappy.Encode(nil, []byte(`{"id":"ws_123","workspaceUserId":"wu_456"}`))); err != nil {
+		t.Fatalf("insert workspace state error = %v", err)
+	}
+	_ = state.Close()
+
+	resolver := BrowserResolver{PathProvider: func() (paths.LinuxSessionPaths, error) {
+		return paths.LinuxSessionPaths{FirefoxProfilesRootDirCandidates: []string{rootDir}}, nil
+	}}
+	source, err := resolver.Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if source.WorkspaceUserID != "wu_456" {
+		t.Fatalf("source.WorkspaceUserID = %q, want wu_456", source.WorkspaceUserID)
+	}
+}
+
 func TestBrowserResolverPrefersHostCookieAndSkipsExpiredRows(t *testing.T) {
 	t.Parallel()
 
@@ -564,6 +602,19 @@ func TestCookieHeaderForURLReturnsEmptyWhenStructuredCookiesDoNotMatchPath(t *te
 
 	if got := source.CookieHeaderForURL("https://files.pumble.com/upload/files"); got != "" {
 		t.Fatalf("CookieHeaderForURL(upload) = %q, want empty when no structured cookie matches path", got)
+	}
+}
+
+func TestCookieHeaderForURLIgnoresQueryAndFragmentForPathMatching(t *testing.T) {
+	t.Parallel()
+
+	source := files.SessionSource{
+		Cookies: []files.SessionCookie{
+			{Name: "AuthToken", Value: "exact-token", Domain: "files.pumble.com", Path: "/workspace/file.pdf"},
+		},
+	}
+	if got := source.CookieHeaderForURL("https://files.pumble.com/workspace/file.pdf?sig=1#page=2"); got != "AuthToken=exact-token" {
+		t.Fatalf("CookieHeaderForURL(query-bearing URL) = %q, want exact path cookie", got)
 	}
 }
 

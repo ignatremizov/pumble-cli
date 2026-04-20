@@ -9,6 +9,7 @@ import (
 
 	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
 // ChannelSelector identifies one channel by ID or exact name.
@@ -34,6 +35,15 @@ func (selector ChannelSelector) Validate() error {
 			map[string]any{"channelId": channelID, "channelName": channelName},
 		)
 	default:
+		if channelID != "" {
+			parsed := (targeting.Parser{}).ParseTarget(channelID)
+			if parsed.Status != targeting.StatusResolved || parsed.InputKind != "channelId" || parsed.Selected.Kind != targeting.TargetChannel {
+				return coreerrors.WithDetails(
+					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+					map[string]any{"channelId": channelID},
+				)
+			}
+		}
 		return nil
 	}
 }

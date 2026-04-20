@@ -125,3 +125,32 @@ func TestAddonClientRemoveReactionRemoteFailureStaysStructured(t *testing.T) {
 		t.Fatalf("details.body = %#v, want upstream body text", appErr.Details["body"])
 	}
 }
+
+func TestAddonClientReactionsRejectMissingChannelContext(t *testing.T) {
+	t.Parallel()
+
+	client := addonapi.NewClient(addonapi.Options{
+		BaseURL: "https://example.invalid",
+		Credential: auth.ActiveCredentials{
+			APIKey: "test-key",
+			Source: auth.CredentialSource{Kind: auth.CredentialSourceSaved},
+		},
+	})
+
+	err := client.AddReaction(context.Background(), targeting.MessageReference{MessageID: "m_123"}, ":wave:")
+	if err == nil {
+		t.Fatal("AddReaction() error = nil, want missing-channel rejection")
+	}
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) || appErr.Code != coreerrors.CodeCLIInvalid || appErr.Stage != coreerrors.StageResolution {
+		t.Fatalf("AddReaction() error = %#v, want cli_invalid/resolution", err)
+	}
+
+	err = client.RemoveReaction(context.Background(), targeting.MessageReference{MessageID: "m_123"}, ":wave:")
+	if err == nil {
+		t.Fatal("RemoveReaction() error = nil, want missing-channel rejection")
+	}
+	if !coreerrors.As(err, &appErr) || appErr.Code != coreerrors.CodeCLIInvalid || appErr.Stage != coreerrors.StageResolution {
+		t.Fatalf("RemoveReaction() error = %#v, want cli_invalid/resolution", err)
+	}
+}

@@ -1,6 +1,9 @@
 package files
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"mime"
 	"os"
 	"path/filepath"
@@ -18,6 +21,7 @@ type LocalInput struct {
 	MIMEType  string `json:"mimeType"`
 	Device    uint64 `json:"-"`
 	Inode     uint64 `json:"-"`
+	DigestSHA string `json:"-"`
 }
 
 // ValidateLocalInput validates one readable regular file for upload.
@@ -52,7 +56,11 @@ func ValidateLocalInput(path string) (LocalInput, error) {
 	if err != nil {
 		return LocalInput{}, coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to open upload file", err)
 	}
-	_ = file.Close()
+	defer func() { _ = file.Close() }()
+	digest, err := hashReaderSHA256(file)
+	if err != nil {
+		return LocalInput{}, coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to hash upload file", err)
+	}
 
 	name := filepath.Base(absPath)
 	mimeType := mime.TypeByExtension(strings.ToLower(filepath.Ext(name)))
@@ -68,6 +76,7 @@ func ValidateLocalInput(path string) (LocalInput, error) {
 		MIMEType:  mimeType,
 		Device:    device,
 		Inode:     inode,
+		DigestSHA: digest,
 	}, nil
 }
 
@@ -80,4 +89,12 @@ func fileIdentity(info os.FileInfo) (uint64, uint64) {
 		return 0, 0
 	}
 	return stat.Dev, stat.Ino
+}
+
+func hashReaderSHA256(reader io.Reader) (string, error) {
+	hasher := sha256.New()
+	if _, err := io.Copy(hasher, reader); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hasher.Sum(nil)), nil
 }

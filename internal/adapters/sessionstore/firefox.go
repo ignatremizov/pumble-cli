@@ -42,28 +42,66 @@ func loadFirefoxState(dbPath string) (map[string]any, error) {
 	}
 	defer func() { _ = db.Close() }()
 
-	rows, err := db.Query(`select value from data`)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-
 	payloads := make([]map[string]any, 0, 4)
-	for rows.Next() {
-		var raw []byte
-		if err := rows.Scan(&raw); err != nil {
+	rootPayloads := make([]map[string]any, 0, 2)
+	workspacePayloads := make([]map[string]any, 0, 4)
+	if rows, err := db.Query(`select key, value from data`); err == nil {
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var key string
+			var raw []byte
+			if err := rows.Scan(&key, &raw); err != nil {
+				return nil, err
+			}
+			payload, err := decodeSnappyJSON(raw)
+			if err != nil {
+				continue
+			}
+			switch {
+			case strings.Contains(key, "persist:pmbl-root"):
+				rootPayloads = append(rootPayloads, payload)
+			case strings.Contains(key, "wspace_"):
+				workspacePayloads = append(workspacePayloads, payload)
+			default:
+				payloads = append(payloads, payload)
+			}
+		}
+		if err := rows.Err(); err != nil {
 			return nil, err
 		}
-		payload, err := decodeSnappyJSON(raw)
+	} else {
+		rows, err := db.Query(`select value from data`)
 		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var raw []byte
+			if err := rows.Scan(&raw); err != nil {
+				return nil, err
+			}
+			payload, err := decodeSnappyJSON(raw)
+			if err != nil {
+				continue
+			}
+			payloads = append(payloads, payload)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	for _, payload := range payloads {
+		if strings.TrimSpace(mapString(payload, "token")) != "" {
+			rootPayloads = append(rootPayloads, payload)
 			continue
 		}
-		payloads = append(payloads, payload)
+		if strings.TrimSpace(mapString(payload, "id")) != "" {
+			workspacePayloads = append(workspacePayloads, payload)
+			continue
+		}
+		rootPayloads = append(rootPayloads, payload)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	merged := selectSessionPayload(payloads, nil)
+	merged := selectSessionPayload(rootPayloads, workspacePayloads)
 	if len(merged) == 0 {
 		return nil, errors.New("no Firefox local-storage session state found")
 	}

@@ -835,6 +835,40 @@ func TestDirectMessageUploadServiceDoesNotSubstringMatchExplicitEmail(t *testing
 	}
 }
 
+func TestDirectMessageUploadServiceRejectsAmbiguousExactEmailMatches(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	service := files.DirectMessageUploadService{
+		Repository: directUploadRepositoryUsers{users: []discovery.User{
+			{ID: "u_1", Email: "ann@example.com", Name: "Ann One", WorkspaceID: "ws_1"},
+			{ID: "u_2", Email: "ann@example.com", Name: "Ann Two", WorkspaceID: "ws_2"},
+		}},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_1",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	_, _, err := service.Upload(context.Background(), files.DirectMessageUploadRequest{
+		FilePath: filePath,
+		Text:     "sharing the file",
+		Email:    "ann@example.com",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want ambiguous exact-email rejection")
+	}
+	appErr := assertUploadError(t, err)
+	if appErr.Code != coreerrors.CodeTargetAmbiguous {
+		t.Fatalf("code = %q, want %q", appErr.Code, coreerrors.CodeTargetAmbiguous)
+	}
+}
+
 func TestDirectMessageUploadServiceRequiresMatchingWorkspaceBeforeUploadStages(t *testing.T) {
 	t.Parallel()
 

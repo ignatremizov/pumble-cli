@@ -6,11 +6,15 @@ import (
 	"net/url"
 	"strings"
 
+	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
 // AddReaction adds one reaction to one explicit message reference.
 func (client *Client) AddReaction(ctx context.Context, messageRef targeting.MessageReference, emoji string) error {
+	if strings.TrimSpace(messageRef.ChannelID) == "" && strings.TrimSpace(messageRef.ChannelName) == "" {
+		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reaction target is missing channel context")
+	}
 	body := map[string]any{
 		"messageId": strings.TrimSpace(messageRef.MessageID),
 		"reaction":  strings.TrimSpace(emoji),
@@ -29,6 +33,9 @@ func (client *Client) AddReaction(ctx context.Context, messageRef targeting.Mess
 
 // RemoveReaction removes one reaction from one explicit message reference.
 func (client *Client) RemoveReaction(ctx context.Context, messageRef targeting.MessageReference, emoji string) error {
+	if strings.TrimSpace(messageRef.ChannelID) == "" && strings.TrimSpace(messageRef.ChannelName) == "" {
+		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reaction target is missing channel context")
+	}
 	query := url.Values{}
 	query.Set("messageId", strings.TrimSpace(messageRef.MessageID))
 	query.Set("reaction", strings.TrimSpace(emoji))

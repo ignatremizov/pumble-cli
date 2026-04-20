@@ -674,6 +674,8 @@ func inferExplicitHelpCommandID(root *cobra.Command, args []string) (string, boo
 
 func inferHelpFlagCommandID(root *cobra.Command, args []string) (string, bool) {
 	current := root
+	active := false
+	activeCommandID := ""
 	for index := 0; index < len(args); index++ {
 		arg := args[index]
 		if arg == "--" {
@@ -685,14 +687,16 @@ func inferHelpFlagCommandID(root *cobra.Command, args []string) (string, bool) {
 				continue
 			}
 			if flagName == "help" || flagName == "h" {
-				if hasInlineValue && !helpFlagEnabled(arg, hasInlineValue) {
-					return "", false
-				}
+				enabled := helpFlagEnabled(arg, hasInlineValue)
 				if current != nil && current.Name() == "help" {
 					_, targetCommandID := inferRequestedCommand(root, helpTargetArgs(root, args))
-					return targetCommandID, true
+					active = enabled
+					activeCommandID = targetCommandID
+				} else {
+					active = enabled
+					activeCommandID = commandIDForCommand(root, current)
 				}
-				return commandIDForCommand(root, current), true
+				continue
 			}
 			if known, consumesValue := classifyFlagForCommand(current, arg); known && consumesValue && index+1 < len(args) {
 				index++
@@ -703,7 +707,10 @@ func inferHelpFlagCommandID(root *cobra.Command, args []string) (string, bool) {
 			current = next
 		}
 	}
-	return "", false
+	if !active {
+		return "", false
+	}
+	return activeCommandID, true
 }
 
 func helpCommandID(targetCommandID string) string {
@@ -927,6 +934,8 @@ func hasAPIKeyIntent(root *cobra.Command, args []string) bool {
 
 func boolFlagIntent(root *cobra.Command, args []string, name string) (bool, bool) {
 	current := root
+	present := false
+	value := false
 	for index := 0; index < len(args); index++ {
 		arg := args[index]
 		if arg == "--" {
@@ -940,14 +949,20 @@ func boolFlagIntent(root *cobra.Command, args []string, name string) (bool, bool
 			flag := lookupFlag(current, flagName)
 			if flagName == name && flag != nil {
 				if hasInlineValue {
-					value := strings.TrimSpace(strings.TrimPrefix(arg, "--"+flagName+"="))
-					parsed, err := strconv.ParseBool(value)
+					rawValue := strings.TrimSpace(strings.TrimPrefix(arg, "--"+flagName+"="))
+					parsed, err := strconv.ParseBool(rawValue)
 					if err == nil {
-						return true, parsed
+						present = true
+						value = parsed
+						continue
 					}
-					return true, true
+					present = true
+					value = true
+					continue
 				}
-				return true, true
+				present = true
+				value = true
+				continue
 			}
 			if known, consumesValue := classifyFlagForCommand(current, arg); consumesValue && known && index+1 < len(args) {
 				index++
@@ -959,7 +974,7 @@ func boolFlagIntent(root *cobra.Command, args []string, name string) (bool, bool
 			current = next
 		}
 	}
-	return false, false
+	return present, value
 }
 
 func stringFlagIntent(root *cobra.Command, args []string, name string) bool {
