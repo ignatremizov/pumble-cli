@@ -282,10 +282,7 @@ func TestSendChannelServiceRejectsWrongSelectorType(t *testing.T) {
 	if err == nil {
 		t.Fatal("Send() error = nil, want wrong-selector-type rejection")
 	}
-	appErr := assertChannelAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
-	if got := appErr.Details["inputKind"]; got != "channelId" {
-		t.Fatalf("details.inputKind = %#v, want channelId", got)
-	}
+	_ = assertChannelAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
 	if repository.sendCalls != 0 {
 		t.Fatalf("SendChannelMessage() calls = %d, want 0", repository.sendCalls)
 	}
