@@ -115,12 +115,13 @@ func shapeConversation(payload conversationPayload, participantIDs []string, use
 		Kind:           kind,
 		ConversationID: payload.ID,
 		WorkspaceID:    strings.TrimSpace(payload.WorkspaceID),
-		ParticipantIDs: append([]string(nil), participantIDs...),
 		IsArchived:     payload.IsArchived,
 	}
 	if kind == discovery.ConversationKindChannel {
 		conversation.ChannelID = payload.ID
 		conversation.ChannelName = payload.Name
+	} else {
+		conversation.ParticipantIDs = append([]string(nil), participantIDs...)
 	}
 
 	if kind == discovery.ConversationKindDM || kind == discovery.ConversationKindDMGroup {

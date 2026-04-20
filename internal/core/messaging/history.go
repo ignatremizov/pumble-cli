@@ -159,7 +159,7 @@ func (service HistoryService) History(ctx context.Context, request HistoryReques
 
 	channel, err := service.Repository.GetChannel(ctx, request.Channel.ChannelID, request.Channel.ChannelName)
 	if err != nil {
-		return HistoryResult{}, err
+		return HistoryResult{}, mapExactChannelLookupError(err, request.Channel)
 	}
 	if err := ensureChannelSelectorMatchesExact(request.Channel, channel, "history/search require a resolved channel"); err != nil {
 		return HistoryResult{}, err
@@ -198,6 +198,39 @@ func (service HistoryService) History(ctx context.Context, request HistoryReques
 		Messages:        messages,
 		VisibilityScope: discoveryVisibleScope,
 	}, nil
+}
+
+func mapExactChannelLookupError(err error, selector ChannelSelector) error {
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) || appErr == nil {
+		return err
+	}
+	if appErr.Code != coreerrors.CodeRemoteFailure {
+		return err
+	}
+
+	status := 0
+	switch typed := appErr.Details["status"].(type) {
+	case int:
+		status = typed
+	case float64:
+		status = int(typed)
+	}
+	if status != 404 {
+		return err
+	}
+
+	details := map[string]any{}
+	if channelID := strings.TrimSpace(selector.ChannelID); channelID != "" {
+		details["channelId"] = channelID
+	}
+	if channelName := strings.TrimSpace(selector.ChannelName); channelName != "" {
+		details["channel"] = channelName
+	}
+	return coreerrors.WithDetails(
+		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "history/search require a resolved channel"),
+		details,
+	)
 }
 
 func (service HistoryService) authorDisplayIndex(ctx context.Context) (map[string]string, error) {

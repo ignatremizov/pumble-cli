@@ -98,14 +98,18 @@ func (client UploadClient) GetUploadToken(ctx context.Context, source files.Sess
 
 // UploadBytes streams one local file to the file host using the short-lived upload token.
 func (client UploadClient) UploadBytes(ctx context.Context, uploadToken string, input files.LocalInput) (files.UploadedBinary, error) {
-	file, err := os.Open(input.Path)
+	fd, err := syscall.Open(input.Path, syscall.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return files.UploadedBinary{}, coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to reopen upload file", err)
 	}
+	file := os.NewFile(uintptr(fd), input.Path)
 	defer func() { _ = file.Close() }()
 	fileInfo, err := file.Stat()
 	if err != nil {
 		return files.UploadedBinary{}, coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to inspect reopened upload file", err)
+	}
+	if !fileInfo.Mode().IsRegular() {
+		return files.UploadedBinary{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "upload file must remain a regular file")
 	}
 	device, inode := filesFileIdentity(fileInfo)
 	if input.Device != 0 && input.Inode != 0 && (device != input.Device || inode != input.Inode) {

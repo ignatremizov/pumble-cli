@@ -222,7 +222,7 @@ func TestSendChannelServiceRejectsAmbiguousTarget(t *testing.T) {
 	}
 }
 
-func TestSendChannelServiceAllowsMissingMessageIDFromRemoteResponse(t *testing.T) {
+func TestSendChannelServiceRejectsMissingMessageIDFromRemoteResponse(t *testing.T) {
 	t.Parallel()
 
 	repository := &stubChannelSendRepository{
@@ -233,16 +233,14 @@ func TestSendChannelServiceAllowsMissingMessageIDFromRemoteResponse(t *testing.T
 	}
 	service := messaging.SendChannelService{Repository: repository}
 
-	result, err := service.Send(context.Background(), messaging.SendChannelRequest{
+	_, err := service.Send(context.Background(), messaging.SendChannelRequest{
 		Channel: messaging.ChannelSelector{ChannelID: "c_123"},
 		Text:    "hello",
 	})
-	if err != nil {
-		t.Fatalf("Send() error = %v, want nil", err)
+	if err == nil {
+		t.Fatal("Send() error = nil, want remote failure")
 	}
-	if result.Message != nil {
-		t.Fatalf("message = %#v, want nil when upstream omits message ID", result.Message)
-	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageRemote)
 }
 
 func TestSendChannelPreviewRenderHumanMentionsNoMutation(t *testing.T) {

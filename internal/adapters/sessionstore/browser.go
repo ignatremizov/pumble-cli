@@ -170,7 +170,7 @@ func resolveChromiumProfile(cookieDB string) (files.SessionSource, error) {
 		AuthToken:       authToken,
 		CookieHeader:    strings.TrimSpace(cookieHeader),
 		Cookies:         cookies,
-		WorkspaceID:     firstNonEmpty(mapString(state, "id"), mapString(claims, "workspace")),
+		WorkspaceID:     firstNonEmpty(mapString(claims, "workspace"), mapString(state, "id")),
 		WorkspaceUserID: firstNonEmpty(mapString(claims, "workspaceUser"), mapString(state, "workspaceUserId")),
 	}, "chromium browser profile did not contain auth token or cookies", stateErr, cookieErr)
 }

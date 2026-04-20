@@ -111,7 +111,7 @@ func (service DownloadService) Download(ctx context.Context, request DownloadReq
 		return DownloadResult{}, nil, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "file downloader is required")
 	}
 
-	messageRef, selector, err := resolveMessageDownloadReference(ctx, service.Repository, request.MessageID, request.ChannelID, request.ChannelName)
+	messageRef, selector, workspaceID, err := resolveMessageDownloadReference(ctx, service.Repository, request.MessageID, request.ChannelID, request.ChannelName)
 	if err != nil {
 		return DownloadResult{}, nil, err
 	}
@@ -148,7 +148,7 @@ func (service DownloadService) Download(ctx context.Context, request DownloadReq
 	if err != nil {
 		return DownloadResult{}, nil, err
 	}
-	sessionSource, err := service.SessionResolver.ResolveDownloadSourceForURL(ctx, fileRef.Path)
+	sessionSource, err := service.SessionResolver.ResolveDownloadSourceForURLAndWorkspace(ctx, fileRef.Path, workspaceID)
 	if err != nil {
 		return DownloadResult{}, nil, err
 	}
@@ -211,31 +211,31 @@ func (selector channelSelector) validate() error {
 	}
 }
 
-func resolveMessageDownloadReference(ctx context.Context, repository DownloadRepository, messageID string, channelID string, channelName string) (targeting.MessageReference, channelSelector, error) {
+func resolveMessageDownloadReference(ctx context.Context, repository DownloadRepository, messageID string, channelID string, channelName string) (targeting.MessageReference, channelSelector, string, error) {
 	selector := channelSelector{ChannelID: channelID, ChannelName: channelName}
 	if err := selector.validate(); err != nil {
-		return targeting.MessageReference{}, channelSelector{}, err
+		return targeting.MessageReference{}, channelSelector{}, "", err
 	}
 	if repository == nil {
-		return targeting.MessageReference{}, channelSelector{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "download repository is required")
+		return targeting.MessageReference{}, channelSelector{}, "", coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "download repository is required")
 	}
 
 	trimmedMessageID := strings.TrimSpace(messageID)
 	if trimmedMessageID == "" {
-		return targeting.MessageReference{}, channelSelector{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "file download requires an explicit channel message reference")
+		return targeting.MessageReference{}, channelSelector{}, "", coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "file download requires an explicit channel message reference")
 	}
 
 	channel, err := repository.GetChannel(ctx, selector.ChannelID, selector.ChannelName)
 	if err != nil {
-		return targeting.MessageReference{}, channelSelector{}, err
+		return targeting.MessageReference{}, channelSelector{}, "", err
 	}
 	if err := ensureResolvedDownloadChannel(selector, channel); err != nil {
-		return targeting.MessageReference{}, channelSelector{}, err
+		return targeting.MessageReference{}, channelSelector{}, "", err
 	}
 	resolvedChannelID, resolvedChannelName := channel.CanonicalChannelSelector()
 	resolution := targeting.Parser{}.ParseMessageReference(trimmedMessageID, resolvedChannelID, resolvedChannelName)
 	if resolution.Status != targeting.StatusResolved || resolution.MessageRef == nil {
-		return targeting.MessageReference{}, channelSelector{}, coreerrors.WithDetails(
+		return targeting.MessageReference{}, channelSelector{}, "", coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "file download requires an explicit channel message reference"),
 			map[string]any{
 				"messageId": trimmedMessageID,
@@ -244,7 +244,7 @@ func resolveMessageDownloadReference(ctx context.Context, repository DownloadRep
 			},
 		)
 	}
-	return *resolution.MessageRef, channelSelector{ChannelID: resolvedChannelID, ChannelName: resolvedChannelName}, nil
+	return *resolution.MessageRef, channelSelector{ChannelID: resolvedChannelID, ChannelName: resolvedChannelName}, strings.TrimSpace(channel.WorkspaceID), nil
 }
 
 func ensureResolvedDownloadChannel(selector channelSelector, channel discovery.Conversation) error {

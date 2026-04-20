@@ -2,7 +2,6 @@ package messaging_test
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/ignat/pumble-cli/internal/core/discovery"
@@ -53,6 +52,7 @@ func TestDirectMessageGroupServicePreviewValidatesAndDoesNotSend(t *testing.T) {
 		Emails:  []string{" ANN@example.com ", "ben@example.com"},
 		Text:    "team sync in 10",
 		Preview: true,
+		Actor:   targeting.ParticipantRef{UserID: "u_self", Email: "self@example.com"},
 	})
 	if err != nil {
 		t.Fatalf("Send() error = %v", err)
@@ -88,6 +88,7 @@ func TestDirectMessageGroupServiceLiveSendUsesHomogeneousUserIDInputs(t *testing
 	result, err := service.Send(context.Background(), messaging.DirectMessageGroupRequest{
 		UserIDs: []string{"u_1", "u_2"},
 		Text:    "hello group",
+		Actor:   targeting.ParticipantRef{UserID: "u_self"},
 	})
 	if err != nil {
 		t.Fatalf("Send() error = %v", err)
@@ -188,6 +189,7 @@ func TestDirectMessageGroupServiceAcceptsOpaqueUserIDs(t *testing.T) {
 	result, err := service.Send(context.Background(), messaging.DirectMessageGroupRequest{
 		UserIDs: []string{"user_owner", "user_bot"},
 		Text:    "hello",
+		Actor:   targeting.ParticipantRef{UserID: "u_self"},
 	})
 	if err != nil {
 		t.Fatalf("Send() error = %v", err)
@@ -230,7 +232,7 @@ func TestDirectMessageGroupServiceRejectsBlankRecipients(t *testing.T) {
 	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageConfig)
 }
 
-func TestDirectMessageGroupServiceFailsClosedForEmailSelfProtectionWhenUserLookupFails(t *testing.T) {
+func TestDirectMessageGroupServiceAllowsEmailSelfProtectionWhenActorEmailIsKnownAndUserLookupFails(t *testing.T) {
 	t.Parallel()
 
 	service := messaging.DirectMessageGroupService{
@@ -239,16 +241,16 @@ func TestDirectMessageGroupServiceFailsClosedForEmailSelfProtectionWhenUserLooku
 		},
 	}
 
-	_, err := service.Send(context.Background(), messaging.DirectMessageGroupRequest{
+	result, err := service.Send(context.Background(), messaging.DirectMessageGroupRequest{
 		Emails: []string{"self@example.com", "other@example.com"},
 		Text:   "hello",
-		Actor:  targeting.ParticipantRef{UserID: "u_self"},
+		Actor:  targeting.ParticipantRef{UserID: "u_self", Email: "caller@example.com"},
 	})
-	if err == nil {
-		t.Fatal("Send() error = nil, want user lookup failure to stop email self-protection path")
+	if err != nil {
+		t.Fatalf("Send() error = %v", err)
 	}
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("err = %v, want %v", err, context.DeadlineExceeded)
+	if result.Target.Participants[0].Email != "self@example.com" {
+		t.Fatalf("participants = %#v, want email recipients preserved", result.Target.Participants)
 	}
 }
 

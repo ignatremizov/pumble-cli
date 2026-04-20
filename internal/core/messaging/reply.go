@@ -159,12 +159,23 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 		)
 	}
 	if replyMessageID != "" {
+		expectedThreadRootID := firstNonEmpty(messageRef.ThreadRootMessageID, messageRef.MessageID)
 		threadRootID := firstNonEmpty(
-			mapString(targetMessage.ThreadReplyInfo, "threadRootId"),
-			mapString(targetMessage.ThreadReplyInfo, "threadRootMessageId"),
-			messageRef.ThreadRootMessageID,
-			messageRef.MessageID,
+			mapString(replyMessage.ThreadReplyInfo, "threadRootId"),
+			mapString(replyMessage.ThreadReplyInfo, "threadRootMessageId"),
 		)
+		if threadRootID == "" {
+			return ReplyResult{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "reply send response omitted thread root metadata"),
+				map[string]any{"messageId": replyMessageID, "threadRootMessageId": expectedThreadRootID},
+			)
+		}
+		if threadRootID != expectedThreadRootID {
+			return ReplyResult{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "reply send response referenced a different thread root"),
+				map[string]any{"messageId": replyMessageID, "threadRootMessageId": expectedThreadRootID, "fetchedThreadRootMessageId": threadRootID},
+			)
+		}
 		result.Reply = &targeting.MessageReference{
 			MessageID:           replyMessageID,
 			ConversationKind:    "thread_reply",

@@ -69,7 +69,7 @@ func (service SearchService) Search(ctx context.Context, request SearchRequest) 
 
 	channel, err := service.Repository.GetChannel(ctx, request.Channel.ChannelID, request.Channel.ChannelName)
 	if err != nil {
-		return SearchResult{}, err
+		return SearchResult{}, mapExactChannelLookupError(err, request.Channel)
 	}
 	if err := ensureChannelSelectorMatchesExact(request.Channel, channel, "history/search require a resolved channel"); err != nil {
 		return SearchResult{}, err
@@ -95,6 +95,9 @@ func (service SearchService) Search(ctx context.Context, request SearchRequest) 
 	}
 	messages := make([]InspectedMessage, 0, len(rawMessages))
 	for _, rawMessage := range rawMessages {
+		if strings.TrimSpace(rawMessage.ID) == "" {
+			return SearchResult{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message is missing a message ID")
+		}
 		if err := EnsureMessageBelongsToChannel(rawMessage.ChannelID, channel.ChannelID, rawMessage.ID); err != nil {
 			return SearchResult{}, err
 		}

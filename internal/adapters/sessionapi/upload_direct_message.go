@@ -102,7 +102,10 @@ func (uploader DirectMessageUploader) SendDirectMessageUploaded(
 		return targeting.MessageReference{}, err
 	}
 	var response struct {
-		ID string `json:"id"`
+		ID          string           `json:"id"`
+		Files       []map[string]any `json:"files"`
+		Attachments []map[string]any `json:"attachments"`
+		Destination map[string]any   `json:"destination"`
 	}
 	if err := uploader.doJSON(sendRequest, &response); err != nil {
 		return targeting.MessageReference{}, err
@@ -110,9 +113,57 @@ func (uploader DirectMessageUploader) SendDirectMessageUploaded(
 	if strings.TrimSpace(response.ID) == "" {
 		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "direct-message upload send response omitted message id")
 	}
+	if !messageIncludesUploadedAttachment(response.Files, response.Attachments, file.FileID) {
+		return targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "direct-message upload send response did not include the uploaded file"),
+			map[string]any{"messageId": strings.TrimSpace(response.ID), "fileId": file.FileID},
+		)
+	}
+	if !destinationIncludesUser(response.Destination, userID) {
+		return targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "direct-message upload send response did not target the selected user"),
+			map[string]any{"messageId": strings.TrimSpace(response.ID), "userId": userID},
+		)
+	}
 
 	return targeting.MessageReference{
 		MessageID:        strings.TrimSpace(response.ID),
 		ConversationKind: "dm",
 	}, nil
+}
+
+func messageIncludesUploadedAttachment(filesPayload []map[string]any, attachments []map[string]any, fileID string) bool {
+	fileID = strings.TrimSpace(fileID)
+	if fileID == "" {
+		return false
+	}
+	for _, file := range filesPayload {
+		if strings.TrimSpace(mapStringValue(file, "id")) == fileID {
+			return true
+		}
+	}
+	for _, attachment := range attachments {
+		if strings.TrimSpace(mapStringValue(attachment, "id")) == fileID {
+			return true
+		}
+	}
+	return false
+}
+
+func destinationIncludesUser(destination map[string]any, userID string) bool {
+	userID = strings.TrimSpace(userID)
+	if userID == "" || destination == nil {
+		return false
+	}
+	rawUsers, ok := destination["users"].([]any)
+	if !ok {
+		return false
+	}
+	for _, rawUser := range rawUsers {
+		value, _ := rawUser.(string)
+		if strings.TrimSpace(value) == userID {
+			return true
+		}
+	}
+	return false
 }

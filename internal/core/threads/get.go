@@ -125,9 +125,9 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 
 	channel, err := service.Repository.GetChannel(ctx, request.Channel.ChannelID, request.Channel.ChannelName)
 	if err != nil {
-		return View{}, err
+		return View{}, mapThreadChannelLookupError(err, request.Channel, messageID)
 	}
-	if err := ensureThreadChannelMatchesSelector(request.Channel, channel); err != nil {
+	if err := ensureThreadChannelMatchesSelector(request.Channel, channel, messageID); err != nil {
 		return View{}, err
 	}
 	resolvedSelector, err := resolveChannelSelector(channel)
@@ -155,12 +155,6 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 		return View{}, err
 	}
 	if strings.TrimSpace(firstNonEmpty(mapString(root.ThreadReplyInfo, "threadRootId"), mapString(root.ThreadReplyInfo, "threadRootMessageId"))) != "" {
-		return View{}, coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "thread inspection requires a thread root message"),
-			map[string]any{"messageId": messageID},
-		)
-	}
-	if len(root.ThreadRootInfo) == 0 && root.ReplyCount == nil {
 		return View{}, coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "thread inspection requires a thread root message"),
 			map[string]any{"messageId": messageID},
@@ -279,21 +273,52 @@ func resolveChannelSelector(channel discovery.Conversation) (messaging.ChannelSe
 	)
 }
 
-func ensureThreadChannelMatchesSelector(selector messaging.ChannelSelector, channel discovery.Conversation) error {
+func ensureThreadChannelMatchesSelector(selector messaging.ChannelSelector, channel discovery.Conversation, messageID string) error {
 	switch {
 	case strings.TrimSpace(selector.ChannelID) != "" && strings.TrimSpace(channel.ChannelID) != strings.TrimSpace(selector.ChannelID):
 		return coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "thread inspection requires an explicit channel message reference"),
-			map[string]any{"channelId": strings.TrimSpace(selector.ChannelID), "messageId": ""},
+			map[string]any{"channelId": strings.TrimSpace(selector.ChannelID), "messageId": strings.TrimSpace(messageID)},
 		)
 	case strings.TrimSpace(selector.ChannelName) != "" && strings.TrimSpace(channel.ChannelName) != strings.TrimSpace(selector.ChannelName):
 		return coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "thread inspection requires an explicit channel message reference"),
-			map[string]any{"channel": strings.TrimSpace(selector.ChannelName), "messageId": ""},
+			map[string]any{"channel": strings.TrimSpace(selector.ChannelName), "messageId": strings.TrimSpace(messageID)},
 		)
 	default:
 		return nil
 	}
+}
+
+func mapThreadChannelLookupError(err error, selector messaging.ChannelSelector, messageID string) error {
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) || appErr == nil {
+		return err
+	}
+	if appErr.Code != coreerrors.CodeRemoteFailure {
+		return err
+	}
+	status := 0
+	switch typed := appErr.Details["status"].(type) {
+	case int:
+		status = typed
+	case float64:
+		status = int(typed)
+	}
+	if status != 404 {
+		return err
+	}
+	details := map[string]any{"messageId": strings.TrimSpace(messageID)}
+	if channelID := strings.TrimSpace(selector.ChannelID); channelID != "" {
+		details["channelId"] = channelID
+	}
+	if channelName := strings.TrimSpace(selector.ChannelName); channelName != "" {
+		details["channel"] = channelName
+	}
+	return coreerrors.WithDetails(
+		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "thread inspection requires an explicit channel message reference"),
+		details,
+	)
 }
 
 func firstNonEmpty(values ...string) string {

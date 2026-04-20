@@ -98,7 +98,7 @@ func TestReplyServiceLiveSendReturnsCreatedReplyReference(t *testing.T) {
 	t.Parallel()
 
 	repository := &stubReplyRepository{
-		sendResult: messaging.SourceMessage{ID: "m_reply", ChannelID: "c_123"},
+		sendResult: messaging.SourceMessage{ID: "m_reply", ChannelID: "c_123", ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
 	}
 	service := messaging.ReplyService{Repository: repository}
 
@@ -137,7 +137,7 @@ func TestReplyServiceLiveSendPreservesExistingThreadRootWhenTargetIsReply(t *tes
 	t.Parallel()
 
 	repository := &stubReplyRepository{
-		sendResult:  messaging.SourceMessage{ID: "m_reply", ChannelID: "c_123"},
+		sendResult:  messaging.SourceMessage{ID: "m_reply", ChannelID: "c_123", ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
 		fetchResult: messaging.SourceMessage{ID: "m_child", ChannelID: "c_123", ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
 	}
 	service := messaging.ReplyService{Repository: repository}

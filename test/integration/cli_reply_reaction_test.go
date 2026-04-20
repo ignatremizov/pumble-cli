@@ -26,7 +26,7 @@ func TestCLIMessageReplyReturnsConcreteCommandIdentifier(t *testing.T) {
 			return
 		case "/fetchMessage":
 			fetchMessageQuery = r.URL.RawQuery
-			_, _ = w.Write([]byte(`{"id":"m_root","channelId":"c_123","text":"root"}`))
+			_, _ = w.Write([]byte(`{"id":"m_root","channelId":"c_123","text":"root","threadRootInfo":{"repliesCount":0}}`))
 			return
 		case "/sendReply":
 		default:
@@ -35,7 +35,7 @@ func TestCLIMessageReplyReturnsConcreteCommandIdentifier(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&replyBody); err != nil {
 			t.Fatalf("Decode(sendReply body) error = %v", err)
 		}
-		_, _ = w.Write([]byte(`{"id":"m_reply","channelId":"c_123"}`))
+		_, _ = w.Write([]byte(`{"id":"m_reply","channelId":"c_123","threadReplyInfo":{"threadRootId":"m_root"}}`))
 	}))
 	defer server.Close()
 

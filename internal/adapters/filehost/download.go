@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -120,6 +121,9 @@ func (downloader Downloader) Download(ctx context.Context, fileURL string, sessi
 			map[string]any{"status": response.StatusCode, "body": string(body)},
 		)
 	}
+	if err := validateDownloadResponse(response); err != nil {
+		return err
+	}
 
 	if _, err := io.Copy(reservation, response.Body); err != nil {
 		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to save downloaded file", err)
@@ -138,6 +142,28 @@ func (downloader Downloader) Download(ctx context.Context, fileURL string, sessi
 	}
 	success = true
 	return nil
+}
+
+func validateDownloadResponse(response *http.Response) error {
+	contentType := strings.ToLower(strings.TrimSpace(response.Header.Get("Content-Type")))
+	contentDisposition := strings.TrimSpace(response.Header.Get("Content-Disposition"))
+	if contentDisposition != "" {
+		if _, params, err := mime.ParseMediaType(contentDisposition); err == nil && strings.TrimSpace(params["filename"]) != "" {
+			return nil
+		}
+	}
+	switch {
+	case strings.Contains(contentType, "json"),
+		strings.Contains(contentType, "javascript"),
+		strings.Contains(contentType, "html"),
+		strings.Contains(contentType, "xml"):
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "file-host response was not a downloadable file"),
+			map[string]any{"contentType": contentType},
+		)
+	default:
+		return nil
+	}
 }
 
 func (downloader Downloader) validateDownloadURL(rawURL string) error {

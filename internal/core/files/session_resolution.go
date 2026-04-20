@@ -48,14 +48,31 @@ type SessionResolutionService struct {
 func (service SessionResolutionService) ResolveDownloadSource(ctx context.Context) (SessionSource, error) {
 	return service.resolve(ctx, func(source SessionSource) bool {
 		return strings.TrimSpace(source.CookieHeader) != "" || len(source.Cookies) > 0
-	}, downloadSessionSourceScore, "compatible local session for file download is required")
+	}, func(source SessionSource) int {
+		return downloadSessionSourceScore(source, "")
+	}, "compatible local session for file download is required")
 }
 
 // ResolveDownloadSourceForURL resolves one source with a usable cookie header for the requested file-host URL.
 func (service SessionResolutionService) ResolveDownloadSourceForURL(ctx context.Context, rawURL string) (SessionSource, error) {
+	return service.ResolveDownloadSourceForURLAndWorkspace(ctx, rawURL, "")
+}
+
+// ResolveDownloadSourceForURLAndWorkspace resolves one source with a usable cookie header for the requested
+// file-host URL, preferring sources already aligned to the selected workspace when known.
+func (service SessionResolutionService) ResolveDownloadSourceForURLAndWorkspace(ctx context.Context, rawURL, workspaceID string) (SessionSource, error) {
+	workspaceID = strings.TrimSpace(workspaceID)
 	return service.resolve(ctx, func(source SessionSource) bool {
-		return source.HasDownloadAuthForURL(rawURL)
-	}, downloadSessionSourceScore, "compatible local session for file download is required")
+		if !source.HasDownloadAuthForURL(rawURL) {
+			return false
+		}
+		if workspaceID == "" {
+			return true
+		}
+		return strings.TrimSpace(source.WorkspaceID) == "" || strings.TrimSpace(source.WorkspaceID) == workspaceID
+	}, func(source SessionSource) int {
+		return downloadSessionSourceScore(source, workspaceID)
+	}, "compatible local session for file download is required")
 }
 
 // ResolveUploadSource resolves one source with a usable auth token and workspace metadata.
@@ -160,8 +177,8 @@ func uploadSessionSourceScore(source SessionSource, workspaceID string) int {
 	return score
 }
 
-func downloadSessionSourceScore(source SessionSource) int {
-	score := uploadSessionSourceScore(source, "")
+func downloadSessionSourceScore(source SessionSource, workspaceID string) int {
+	score := uploadSessionSourceScore(source, workspaceID)
 	if source.hasAnyDownloadAuthCookie() {
 		score += 3
 	}

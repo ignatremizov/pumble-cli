@@ -261,6 +261,7 @@ func (service DirectMessageService) resolveRecipient(ctx context.Context, select
 					},
 				)
 			}
+			resolution.InputKind = "target"
 			return service.revalidateAliasResolvedRecipient(ctx, input, resolution)
 		case targeting.StatusAmbiguous:
 			return targeting.ResolutionResult{}, coreerrors.WithDetails(

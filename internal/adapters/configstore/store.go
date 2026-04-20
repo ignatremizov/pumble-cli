@@ -79,10 +79,7 @@ func (store *Store) SaveProfile(_ context.Context, profile auth.Profile) error {
 	}
 	if _, err := os.Stat(store.ProfilePath()); err == nil {
 		var existing auth.Profile
-		if err := readJSONFile(store.ProfilePath(), &existing); err != nil {
-			return err
-		}
-		if !existing.CreatedAt.IsZero() {
+		if err := readJSONFile(store.ProfilePath(), &existing); err == nil && !existing.CreatedAt.IsZero() {
 			profile.CreatedAt = existing.CreatedAt.UTC()
 		}
 	} else if !os.IsNotExist(err) {
@@ -463,6 +460,17 @@ func writeJSONFileAtomically(path string, data []byte, mode os.FileMode) error {
 	}
 	if err := os.Rename(tempPath, path); err != nil {
 		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageLocalFS, "failed to install config file", err)
+	}
+	dirHandle, err := os.Open(dir)
+	if err != nil {
+		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageLocalFS, "failed to open config directory for sync", err)
+	}
+	if err := dirHandle.Sync(); err != nil {
+		_ = dirHandle.Close()
+		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageLocalFS, "failed to sync config directory", err)
+	}
+	if err := dirHandle.Close(); err != nil {
+		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageLocalFS, "failed to close config directory", err)
 	}
 	success = true
 	return nil

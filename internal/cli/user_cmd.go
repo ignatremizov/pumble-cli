@@ -58,35 +58,38 @@ func newUserLookupCommand(commandContext *CommandContext) *cobra.Command {
 			if trimmedQuery == "" {
 				return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "user lookup query is required")
 			}
+			originalQuery := trimmedQuery
 			aliasResolver, err := newAliasCommandService(commandContext)
 			if err != nil {
 				return err
 			}
-			if resolution, err := aliasResolver.ResolveTargetInput(commandContext.Context, trimmedQuery); err == nil {
-				switch resolution.Status {
-				case targeting.StatusResolved:
-					if resolution.Selected.Kind != targeting.TargetUser {
-						return coreerrors.WithDetails(
-							coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "user lookup query must resolve to a user"),
-							map[string]any{"query": trimmedQuery, "kind": string(resolution.Selected.Kind)},
-						)
-					}
-					if selectedUserID := strings.TrimSpace(resolution.Selected.UserID); selectedUserID != "" {
-						trimmedQuery = selectedUserID
-					} else if selectedEmail := strings.TrimSpace(resolution.Selected.Email); selectedEmail != "" {
-						trimmedQuery = selectedEmail
-					}
-				case targeting.StatusAmbiguous:
+			resolution, err := aliasResolver.ResolveTargetInput(commandContext.Context, trimmedQuery)
+			if err != nil {
+				return err
+			}
+			switch resolution.Status {
+			case targeting.StatusResolved:
+				if resolution.Selected.Kind != targeting.TargetUser {
 					return coreerrors.WithDetails(
-						coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "user lookup query matched multiple aliases"),
-						map[string]any{"query": trimmedQuery, "matches": resolution.Matches},
-					)
-				case targeting.StatusInvalid:
-					return coreerrors.WithDetails(
-						coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "user lookup query is invalid"),
-						map[string]any{"query": trimmedQuery},
+						coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "user lookup query must resolve to a user"),
+						map[string]any{"query": trimmedQuery, "kind": string(resolution.Selected.Kind)},
 					)
 				}
+				if selectedUserID := strings.TrimSpace(resolution.Selected.UserID); selectedUserID != "" {
+					trimmedQuery = selectedUserID
+				} else if selectedEmail := strings.TrimSpace(resolution.Selected.Email); selectedEmail != "" {
+					trimmedQuery = selectedEmail
+				}
+			case targeting.StatusAmbiguous:
+				return coreerrors.WithDetails(
+					coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "user lookup query matched multiple aliases"),
+					map[string]any{"query": trimmedQuery, "matches": resolution.Matches},
+				)
+			case targeting.StatusInvalid:
+				return coreerrors.WithDetails(
+					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "user lookup query is invalid"),
+					map[string]any{"query": trimmedQuery},
+				)
 			}
 
 			client, credentials, err := newAddonClient(commandContext)
@@ -99,6 +102,7 @@ func newUserLookupCommand(commandContext *CommandContext) *cobra.Command {
 			if err != nil {
 				return commandFailure(err, output.ModeInspect, output.CredentialSourceValue(string(credentials.Source.Kind)))
 			}
+			result.Query = originalQuery
 
 			return renderCommandResult(commandContext, "user lookup", output.ModeInspect, string(credentials.Source.Kind), result)
 		},

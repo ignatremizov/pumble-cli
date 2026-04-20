@@ -139,26 +139,30 @@ func (service SendChannelService) Send(ctx context.Context, request SendChannelR
 	}
 
 	messageID := strings.TrimSpace(sentMessage.ID)
-	if messageID != "" {
-		sentChannelID := strings.TrimSpace(sentMessage.ChannelID)
-		if sentChannelID == "" {
-			return SendChannelResult{}, coreerrors.WithDetails(
-				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "sent message is missing channel context"),
-				map[string]any{"channelId": target.ChannelID, "messageId": messageID},
-			)
-		}
-		if sentChannelID != target.ChannelID {
-			return SendChannelResult{}, coreerrors.WithDetails(
-				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "sent message belongs to a different channel than the selected channel"),
-				map[string]any{"channelId": target.ChannelID, "fetchedChannelId": sentChannelID, "messageId": messageID},
-			)
-		}
-		result.Message = &targeting.MessageReference{
-			MessageID:        messageID,
-			ConversationKind: "channel",
-			ChannelID:        firstNonEmpty(sentChannelID, target.ChannelID),
-			ChannelName:      target.ChannelName,
-		}
+	if messageID == "" {
+		return SendChannelResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "channel send response omitted message id"),
+			map[string]any{"channelId": target.ChannelID},
+		)
+	}
+	sentChannelID := strings.TrimSpace(sentMessage.ChannelID)
+	if sentChannelID == "" {
+		return SendChannelResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "sent message is missing channel context"),
+			map[string]any{"channelId": target.ChannelID, "messageId": messageID},
+		)
+	}
+	if sentChannelID != target.ChannelID {
+		return SendChannelResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "sent message belongs to a different channel than the selected channel"),
+			map[string]any{"channelId": target.ChannelID, "fetchedChannelId": sentChannelID, "messageId": messageID},
+		)
+	}
+	result.Message = &targeting.MessageReference{
+		MessageID:        messageID,
+		ConversationKind: "channel",
+		ChannelID:        firstNonEmpty(sentChannelID, target.ChannelID),
+		ChannelName:      target.ChannelName,
 	}
 
 	return result, nil

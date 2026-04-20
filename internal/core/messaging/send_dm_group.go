@@ -91,7 +91,7 @@ func (service DirectMessageGroupService) Send(ctx context.Context, request Direc
 
 	usersByEmail, usersByID, userErr := service.visibleUsers(ctx)
 	if userErr != nil {
-		if inputKind == "email" && (strings.TrimSpace(request.Actor.UserID) != "" || strings.TrimSpace(request.Actor.Email) != "") {
+		if inputKind == "email" && strings.TrimSpace(request.Actor.Email) == "" {
 			return DirectMessageGroupResult{}, userErr
 		}
 		usersByEmail = map[string]discovery.User{}
@@ -105,7 +105,7 @@ func (service DirectMessageGroupService) Send(ctx context.Context, request Direc
 		}
 		participants = append(participants, participant)
 	}
-	if err := validateSelfRecipientCoverage(request.Actor, participants, inputKind); err != nil {
+	if err := validateSelfRecipientCoverage(request.Actor, participants, inputKind, service.Repository == nil); err != nil {
 		return DirectMessageGroupResult{}, err
 	}
 
@@ -258,7 +258,13 @@ func validateSelfRecipient(actor, participant targeting.ParticipantRef, inputKin
 	)
 }
 
-func validateSelfRecipientCoverage(actor targeting.ParticipantRef, participants []targeting.ParticipantRef, inputKind string) error {
+func validateSelfRecipientCoverage(actor targeting.ParticipantRef, participants []targeting.ParticipantRef, inputKind string, allowUnknownActor bool) error {
+	if strings.TrimSpace(actor.UserID) == "" && strings.TrimSpace(actor.Email) == "" {
+		if allowUnknownActor {
+			return nil
+		}
+		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message-group could not verify caller identity for self-recipient protection")
+	}
 	if inputKind != "email" {
 		return nil
 	}

@@ -34,6 +34,7 @@ func (resolver DesktopResolver) Resolve(context.Context) (files.SessionSource, e
 
 	state, stateErr := loadElectronState(sessionPaths.DesktopLevelDBDir)
 	cookies, cookieHeader, cookieErr := loadSQLiteCookies(sessionPaths.DesktopCookieDB, "files.pumble.com", "cookies")
+	claims := parseJWTClaims(strings.TrimSpace(mapString(state, "token")))
 
 	source := files.SessionSource{
 		Kind:         "desktop",
@@ -41,11 +42,10 @@ func (resolver DesktopResolver) Resolve(context.Context) (files.SessionSource, e
 		AuthToken:    strings.TrimSpace(mapString(state, "token")),
 		CookieHeader: strings.TrimSpace(cookieHeader),
 		Cookies:      cookies,
-		WorkspaceID:  strings.TrimSpace(mapString(state, "id")),
+		WorkspaceID:  strings.TrimSpace(mapString(claims, "workspace")),
 	}
-	claims := parseJWTClaims(source.AuthToken)
 	if source.WorkspaceID == "" {
-		source.WorkspaceID = strings.TrimSpace(mapString(claims, "workspace"))
+		source.WorkspaceID = strings.TrimSpace(mapString(state, "id"))
 	}
 	source.WorkspaceUserID = firstNonEmpty(mapString(claims, "workspaceUser"), mapString(state, "workspaceUserId"))
 	return finalizeSessionSource(source, "desktop session stores did not contain auth token or cookies", stateErr, cookieErr)

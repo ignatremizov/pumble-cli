@@ -142,20 +142,21 @@ func (uploader ThreadReplyUploader) SendThreadReplyUploadedMessage(
 	}
 	if uploader.Addon != nil {
 		created, err := uploader.Addon.FetchMessage(ctx, messaging.ChannelSelector{ChannelID: channelID}, strings.TrimSpace(response.ID))
-		if err == nil {
-			createdRootID := firstNonEmpty(mapStringValue(created.ThreadReplyInfo, "threadRootId"), mapStringValue(created.ThreadReplyInfo, "threadRootMessageId"))
-			if strings.TrimSpace(createdRootID) != rootMessageID {
-				return targeting.MessageReference{}, coreerrors.WithDetails(
-					coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "thread-reply upload send response is not threaded under the selected root"),
-					map[string]any{"messageId": strings.TrimSpace(response.ID), "threadRootMessageId": rootMessageID, "fetchedThreadRootMessageId": strings.TrimSpace(createdRootID)},
-				)
-			}
-			if !messageIncludesUploadedFile(created, file.FileID) {
-				return targeting.MessageReference{}, coreerrors.WithDetails(
-					coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "thread-reply upload send response did not include the uploaded file"),
-					map[string]any{"messageId": strings.TrimSpace(response.ID), "fileId": file.FileID},
-				)
-			}
+		if err != nil {
+			return targeting.MessageReference{}, err
+		}
+		createdRootID := firstNonEmpty(mapStringValue(created.ThreadReplyInfo, "threadRootId"), mapStringValue(created.ThreadReplyInfo, "threadRootMessageId"))
+		if strings.TrimSpace(createdRootID) != rootMessageID {
+			return targeting.MessageReference{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "thread-reply upload send response is not threaded under the selected root"),
+				map[string]any{"messageId": strings.TrimSpace(response.ID), "threadRootMessageId": rootMessageID, "fetchedThreadRootMessageId": strings.TrimSpace(createdRootID)},
+			)
+		}
+		if !messageIncludesUploadedFile(created, file.FileID) {
+			return targeting.MessageReference{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "thread-reply upload send response did not include the uploaded file"),
+				map[string]any{"messageId": strings.TrimSpace(response.ID), "fileId": file.FileID},
+			)
 		}
 	}
 

@@ -28,7 +28,7 @@ func TestSessionAPIDirectMessageUploadCarriesDestinationUsers(t *testing.T) {
 			if err := json.NewDecoder(r.Body).Decode(&seenSend); err != nil {
 				t.Fatalf("Decode(send body) error = %v", err)
 			}
-			_, _ = w.Write([]byte(`{"id":"m_dm"}`))
+			_, _ = w.Write([]byte(`{"id":"m_dm","destination":{"users":["u_123"]},"files":[{"id":"f_123","name":"design.pdf"}]}`))
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
@@ -73,7 +73,7 @@ func TestSessionAPIDirectMessageUploadOmitsAuthoredTextWhenBlank(t *testing.T) {
 			if err := json.NewDecoder(r.Body).Decode(&seenSend); err != nil {
 				t.Fatalf("Decode(send body) error = %v", err)
 			}
-			_, _ = w.Write([]byte(`{"id":"m_dm"}`))
+			_, _ = w.Write([]byte(`{"id":"m_dm","destination":{"users":["u_123"]},"files":[{"id":"f_123","name":"design.pdf"}]}`))
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
