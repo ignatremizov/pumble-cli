@@ -2,14 +2,22 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/ignat/pumble-cli/internal/adapters/addonapi"
 	"github.com/ignat/pumble-cli/internal/adapters/configstore"
+	"github.com/ignat/pumble-cli/internal/adapters/sessionstore"
 	"github.com/ignat/pumble-cli/internal/core/auth"
+	"github.com/ignat/pumble-cli/internal/core/files"
 	"github.com/ignat/pumble-cli/internal/core/output"
 	"github.com/ignat/pumble-cli/internal/platform/paths"
+)
+
+var (
+	newConfigInitDesktopSessionStore = func() files.SessionStore { return sessionstore.DesktopResolver{} }
+	newConfigInitBrowserSessionStore = func() files.MultiSessionStore { return sessionstore.BrowserResolver{} }
 )
 
 func newConfigCommand(commandContext *CommandContext) *cobra.Command {
@@ -71,6 +79,7 @@ func newConfigInitCommand(commandContext *CommandContext) *cobra.Command {
 			if err != nil {
 				return commandFailure(err, output.ModeInspect, nil)
 			}
+			result.FileTransferSession = detectConfigInitFileTransferSession(commandContext)
 
 			return writeCommandSuccess(commandContext.Streams, commandContext.Options.JSON, "config init", output.ModeInspect, nil, result)
 		},
@@ -162,4 +171,123 @@ func newConfigStore(override string) (*configstore.Store, error) {
 		return nil, err
 	}
 	return configstore.NewStore(configDir, nil), nil
+}
+
+func detectConfigInitFileTransferSession(commandContext *CommandContext) auth.FileTransferSessionStatus {
+	status := auth.FileTransferSessionStatus{}
+	warnings := make([]string, 0, 4)
+
+	if commandContext == nil {
+		return status
+	}
+
+	if desktopStore := newConfigInitDesktopSessionStore(); desktopStore != nil {
+		source, err := desktopStore.Resolve(commandContext.Context)
+		if err != nil {
+			warnings = append(warnings, summarizeConfigInitSessionWarning("desktop app", err))
+		} else {
+			download, upload := classifyConfigInitSessionSource(source)
+			if download {
+				status.DownloadSources = appendUniqueConfigInitSessionSource(status.DownloadSources, source)
+			}
+			if upload {
+				status.UploadSources = appendUniqueConfigInitSessionSource(status.UploadSources, source)
+			}
+		}
+	}
+
+	if browserStore := newConfigInitBrowserSessionStore(); browserStore != nil {
+		sources, err := browserStore.ResolveAll(commandContext.Context)
+		if err != nil {
+			warnings = append(warnings, summarizeConfigInitSessionWarning("browser", err))
+		} else {
+			for _, source := range sources {
+				download, upload := classifyConfigInitSessionSource(source)
+				if download {
+					status.DownloadSources = appendUniqueConfigInitSessionSource(status.DownloadSources, source)
+				}
+				if upload {
+					status.UploadSources = appendUniqueConfigInitSessionSource(status.UploadSources, source)
+				}
+			}
+		}
+	}
+
+	status.DownloadReady = len(status.DownloadSources) > 0
+	status.UploadReady = len(status.UploadSources) > 0
+
+	switch {
+	case !status.DownloadReady && !status.UploadReady:
+		warnings = append(warnings, "file download and upload will not work until you log into the Pumble desktop app or a supported browser session")
+	case !status.DownloadReady:
+		warnings = append(warnings, "file download will not work until a compatible local Pumble session is available")
+	case !status.UploadReady:
+		warnings = append(warnings, "file upload will not work until a compatible local Pumble session is available")
+	}
+
+	status.Warnings = uniqueStrings(warnings)
+	return status
+}
+
+func summarizeConfigInitSessionWarning(label string, err error) string {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		label = "session"
+	}
+	if err == nil {
+		return label + " session not available"
+	}
+	message := strings.ToLower(strings.TrimSpace(err.Error()))
+	switch {
+	case strings.Contains(message, "did not contain auth token or cookies"):
+		return label + " session not available"
+	case strings.Contains(message, "no such file or directory"):
+		return label + " session not available"
+	default:
+		return label + " session not available: " + strings.TrimSpace(err.Error())
+	}
+}
+
+func classifyConfigInitSessionSource(source files.SessionSource) (download bool, upload bool) {
+	download = source.HasDownloadAuthForURL("https://files.pumble.com/probe")
+	upload = strings.TrimSpace(source.AuthToken) != "" &&
+		strings.TrimSpace(source.WorkspaceID) != "" &&
+		strings.TrimSpace(source.WorkspaceUserID) != ""
+	return download, upload
+}
+
+func appendUniqueConfigInitSessionSource(existing []auth.FileTransferSessionSource, source files.SessionSource) []auth.FileTransferSessionSource {
+	candidate := auth.FileTransferSessionSource{
+		Kind:      strings.TrimSpace(source.Kind),
+		StoreType: strings.TrimSpace(source.StoreType),
+	}
+	for _, item := range existing {
+		if item.Kind == candidate.Kind && item.StoreType == candidate.StoreType {
+			return existing
+		}
+	}
+	return append(existing, candidate)
+}
+
+func uniqueStrings(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(values))
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		result = append(result, value)
+	}
+	if len(result) == 0 {
+		return nil
+	}
+	return result
 }

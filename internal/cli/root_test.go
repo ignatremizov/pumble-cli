@@ -13,7 +13,26 @@ import (
 
 	"github.com/ignat/pumble-cli/internal/adapters/configstore"
 	"github.com/ignat/pumble-cli/internal/core/auth"
+	"github.com/ignat/pumble-cli/internal/core/files"
 )
+
+type stubConfigInitSessionStore struct {
+	source files.SessionSource
+	err    error
+}
+
+func (store stubConfigInitSessionStore) Resolve(context.Context) (files.SessionSource, error) {
+	return store.source, store.err
+}
+
+type stubConfigInitMultiSessionStore struct {
+	sources []files.SessionSource
+	err     error
+}
+
+func (store stubConfigInitMultiSessionStore) ResolveAll(context.Context) ([]files.SessionSource, error) {
+	return store.sources, store.err
+}
 
 func TestRootJSONReturnsSharedEnvelope(t *testing.T) {
 	t.Parallel()
@@ -989,7 +1008,18 @@ func TestConfigValidatePreviewFalseKeepsValidateMode(t *testing.T) {
 }
 
 func TestConfigInitJSONReadsSavedAPIKeyFromStdin(t *testing.T) {
-	t.Parallel()
+	originalDesktop := newConfigInitDesktopSessionStore
+	originalBrowser := newConfigInitBrowserSessionStore
+	newConfigInitDesktopSessionStore = func() files.SessionStore {
+		return stubConfigInitSessionStore{err: errors.New("desktop missing")}
+	}
+	newConfigInitBrowserSessionStore = func() files.MultiSessionStore {
+		return stubConfigInitMultiSessionStore{err: errors.New("browser missing")}
+	}
+	t.Cleanup(func() {
+		newConfigInitDesktopSessionStore = originalDesktop
+		newConfigInitBrowserSessionStore = originalBrowser
+	})
 
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
@@ -1009,6 +1039,11 @@ func TestConfigInitJSONReadsSavedAPIKeyFromStdin(t *testing.T) {
 		Command string `json:"command"`
 		Data    struct {
 			SavedCredentialPresent bool `json:"savedCredentialPresent"`
+			FileTransferSession    struct {
+				DownloadReady bool     `json:"downloadReady"`
+				UploadReady   bool     `json:"uploadReady"`
+				Warnings      []string `json:"warnings"`
+			} `json:"fileTransferSession"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
@@ -1019,6 +1054,78 @@ func TestConfigInitJSONReadsSavedAPIKeyFromStdin(t *testing.T) {
 	}
 	if !envelope.Data.SavedCredentialPresent {
 		t.Fatal("savedCredentialPresent = false, want true")
+	}
+	if envelope.Data.FileTransferSession.DownloadReady {
+		t.Fatal("downloadReady = true, want false when no local session sources were found")
+	}
+	if envelope.Data.FileTransferSession.UploadReady {
+		t.Fatal("uploadReady = true, want false when no local session sources were found")
+	}
+	if len(envelope.Data.FileTransferSession.Warnings) == 0 {
+		t.Fatal("warnings = empty, want setup warning about missing local Pumble session")
+	}
+}
+
+func TestConfigInitJSONReportsDownloadAndUploadSessionSources(t *testing.T) {
+	originalDesktop := newConfigInitDesktopSessionStore
+	originalBrowser := newConfigInitBrowserSessionStore
+	newConfigInitDesktopSessionStore = func() files.SessionStore {
+		return stubConfigInitSessionStore{source: files.SessionSource{
+			Kind:            "desktop",
+			StoreType:       "electron-leveldb",
+			AuthToken:       "desktop-token",
+			CookieHeader:    "AuthToken=desktop",
+			WorkspaceID:     "ws_123",
+			WorkspaceUserID: "wu_123",
+		}}
+	}
+	newConfigInitBrowserSessionStore = func() files.MultiSessionStore {
+		return stubConfigInitMultiSessionStore{sources: []files.SessionSource{
+			{Kind: "browser", StoreType: "firefox-local-storage", CookieHeader: "AuthToken=firefox"},
+		}}
+	}
+	t.Cleanup(func() {
+		newConfigInitDesktopSessionStore = originalDesktop
+		newConfigInitBrowserSessionStore = originalBrowser
+	})
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--config-dir", t.TempDir(), "config", "init", "--saved-api-key", "saved-key", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Data struct {
+			FileTransferSession struct {
+				DownloadReady   bool `json:"downloadReady"`
+				UploadReady     bool `json:"uploadReady"`
+				DownloadSources []struct {
+					StoreType string `json:"storeType"`
+				} `json:"downloadSources"`
+				UploadSources []struct {
+					StoreType string `json:"storeType"`
+				} `json:"uploadSources"`
+			} `json:"fileTransferSession"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if !envelope.Data.FileTransferSession.DownloadReady {
+		t.Fatal("downloadReady = false, want true")
+	}
+	if !envelope.Data.FileTransferSession.UploadReady {
+		t.Fatal("uploadReady = false, want true")
+	}
+	if len(envelope.Data.FileTransferSession.DownloadSources) != 2 {
+		t.Fatalf("len(downloadSources) = %d, want 2", len(envelope.Data.FileTransferSession.DownloadSources))
+	}
+	if len(envelope.Data.FileTransferSession.UploadSources) != 1 {
+		t.Fatalf("len(uploadSources) = %d, want 1", len(envelope.Data.FileTransferSession.UploadSources))
 	}
 }
 

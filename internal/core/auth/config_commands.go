@@ -30,25 +30,55 @@ type ConfigInitInput struct {
 
 // ConfigInitResult reports the saved local profile location and visible settings.
 type ConfigInitResult struct {
-	ConfigDir              string `json:"configDir"`
-	ProfilePath            string `json:"profilePath"`
-	APIBaseURL             string `json:"apiBaseURL"`
-	WorkspaceLabel         string `json:"workspaceLabel,omitempty"`
-	SavedCredentialPresent bool   `json:"savedCredentialPresent"`
+	ConfigDir              string                    `json:"configDir"`
+	ProfilePath            string                    `json:"profilePath"`
+	APIBaseURL             string                    `json:"apiBaseURL"`
+	WorkspaceLabel         string                    `json:"workspaceLabel,omitempty"`
+	SavedCredentialPresent bool                      `json:"savedCredentialPresent"`
+	FileTransferSession    FileTransferSessionStatus `json:"fileTransferSession"`
+}
+
+// FileTransferSessionSource describes one local session source usable for file transfer.
+type FileTransferSessionSource struct {
+	Kind      string `json:"kind"`
+	StoreType string `json:"storeType"`
+}
+
+// FileTransferSessionStatus reports whether local session-backed file transfer appears usable.
+type FileTransferSessionStatus struct {
+	DownloadReady   bool                        `json:"downloadReady"`
+	UploadReady     bool                        `json:"uploadReady"`
+	DownloadSources []FileTransferSessionSource `json:"downloadSources,omitempty"`
+	UploadSources   []FileTransferSessionSource `json:"uploadSources,omitempty"`
+	Warnings        []string                    `json:"warnings,omitempty"`
 }
 
 // RenderHuman renders one config init result in human-readable form.
 func (result ConfigInitResult) RenderHuman(w io.Writer) error {
+	downloadSources := renderSessionSources(result.FileTransferSession.DownloadSources)
+	uploadSources := renderSessionSources(result.FileTransferSession.UploadSources)
 	_, err := fmt.Fprintf(
 		w,
-		"Saved local profile\nConfig directory: %s\nProfile path: %s\nAPI base URL: %s\nWorkspace label: %s\nSaved credential ready: %t\n",
+		"Saved local profile\nConfig directory: %s\nProfile path: %s\nAPI base URL: %s\nWorkspace label: %s\nSaved credential ready: %t\nFile download session ready: %t\nFile download sources: %s\nFile upload session ready: %t\nFile upload sources: %s\n",
 		result.ConfigDir,
 		result.ProfilePath,
 		result.APIBaseURL,
 		renderOptionalString(result.WorkspaceLabel),
 		result.SavedCredentialPresent,
+		result.FileTransferSession.DownloadReady,
+		downloadSources,
+		result.FileTransferSession.UploadReady,
+		uploadSources,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	for _, warning := range result.FileTransferSession.Warnings {
+		if _, err := fmt.Fprintf(w, "Warning: %s\n", warning); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ConfigInitCommand saves or updates the one local profile.
@@ -87,7 +117,38 @@ func (command ConfigInitCommand) Execute(ctx context.Context, input ConfigInitIn
 		APIBaseURL:             savedProfile.APIBaseURL,
 		WorkspaceLabel:         savedProfile.WorkspaceLabel,
 		SavedCredentialPresent: strings.TrimSpace(savedProfile.SavedAPIKey) != "",
+		FileTransferSession:    FileTransferSessionStatus{},
 	}, nil
+}
+
+func renderSessionSources(sources []FileTransferSessionSource) string {
+	if len(sources) == 0 {
+		return "(none)"
+	}
+	labels := make([]string, 0, len(sources))
+	for _, source := range sources {
+		labels = append(labels, renderSessionSourceLabel(source))
+	}
+	return strings.Join(labels, ", ")
+}
+
+func renderSessionSourceLabel(source FileTransferSessionSource) string {
+	switch strings.TrimSpace(source.StoreType) {
+	case "electron-leveldb":
+		return "desktop app"
+	case "firefox-local-storage":
+		return "firefox"
+	case "chromium-leveldb":
+		return "chromium"
+	default:
+		if strings.TrimSpace(source.StoreType) != "" {
+			return strings.TrimSpace(source.StoreType)
+		}
+		if strings.TrimSpace(source.Kind) != "" {
+			return strings.TrimSpace(source.Kind)
+		}
+		return "unknown"
+	}
 }
 
 // ConfigShowResult reports the visible saved-profile state without exposing secrets.

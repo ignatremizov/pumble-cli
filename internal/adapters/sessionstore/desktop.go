@@ -11,6 +11,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/syndtr/goleveldb/leveldb"
+	"github.com/syndtr/goleveldb/leveldb/opt"
 	"golang.org/x/sys/unix"
 
 	"github.com/ignat/pumble-cli/internal/core/files"
@@ -52,6 +53,18 @@ func (resolver DesktopResolver) Resolve(context.Context) (files.SessionSource, e
 }
 
 func loadElectronState(leveldbDir string) (map[string]any, error) {
+	if err := validateLevelDBDir(leveldbDir); err != nil {
+		return nil, err
+	}
+
+	if db, err := leveldb.OpenFile(leveldbDir, &opt.Options{ReadOnly: true}); err == nil {
+		defer func() { _ = db.Close() }()
+		state, readErr := readElectronState(db)
+		if readErr == nil {
+			return state, nil
+		}
+	}
+
 	tmpDir, cleanup, err := copyLevelDBDir(leveldbDir)
 	if err != nil {
 		return nil, err
@@ -60,9 +73,35 @@ func loadElectronState(leveldbDir string) (map[string]any, error) {
 
 	db, err := leveldb.OpenFile(tmpDir, nil)
 	if err != nil {
-		return nil, err
+		db, err = openLevelDBSnapshot(tmpDir, err)
+		if err != nil {
+			recoveredDB, recoverErr := leveldb.RecoverFile(tmpDir, nil)
+			if recoverErr != nil {
+				return nil, err
+			}
+			defer func() { _ = recoveredDB.Close() }()
+			return readElectronState(recoveredDB)
+		}
 	}
 	defer func() { _ = db.Close() }()
+
+	state, readErr := readElectronState(db)
+	if readErr == nil {
+		return state, nil
+	}
+
+	recoveredDB, recoverErr := leveldb.RecoverFile(tmpDir, nil)
+	if recoverErr != nil {
+		return nil, readErr
+	}
+	defer func() { _ = recoveredDB.Close() }()
+	return readElectronState(recoveredDB)
+}
+
+func readElectronState(db *leveldb.DB) (map[string]any, error) {
+	if db == nil {
+		return nil, errors.New("desktop session database is required")
+	}
 
 	iter := db.NewIterator(nil, nil)
 	defer iter.Release()
@@ -98,16 +137,32 @@ func loadElectronState(leveldbDir string) (map[string]any, error) {
 	return merged, nil
 }
 
-func copyLevelDBDir(dir string) (string, func(), error) {
-	if err := rejectSymlinkedAncestors(dir); err != nil {
-		return "", nil, err
+func openLevelDBSnapshot(dir string, openErr error) (*leveldb.DB, error) {
+	if openErr == nil {
+		return leveldb.OpenFile(dir, nil)
 	}
-	info, err := os.Lstat(dir)
+	if !strings.Contains(strings.ToLower(strings.TrimSpace(openErr.Error())), "file missing") {
+		return nil, openErr
+	}
+	currentBakPath := filepath.Join(dir, "CURRENT.bak")
+	currentPath := filepath.Join(dir, "CURRENT")
+	currentBak, err := os.ReadFile(currentBakPath)
 	if err != nil {
-		return "", nil, err
+		return nil, openErr
 	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return "", nil, errors.New("desktop session store root must be a real directory")
+	if err := os.WriteFile(currentPath, currentBak, 0o600); err != nil {
+		return nil, openErr
+	}
+	db, err := leveldb.OpenFile(dir, nil)
+	if err != nil {
+		return nil, openErr
+	}
+	return db, nil
+}
+
+func copyLevelDBDir(dir string) (string, func(), error) {
+	if err := validateLevelDBDir(dir); err != nil {
+		return "", nil, err
 	}
 	tempDir, err := os.MkdirTemp("", "pumble-cli-leveldb-*")
 	if err != nil {
@@ -120,6 +175,20 @@ func copyLevelDBDir(dir string) (string, func(), error) {
 	}
 	cleanup := func() { _ = os.RemoveAll(tempDir) }
 	return target, cleanup, nil
+}
+
+func validateLevelDBDir(dir string) error {
+	if err := rejectSymlinkedAncestors(dir); err != nil {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return errors.New("desktop session store root must be a real directory")
+	}
+	return nil
 }
 
 func copyDir(src, dst string) error {
@@ -263,6 +332,14 @@ func selectSessionPayload(rootPayloads, workspacePayloads []map[string]any) map[
 			merged[key] = value
 		}
 	}
+	for _, key := range []string{"token", "exchangeToken", "filesToken", "refreshToken", "cakeAccessToken"} {
+		if strings.TrimSpace(mapString(merged, key)) != "" {
+			continue
+		}
+		if value, ok := workspace[key]; ok {
+			merged[key] = value
+		}
+	}
 	return merged
 }
 
@@ -295,6 +372,19 @@ func matchingWorkspacePayload(root map[string]any, payloads []map[string]any) ma
 			}
 		}
 		return nil
+	}
+	uniqueByID := make(map[string][]map[string]any, len(payloads))
+	for _, payload := range payloads {
+		workspaceID := strings.TrimSpace(mapString(payload, "id"))
+		if workspaceID == "" {
+			continue
+		}
+		uniqueByID[workspaceID] = append(uniqueByID[workspaceID], payload)
+	}
+	if len(uniqueByID) == 1 {
+		for _, matches := range uniqueByID {
+			return bestPayload(matches)
+		}
 	}
 	return nil
 }
