@@ -281,9 +281,9 @@ Inspect message output
 ```text
 Select local file
   -> validate readability and single-file input
-  -> resolve session source
   -> determine upload target (channel message, thread reply, direct message)
   -> resolve canonical upload target context
+  -> resolve session source
   -> get upload token
   -> upload bytes to file host
   -> finalize uploaded file

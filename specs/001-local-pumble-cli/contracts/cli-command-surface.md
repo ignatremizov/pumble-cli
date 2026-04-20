@@ -432,7 +432,7 @@ Uploads one local file and sends it into one supported target.
   - channel-thread reply with attachment
   - direct message with attachment
 - reports stage-specific failures for target resolution, token acquisition, byte upload, upload finalization, or the target-specific final send step
-- JSON failures include `details.uploadStage` for staged upload failures
+- JSON failures include `details.uploadStage` for staged upload-service failures after local file validation hands off to the upload service
 - channel-message upload is grounded against validated web-session traces; thread-reply and direct-message final-send payloads remain isolated inferred request shapes
 
 ## Exit-code contract
@@ -449,6 +449,6 @@ Uploads one local file and sends it into one supported target.
 ## Human-readable output contract
 
 - Preview output must say that no remote mutation was performed.
-- Mutation success output must identify the acted-on canonical target or message reference. `file upload` human output is the narrow exception: it confirms the uploaded filename, target kind, created message ID, and finalized file metadata, while JSON success payloads carry the full target/message reference.
+- Mutation success output must identify the acted-on canonical target or message reference. `file upload` human output is the narrow exception: it confirms the uploaded filename, target kind, created message ID, and finalized file metadata. JSON success for `file upload` carries the narrow `UploadResult` payload (`targetKind`, `localFile`, `file`, `message`) rather than a full target reference object.
 - Inspection output must show explicit message-reference fields and visible file/reaction summaries when available.
 - Diagnostic output may name the active credential source or session source, but never the secret/token value itself.

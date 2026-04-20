@@ -23,7 +23,7 @@ All commands that support `--json` return the same top-level envelope.
 | `ok` | boolean | `true` on success, `false` on failure. |
 | `command` | string | Stable command identifier. Help responses use `help` for root help and `help <command path>` for targeted help. |
 | `mode` | string | `inspect`, `preview`, `live`, or `validate`. |
-| `credentialSource` | string or null | `env`, `saved`, or `null` if the command does not use addon auth. The field remains present even when the value is `null`. |
+| `credentialSource` | string or null | `env`, `saved`, or `null` when the command does not use addon auth or no credential source has been resolved yet. The field remains present even when the value is `null`. |
 | `sessionSource` | object or null | Always present in the top-level envelope. Non-transfer commands return `null`; session-backed file transfer commands return the active session source when one was resolved. |
 | `data` | object or null | Success payload. |
 | `error` | object or null | Failure payload. |
