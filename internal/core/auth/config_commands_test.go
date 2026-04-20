@@ -75,7 +75,10 @@ func TestConfigInitCommandSavesTrimmedProfile(t *testing.T) {
 func TestConfigShowCommandReportsEnvironmentOverrideAsActiveSource(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "config")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatalf("Mkdir(dir) error = %v", err)
+	}
 	store := configstore.NewStore(dir, func() time.Time { return time.Unix(200, 0).UTC() })
 	if err := store.SaveProfile(context.Background(), auth.Profile{
 		SavedAPIKey:    "saved-key",
@@ -192,7 +195,10 @@ func TestConfigShowCommandReturnsEmptyStateWhenProfileFileIsAbsentInRelaxedConfi
 func TestConfigShowCommandExplicitEmptyOverrideDoesNotReportSavedAsActive(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "config")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatalf("Mkdir(dir) error = %v", err)
+	}
 	store := configstore.NewStore(dir, func() time.Time { return time.Unix(200, 0).UTC() })
 	if err := store.SaveProfile(context.Background(), auth.Profile{
 		SavedAPIKey:    "saved-key",
@@ -327,6 +333,121 @@ func TestConfigValidateCommandEnvOverrideIgnoresAbsentProfileInRelaxedConfigDir(
 	}
 	if result.SavedCredentialUsable {
 		t.Fatal("SavedCredentialUsable = true, want false")
+	}
+}
+
+func TestConfigShowCommandLoadsMetadataOnlyProfileUnderEnvOverride(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	profilePath := filepath.Join(dir, "profile.json")
+	if err := os.WriteFile(profilePath, []byte(`{"apiBaseURL":"https://saved.example.com","workspaceLabel":"primary","createdAt":"2026-04-20T00:00:00Z","updatedAt":"2026-04-20T00:00:00Z"}`), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	store := stubProfileStore{
+		dir:         dir,
+		profilePath: profilePath,
+		loadProfile: func(context.Context) (*auth.Profile, error) {
+			return &auth.Profile{
+				APIBaseURL:     "https://saved.example.com",
+				WorkspaceLabel: "primary",
+			}, nil
+		},
+	}
+
+	result, err := (auth.ConfigShowCommand{
+		Store: store,
+		Selector: auth.Selector{
+			EnvAPIKey: "env-key",
+		},
+	}).Execute(context.Background())
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if result.APIBaseURL != "https://saved.example.com" {
+		t.Fatalf("APIBaseURL = %q, want saved metadata", result.APIBaseURL)
+	}
+	if result.CredentialSource != "env" {
+		t.Fatalf("CredentialSource = %q, want env", result.CredentialSource)
+	}
+	if result.SavedCredentialPresent {
+		t.Fatal("SavedCredentialPresent = true, want false for metadata-only profile")
+	}
+}
+
+func TestConfigValidateCommandLoadsMetadataOnlyProfileUnderEnvOverride(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	profilePath := filepath.Join(dir, "profile.json")
+	if err := os.WriteFile(profilePath, []byte(`{"apiBaseURL":"https://saved.example.com","workspaceLabel":"primary","createdAt":"2026-04-20T00:00:00Z","updatedAt":"2026-04-20T00:00:00Z"}`), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	store := stubProfileStore{
+		dir:         dir,
+		profilePath: profilePath,
+		loadProfile: func(context.Context) (*auth.Profile, error) {
+			return &auth.Profile{
+				APIBaseURL:     "https://saved.example.com",
+				WorkspaceLabel: "primary",
+			}, nil
+		},
+	}
+
+	result, source, err := (auth.ConfigValidateCommand{
+		Store: store,
+		Selector: auth.Selector{
+			EnvAPIKey: "env-key",
+		},
+	}).Execute(context.Background())
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if source != auth.CredentialSourceEnv {
+		t.Fatalf("source = %q, want env", source)
+	}
+	if result.APIBaseURL != "https://saved.example.com" {
+		t.Fatalf("APIBaseURL = %q, want saved metadata", result.APIBaseURL)
+	}
+	if result.SavedCredentialUsable {
+		t.Fatal("SavedCredentialUsable = true, want false for metadata-only profile")
+	}
+}
+
+func TestSaveProfilePreservesCreatedAtOnRewrite(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	store := configstore.NewStore(dir, func() time.Time { return time.Unix(200, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:     "https://example.com",
+		SavedAPIKey:    "saved-key",
+		WorkspaceLabel: "primary",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+	initial, err := store.LoadProfile(context.Background())
+	if err != nil {
+		t.Fatalf("LoadProfile() error = %v", err)
+	}
+
+	store = configstore.NewStore(dir, func() time.Time { return time.Unix(400, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:     "https://example.com",
+		SavedAPIKey:    "saved-key-updated",
+		WorkspaceLabel: "primary",
+	}); err != nil {
+		t.Fatalf("SaveProfile(rewrite) error = %v", err)
+	}
+	rewritten, err := store.LoadProfile(context.Background())
+	if err != nil {
+		t.Fatalf("LoadProfile(rewrite) error = %v", err)
+	}
+	if !rewritten.CreatedAt.Equal(initial.CreatedAt) {
+		t.Fatalf("CreatedAt = %s, want preserved %s", rewritten.CreatedAt, initial.CreatedAt)
+	}
+	if !rewritten.UpdatedAt.After(initial.UpdatedAt) {
+		t.Fatalf("UpdatedAt = %s, want later than %s", rewritten.UpdatedAt, initial.UpdatedAt)
 	}
 }
 

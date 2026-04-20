@@ -198,6 +198,52 @@ func TestDesktopResolverDoesNotMergeUnmatchedWorkspacePayload(t *testing.T) {
 	}
 }
 
+func TestDesktopResolverDoesNotGuessWorkspacePayloadWithoutRootWorkspaceIdentity(t *testing.T) {
+	t.Parallel()
+
+	tempDir := t.TempDir()
+	leveldbDir := filepath.Join(tempDir, "leveldb")
+	cookieDB := filepath.Join(tempDir, "Cookies")
+	if err := os.MkdirAll(leveldbDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll(leveldbDir) error = %v", err)
+	}
+	db, err := leveldb.OpenFile(leveldbDir, nil)
+	if err != nil {
+		t.Fatalf("leveldb.OpenFile() error = %v", err)
+	}
+	rootPayload := `{"token":"` + fakeJWT(map[string]any{}) + `"}`
+	if err := db.Put([]byte("_https://app-desktop.pumble.com\x00\x01persist:pmbl-root"), append([]byte{1}, encodeUTF16LE(rootPayload)...), nil); err != nil {
+		t.Fatalf("db.Put(root) error = %v", err)
+	}
+	if err := db.Put([]byte("_https://app-desktop.pumble.com\x00\x01wspace_ws_one"), append([]byte{1}, encodeUTF16LE(`{"id":"ws_one","workspaceUserId":"wu_one"}`)...), nil); err != nil {
+		t.Fatalf("db.Put(ws_one) error = %v", err)
+	}
+	if err := db.Put([]byte("_https://app-desktop.pumble.com\x00\x01wspace_ws_two"), append([]byte{1}, encodeUTF16LE(`{"id":"ws_two","workspaceUserId":"wu_two"}`)...), nil); err != nil {
+		t.Fatalf("db.Put(ws_two) error = %v", err)
+	}
+	_ = db.Close()
+	createCookieDB(t, cookieDB, "cookies", "host_key", []cookieRow{{name: "AuthToken", value: "cookie-token", host: "files.pumble.com"}})
+
+	source, err := (DesktopResolver{PathProvider: func() (paths.LinuxSessionPaths, error) {
+		return paths.LinuxSessionPaths{DesktopLevelDBDir: leveldbDir, DesktopCookieDB: cookieDB}, nil
+	}}).Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if source.WorkspaceID != "" {
+		t.Fatalf("source.WorkspaceID = %q, want empty when no root workspace identity exists", source.WorkspaceID)
+	}
+	if source.WorkspaceUserID != "" {
+		t.Fatalf("source.WorkspaceUserID = %q, want empty when no root workspace identity exists", source.WorkspaceUserID)
+	}
+	if source.AuthToken == "" {
+		t.Fatal("source.AuthToken = empty, want token preserved")
+	}
+	if source.CookieHeader != "AuthToken=cookie-token" {
+		t.Fatalf("source.CookieHeader = %q, want cookie preserved", source.CookieHeader)
+	}
+}
+
 type cookieRow struct {
 	name       string
 	value      string

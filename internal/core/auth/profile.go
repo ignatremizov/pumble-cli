@@ -38,9 +38,6 @@ func (profile Profile) Validate() error {
 	if strings.TrimSpace(profile.APIBaseURL) == "" {
 		return ErrInvalidProfile("apiBaseURL is required")
 	}
-	if strings.TrimSpace(profile.SavedAPIKey) == "" {
-		return ErrInvalidProfile("savedApiKey is required")
-	}
 	parsed, err := url.ParseRequestURI(profile.APIBaseURL)
 	if err != nil {
 		return ErrInvalidProfile("apiBaseURL must be a valid absolute URL")

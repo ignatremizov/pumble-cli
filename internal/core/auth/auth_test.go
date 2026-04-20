@@ -217,14 +217,14 @@ func TestProfileValidateAcceptsAbsoluteHTTPAndHTTPSAPIBaseURL(t *testing.T) {
 	}
 }
 
-func TestProfileValidateRejectsEmptySavedAPIKey(t *testing.T) {
+func TestProfileValidateAllowsMetadataOnlySavedProfile(t *testing.T) {
 	t.Parallel()
 
 	err := (auth.Profile{
 		APIBaseURL:  "https://pumble-api-keys.addons.marketplace.cake.com",
 		SavedAPIKey: "   ",
 	}).Validate()
-	if err == nil {
-		t.Fatal("Validate() error = nil, want savedApiKey rejection")
+	if err != nil {
+		t.Fatalf("Validate() error = %v, want metadata-only profile to remain valid", err)
 	}
 }

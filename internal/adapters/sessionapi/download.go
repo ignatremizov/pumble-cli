@@ -21,10 +21,11 @@ func (repository DownloadMetadataRepository) GetChannel(ctx context.Context, cha
 
 // FetchMessage resolves one visible message and projects only the file-bearing fields used by download.
 func (repository DownloadMetadataRepository) FetchMessage(ctx context.Context, channelID, channelName, messageID string) (files.SourceMessageSnapshot, error) {
-	message, err := repository.Addon.FetchMessage(ctx, messaging.ChannelSelector{
-		ChannelID:   channelID,
-		ChannelName: channelName,
-	}, messageID)
+	selector := messaging.ChannelSelector{ChannelName: channelName}
+	if channelID != "" {
+		selector = messaging.ChannelSelector{ChannelID: channelID}
+	}
+	message, err := repository.Addon.FetchMessage(ctx, selector, messageID)
 	if err != nil {
 		return files.SourceMessageSnapshot{}, err
 	}

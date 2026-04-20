@@ -321,9 +321,11 @@ func (service DirectMessageService) revalidateAliasResolvedRecipient(
 	if service.Repository == nil {
 		return resolution, nil
 	}
-	users, err := service.Repository.ListUsers(ctx)
-	if err != nil {
-		return targeting.ResolutionResult{}, err
+	var users []discovery.User
+	if listedUsers, err := service.Repository.ListUsers(ctx); err == nil {
+		users = listedUsers
+	} else {
+		return resolution, nil
 	}
 	var userByID *discovery.User
 	var userByEmail *discovery.User
@@ -349,10 +351,7 @@ func (service DirectMessageService) revalidateAliasResolvedRecipient(
 		resolution.Selected = resolvedTargetFromUser(*userByEmail)
 		return resolution, nil
 	default:
-		return targeting.ResolutionResult{}, coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
-			map[string]any{"input": input},
-		)
+		return resolution, nil
 	}
 }
 

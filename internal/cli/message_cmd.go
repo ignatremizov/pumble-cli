@@ -95,13 +95,17 @@ func newMessageSendDMGroupCommand(commandContext *CommandContext) *cobra.Command
 		Example: "pumble message send-dm-group --email ann@example.com --email ben@example.com " +
 			"--text 'team sync in 10'",
 		RunE: func(_ *cobra.Command, _ []string) error {
-			if _, err := (messaging.DirectMessageGroupService{}).Send(commandContext.Context, messaging.DirectMessageGroupRequest{
+			previewResult, err := (messaging.DirectMessageGroupService{}).Send(commandContext.Context, messaging.DirectMessageGroupRequest{
 				Emails:  emails,
 				UserIDs: userIDs,
 				Text:    text,
 				Preview: true,
-			}); err != nil {
+			})
+			if err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
+			}
+			if commandContext.Options.Preview {
+				return renderCommandResult(commandContext, "message send-dm-group", sendMode(commandContext), "", previewResult)
 			}
 
 			client, credentials, err := newAddonClient(commandContext)
@@ -534,20 +538,20 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 	recipientUserIDs := normalizeRecipientIDs(userIDs)
 	candidateIDs := actorCandidatesForRecipients(conversations, recipientEmails, recipientUserIDs)
 	if len(candidateIDs) == 1 {
-		return participantRefForUser(usersByID[candidateIDs[0]]), nil
+		if user, ok := usersByID[candidateIDs[0]]; ok {
+			return participantRefForUser(user), nil
+		}
+		return targeting.ParticipantRef{UserID: candidateIDs[0]}, nil
 	}
 	currentUserIDs := currentUserCandidateIDs(conversations)
 	if len(currentUserIDs) == 1 && requestedRecipientsContainUser(currentUserIDs[0], recipientEmails, recipientUserIDs, usersByID) {
-		return participantRefForUser(usersByID[currentUserIDs[0]]), nil
+		if user, ok := usersByID[currentUserIDs[0]]; ok {
+			return participantRefForUser(user), nil
+		}
+		return targeting.ParticipantRef{UserID: currentUserIDs[0]}, nil
 	}
 
-	return targeting.ParticipantRef{}, coreerrors.WithDetails(
-		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message-group could not determine caller identity for self-recipient validation"),
-		map[string]any{
-			"emails":  slices.Clone(emails),
-			"userIds": slices.Clone(userIDs),
-		},
-	)
+	return targeting.ParticipantRef{}, nil
 }
 
 func normalizeRecipientEmails(emails []string) map[string]struct{} {

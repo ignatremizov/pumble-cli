@@ -417,7 +417,6 @@ func sqliteCookieHosts(host string) []string {
 	parts := strings.Split(trimmed, ".")
 	for index := 1; index < len(parts)-1; index++ {
 		parent := strings.Join(parts[index:], ".")
-		add(parent)
 		add("." + parent)
 	}
 	return result

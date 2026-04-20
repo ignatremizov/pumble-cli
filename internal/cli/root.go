@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -368,6 +367,9 @@ func normalizeHelpTopicArgs(root *cobra.Command, args []string) []string {
 				}
 				continue
 			}
+			if _, hasInlineValue := parseFlagName(arg); !hasInlineValue && index+1 < len(args) && !strings.HasPrefix(args[index+1], "-") {
+				index++
+			}
 			continue
 		}
 		topic = append(topic, arg)
@@ -413,7 +415,7 @@ func normalizedCommandUsage(target *cobra.Command) string {
 func writePlaceholderEnvelope(w interface{ Write([]byte) (int, error) }, command string, mode output.Mode, subcommands []*cobra.Command) error {
 	payload := map[string]any{
 		"status":               "placeholder",
-		"message":              fmt.Sprintf("%s command surface is initialized but not yet implemented", command),
+		"message":              "Select a concrete subcommand.",
 		"availableSubcommands": visibleCommandNames(subcommands),
 	}
 	envelope := output.SuccessEnvelope(command, mode, nil, nil, payload)

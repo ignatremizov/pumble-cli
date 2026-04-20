@@ -64,6 +64,9 @@ func (store *Store) AliasesPath() string {
 // SaveProfile writes the one saved profile with required permissions.
 func (store *Store) SaveProfile(_ context.Context, profile auth.Profile) error {
 	profile = profile.Normalize(store.now())
+	if profile.SavedAPIKey == "" {
+		return auth.ErrInvalidProfile("savedApiKey is required")
+	}
 	if err := profile.Validate(); err != nil {
 		return err
 	}
@@ -72,6 +75,17 @@ func (store *Store) SaveProfile(_ context.Context, profile auth.Profile) error {
 	}
 	if err := validateExistingWritablePrivateFile(store.ProfilePath(), "saved profile", 0o600); err != nil {
 		return err
+	}
+	if _, err := os.Stat(store.ProfilePath()); err == nil {
+		var existing auth.Profile
+		if err := readJSONFile(store.ProfilePath(), &existing); err != nil {
+			return err
+		}
+		if !existing.CreatedAt.IsZero() {
+			profile.CreatedAt = existing.CreatedAt.UTC()
+		}
+	} else if !os.IsNotExist(err) {
+		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "failed to inspect saved profile path", err)
 	}
 	return writeJSONFile(store.ProfilePath(), profile, 0o600)
 }

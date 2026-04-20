@@ -50,6 +50,9 @@ func TestRootJSONReturnsSharedEnvelope(t *testing.T) {
 	if !ok {
 		t.Fatalf("data = %T, want object", envelope["data"])
 	}
+	if dataValue["message"] != "Select a concrete subcommand." {
+		t.Fatalf("data.message = %v, want %q", dataValue["message"], "Select a concrete subcommand.")
+	}
 	subcommands, ok := dataValue["availableSubcommands"].([]any)
 	if !ok {
 		t.Fatalf("availableSubcommands = %T, want array", dataValue["availableSubcommands"])
@@ -103,6 +106,9 @@ func TestNamespaceJSONReturnsSharedEnvelope(t *testing.T) {
 	}
 	if envelope.Data["status"] != "placeholder" {
 		t.Fatalf("data.status = %v, want %q", envelope.Data["status"], "placeholder")
+	}
+	if envelope.Data["message"] != "Select a concrete subcommand." {
+		t.Fatalf("data.message = %v, want %q", envelope.Data["message"], "Select a concrete subcommand.")
 	}
 }
 
@@ -160,6 +166,33 @@ func TestLeafHelpFlagWithLeafFlagsReturnsHelpEnvelope(t *testing.T) {
 	}
 	if envelope.Command != "help message send-dm" {
 		t.Fatalf("command = %q, want %q", envelope.Command, "help message send-dm")
+	}
+}
+
+func TestRootHelpFlagConsumesUnknownPreTopicFlagValue(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--help", "--email", "ann@example.com", "message", "send-dm", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Command string         `json:"command"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help message send-dm" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help message send-dm")
+	}
+	if envelope.Data["topic"] != "help message send-dm" {
+		t.Fatalf("data.topic = %v, want %q", envelope.Data["topic"], "help message send-dm")
 	}
 }
 

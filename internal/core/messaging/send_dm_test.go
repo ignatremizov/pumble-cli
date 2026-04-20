@@ -166,6 +166,70 @@ func TestDirectMessageServiceRevalidatesAliasResolvedRecipientAgainstVisibleUser
 	}
 }
 
+func TestDirectMessageServiceKeepsAliasResolvedRecipientWhenVisibleUserRefreshFails(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubDirectMessageRepository{listErr: context.DeadlineExceeded}
+	service := messaging.DirectMessageService{
+		Repository: repository,
+		Targets: stubResolvedDMTarget{result: targeting.ResolutionResult{
+			Status:           targeting.StatusResolved,
+			ResolutionSource: targeting.SourceAlias,
+			Input:            "ann",
+			Selected: targeting.ResolvedTarget{
+				Kind:         targeting.TargetUser,
+				UserID:       "u_alias",
+				Email:        "ann@example.com",
+				DisplayLabel: "Ann Morrison",
+			},
+		}},
+	}
+
+	if _, err := service.Send(context.Background(), messaging.DirectMessageRequest{
+		Recipient: messaging.DirectMessageSelector{Target: "ann"},
+		Text:      "hello",
+	}); err != nil {
+		t.Fatalf("Send() error = %v", err)
+	}
+	if repository.lastTarget.UserID != "u_alias" || repository.lastTarget.Email != "ann@example.com" {
+		t.Fatalf("lastTarget = %#v, want alias-resolved recipient preserved", repository.lastTarget)
+	}
+}
+
+func TestDirectMessageServiceKeepsAliasResolvedRecipientWhenVisibleUserRefreshOmitsMatch(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubDirectMessageRepository{
+		users: []discovery.User{
+			{ID: "u_other", Email: "other@example.com", Name: "Other User"},
+		},
+	}
+	service := messaging.DirectMessageService{
+		Repository: repository,
+		Targets: stubResolvedDMTarget{result: targeting.ResolutionResult{
+			Status:           targeting.StatusResolved,
+			ResolutionSource: targeting.SourceAlias,
+			Input:            "ann",
+			Selected: targeting.ResolvedTarget{
+				Kind:         targeting.TargetUser,
+				UserID:       "u_alias",
+				Email:        "ann@example.com",
+				DisplayLabel: "Ann Morrison",
+			},
+		}},
+	}
+
+	if _, err := service.Send(context.Background(), messaging.DirectMessageRequest{
+		Recipient: messaging.DirectMessageSelector{Target: "ann"},
+		Text:      "hello",
+	}); err != nil {
+		t.Fatalf("Send() error = %v", err)
+	}
+	if repository.lastTarget.UserID != "u_alias" || repository.lastTarget.Email != "ann@example.com" {
+		t.Fatalf("lastTarget = %#v, want alias-resolved recipient preserved", repository.lastTarget)
+	}
+}
+
 func TestDirectMessageServiceReturnsStructuredAmbiguousLookupFailure(t *testing.T) {
 	t.Parallel()
 

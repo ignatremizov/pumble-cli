@@ -369,19 +369,20 @@ func TestFileUploadTargetFallsThroughToVisibleUserLookupAfterAliasMiss(t *testin
 	}
 }
 
-func TestDeriveDirectMessageGroupActorFailsWhenCallerIsUnknown(t *testing.T) {
+func TestDeriveDirectMessageGroupActorPreservesInferredCallerIDWhenListUsersOmitsVisibleRow(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/listChannels":
 			_, _ = w.Write([]byte(`[
-				{"channel":{"id":"dm_1","name":"","channelType":"DIRECT","isArchived":false},"users":["u_self","u_2"]}
+				{"channel":{"id":"dm_1","name":"","channelType":"DIRECT","isArchived":false},"users":["u_self","u_ann"]},
+				{"channel":{"id":"dm_2","name":"","channelType":"DIRECT","isArchived":false},"users":["u_self","u_carol"]}
 			]`))
 		case "/listUsers":
 			_, _ = w.Write([]byte(`[
-				{"id":"u_self","email":"self@example.com","name":"Self User"},
-				{"id":"u_2","email":"ben@example.com","name":"Ben Carter"}
+				{"id":"u_ann","email":"ann@example.com","name":"Ann Morrison"},
+				{"id":"u_carol","email":"carol@example.com","name":"Carol Jones"}
 			]`))
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
@@ -408,10 +409,12 @@ func TestDeriveDirectMessageGroupActorFailsWhenCallerIsUnknown(t *testing.T) {
 	}
 
 	actor, err := deriveDirectMessageGroupActor(context.Background(), client, []string{"ann@example.com", "carol@example.com"}, nil)
-	if err == nil {
-		t.Fatal("deriveDirectMessageGroupActor() error = nil, want caller-identity failure")
+	if err != nil {
+		t.Fatalf("deriveDirectMessageGroupActor() error = %v", err)
 	}
-	_ = actor
+	if actor.UserID != "u_self" {
+		t.Fatalf("actor.UserID = %q, want inferred caller ID preserved", actor.UserID)
+	}
 }
 
 func writeSavedProfile(t *testing.T) string {

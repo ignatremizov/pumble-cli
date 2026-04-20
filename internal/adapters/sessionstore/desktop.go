@@ -254,7 +254,7 @@ func matchingWorkspacePayload(root map[string]any, payloads []map[string]any) ma
 	if len(payloads) == 1 {
 		return cloneMap(payloads[0])
 	}
-	return cloneMap(bestPayload(payloads))
+	return nil
 }
 
 func payloadScore(payload map[string]any) int {
