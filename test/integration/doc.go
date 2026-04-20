@@ -1,2 +1,3 @@
-// Package integration contains adapter- and CLI-level integration tests that exercise the shipped Pumble workflows.
+// Package integration contains adapter-level integration tests plus selected CLI-level
+// integration coverage for shipped Pumble workflows.
 package integration

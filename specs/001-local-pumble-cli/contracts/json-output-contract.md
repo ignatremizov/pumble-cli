@@ -198,6 +198,9 @@ For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only
 {
   "configDir": "/home/user/.config/pumble-cli",
   "profilePath": "/home/user/.config/pumble-cli/profile.json",
+  "workspaceLabel": "primary",
+  "savedCredentialUsable": true,
+  "apiBaseURL": "https://pumble-api-keys.addons.marketplace.cake.com",
   "credentialSource": "saved",
   "valid": true
 }
@@ -467,6 +470,8 @@ For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only
 
 ### File-upload payload
 
+Channel message:
+
 ```json
 {
   "targetKind": "channel_message",
@@ -487,6 +492,57 @@ For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only
     "conversationKind": "channel",
     "channelId": "c_123",
     "channelName": "bot"
+  }
+}
+```
+
+Channel thread reply:
+
+```json
+{
+  "targetKind": "channel_thread_reply",
+  "localFile": {
+    "path": "/home/me/design.pdf",
+    "name": "design.pdf",
+    "sizeBytes": 15453,
+    "mimeType": "application/pdf"
+  },
+  "file": {
+    "fileId": "f_123",
+    "name": "design.pdf",
+    "mimeType": "application/pdf",
+    "path": "https://files.pumble.com/..."
+  },
+  "message": {
+    "messageId": "m_reply",
+    "conversationKind": "thread_reply",
+    "channelId": "c_123",
+    "channelName": "bot",
+    "threadRootMessageId": "m_root"
+  }
+}
+```
+
+Direct message:
+
+```json
+{
+  "targetKind": "direct_message",
+  "localFile": {
+    "path": "/home/me/design.pdf",
+    "name": "design.pdf",
+    "sizeBytes": 15453,
+    "mimeType": "application/pdf"
+  },
+  "file": {
+    "fileId": "f_123",
+    "name": "design.pdf",
+    "mimeType": "application/pdf",
+    "path": "https://files.pumble.com/..."
+  },
+  "message": {
+    "messageId": "m_dm",
+    "conversationKind": "dm"
   }
 }
 ```

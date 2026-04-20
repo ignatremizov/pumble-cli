@@ -91,7 +91,9 @@ Captures the output of turning user input into a canonical target or actionable 
 | `resolutionSource` | enum(`canonical`,`alias`,`lookup`,`explicit`) | How resolution succeeded. |
 | `status` | enum(`resolved`,`ambiguous`,`not_found`,`invalid`,`inaccessible`) | Safe pre-mutation outcome. |
 | `matches` | []ResolvedTarget | Included when ambiguity or list output is relevant. |
+| `selectedInput` | string | Canonical selector echoed back after successful resolution when the CLI needs to preserve the exact acted-on selector. |
 | `selected` | ResolvedTarget | The chosen canonical target when resolution succeeds. |
+| `messageRef` | MessageReference | Present when resolution yields one actionable message reference rather than a broader target. |
 
 ### 6. Resolved Target
 
@@ -169,6 +171,7 @@ Visibility-scoped message snapshot returned by history, search, or thread inspec
 | `authorDisplay` | string | Human-facing author detail. |
 | `reactions` | []ReactionSummary | Visible reaction data only. |
 | `files` | []FileReference | Visible file metadata only. |
+| `filesExposed` | bool | True when upstream exposed file metadata arrays even if no actionable visible file references were present. |
 | `isThreadRoot` | bool | Used by thread output. |
 | `replyCount` | int or null | Visible metadata only. |
 
@@ -229,7 +232,9 @@ Normalized request object for file download or upload.
 
 ```text
 Start
-  -> env credential present? yes -> ActiveCredential(env)
+  -> explicit --api-key present? yes -> ActiveCredential(env)
+      -> empty after trim? yes -> MissingCredential error (do not fall back to PUMBLE_API_KEY)
+  -> no -> PUMBLE_API_KEY present? yes -> ActiveCredential(env)
   -> no -> saved profile present?
       -> no -> MissingCredential error
       -> yes -> permissions valid?
