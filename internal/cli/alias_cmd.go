@@ -35,7 +35,7 @@ func newAliasAddCommand(commandContext *CommandContext) *cobra.Command {
 	var input alias.AddInput
 
 	command := &cobra.Command{
-		Use:   "add",
+		Use:   "add --alias <value> --kind <user|channel> [target flags] [--display-name <text>]",
 		Short: "Add a local alias",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
@@ -59,7 +59,7 @@ func newAliasUpdateCommand(commandContext *CommandContext) *cobra.Command {
 	var input alias.UpdateInput
 
 	command := &cobra.Command{
-		Use:   "update",
+		Use:   "update --alias <value> [--new-alias <value>] [target flags] [--display-name <text>]",
 		Short: "Update a local alias",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
@@ -110,7 +110,7 @@ func newAliasRemoveCommand(commandContext *CommandContext) *cobra.Command {
 	var input alias.RemoveInput
 
 	command := &cobra.Command{
-		Use:   "remove",
+		Use:   "remove --alias <value>",
 		Short: "Remove a local alias",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {

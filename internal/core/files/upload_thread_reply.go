@@ -39,7 +39,7 @@ func (service ThreadReplyUploadService) Upload(ctx context.Context, request Thre
 	if err != nil {
 		return UploadResult{}, nil, withUploadStage(err, UploadStageValidateLocal, "failed to validate local upload input")
 	}
-	text, err := validateUploadText(request.Text, "reply text is required")
+	text, err := validateUploadText(request.Text)
 	if err != nil {
 		return UploadResult{}, nil, withUploadStage(err, UploadStageValidateLocal, "failed to validate local upload input")
 	}

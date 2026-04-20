@@ -21,7 +21,7 @@ func newUserListCommand(commandContext *CommandContext) *cobra.Command {
 	var query string
 
 	command := &cobra.Command{
-		Use:     "list",
+		Use:     "list [--query <text>]",
 		Short:   "List visible users",
 		Args:    cobra.NoArgs,
 		Example: "pumble user list --query ann",
@@ -48,7 +48,7 @@ func newUserLookupCommand(commandContext *CommandContext) *cobra.Command {
 	var query string
 
 	command := &cobra.Command{
-		Use:     "lookup",
+		Use:     "lookup --query <text>",
 		Short:   "Look up one visible user",
 		Args:    cobra.NoArgs,
 		Example: "pumble user lookup --query ann@example.com",

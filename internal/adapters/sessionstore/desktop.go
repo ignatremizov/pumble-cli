@@ -122,11 +122,21 @@ func copyDir(src, dst string) error {
 	for _, entry := range entries {
 		sourcePath := filepath.Join(src, entry.Name())
 		targetPath := filepath.Join(dst, entry.Name())
-		if entry.IsDir() {
+		info, err := os.Lstat(sourcePath)
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return errors.New("desktop session store must not contain symlinks")
+		}
+		if info.IsDir() {
 			if err := copyDir(sourcePath, targetPath); err != nil {
 				return err
 			}
 			continue
+		}
+		if !info.Mode().IsRegular() {
+			return errors.New("desktop session store must contain only regular files")
 		}
 		source, err := os.Open(sourcePath)
 		if err != nil {

@@ -47,7 +47,7 @@ func (service DirectMessageUploadService) Upload(ctx context.Context, request Di
 	if err != nil {
 		return UploadResult{}, nil, withUploadStage(err, UploadStageValidateLocal, "failed to validate local upload input")
 	}
-	text, err := validateUploadText(request.Text, "message text is required")
+	text, err := validateUploadText(request.Text)
 	if err != nil {
 		return UploadResult{}, nil, withUploadStage(err, UploadStageValidateLocal, "failed to validate local upload input")
 	}

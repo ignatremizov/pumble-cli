@@ -235,6 +235,13 @@ func copyToTemp(path string) (string, func(), error) {
 		return "", nil, err
 	}
 	copyOne := func(sourcePath, destPath string) error {
+		info, err := os.Lstat(sourcePath)
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			return errors.New("browser session database must be a regular file")
+		}
 		source, err := os.Open(sourcePath)
 		if err != nil {
 			return err
@@ -258,7 +265,7 @@ func copyToTemp(path string) (string, func(), error) {
 	}
 	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
 		sidecar := path + suffix
-		if _, err := os.Stat(sidecar); err != nil {
+		if _, err := os.Lstat(sidecar); err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}

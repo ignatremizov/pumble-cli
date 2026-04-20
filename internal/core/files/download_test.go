@@ -238,7 +238,7 @@ func TestDownloadServiceRejectsFetchedMessageIDMismatch(t *testing.T) {
 	if err == nil {
 		t.Fatal("Download() error = nil, want fetched-message mismatch rejection")
 	}
-	appErr := assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
+	appErr := assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageDownload)
 	if got := appErr.Details["fetchedMessageId"]; got != "m_other" {
 		t.Fatalf("details.fetchedMessageId = %#v, want m_other", got)
 	}

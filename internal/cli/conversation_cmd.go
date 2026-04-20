@@ -23,7 +23,7 @@ func newConversationListCommand(commandContext *CommandContext) *cobra.Command {
 	var command *cobra.Command
 
 	command = &cobra.Command{
-		Use:     "list",
+		Use:     "list [--kind <kind>] [--query <text>]",
 		Short:   "List visible channels and direct-message conversations",
 		Args:    cobra.NoArgs,
 		Example: "pumble conversation list --kind all --query bot",
@@ -64,7 +64,7 @@ func newConversationLookupCommand(commandContext *CommandContext) *cobra.Command
 	var command *cobra.Command
 
 	command = &cobra.Command{
-		Use:     "lookup",
+		Use:     "lookup --query <text> [--kind <kind>]",
 		Short:   "Look up one visible conversation",
 		Args:    cobra.NoArgs,
 		Example: "pumble conversation lookup --kind channel --query bot",

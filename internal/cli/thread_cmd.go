@@ -24,7 +24,7 @@ func newThreadGetCommand(commandContext *CommandContext) *cobra.Command {
 	var limit int
 
 	command := &cobra.Command{
-		Use:     "get",
+		Use:     "get (--channel-id <id> | --channel-name <name>) --message-id <id> [--limit <n>]",
 		Short:   "Get one thread",
 		Args:    cobra.NoArgs,
 		Example: "pumble thread get --channel-name bot --message-id m_root",

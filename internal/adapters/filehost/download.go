@@ -28,10 +28,11 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 		return err
 	}
 	parentDir, fileName := filepath.Dir(outputPath), filepath.Base(outputPath)
-	parentHandle, err := os.Open(parentDir)
+	parentFD, err := unix.Open(parentDir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0)
 	if err != nil {
 		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to open download destination directory", err)
 	}
+	parentHandle := os.NewFile(uintptr(parentFD), parentDir)
 	defer func() { _ = parentHandle.Close() }()
 	reservationFD, err := unix.Openat(int(parentHandle.Fd()), fileName, unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY|unix.O_NOFOLLOW, 0o600)
 	if err != nil {

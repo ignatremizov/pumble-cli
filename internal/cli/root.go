@@ -130,6 +130,7 @@ func normalizeExplicitHelpTail(root *cobra.Command, args []string) []string {
 
 func explicitHelpArgIndex(root *cobra.Command, args []string) int {
 	current := root
+	sawPositional := false
 	for index := 0; index < len(args); index++ {
 		arg := args[index]
 		if arg == "--" {
@@ -141,9 +142,10 @@ func explicitHelpArgIndex(root *cobra.Command, args []string) int {
 			}
 			continue
 		}
-		if strings.TrimSpace(arg) == "help" {
+		if strings.TrimSpace(arg) == "help" && !sawPositional {
 			return index
 		}
+		sawPositional = true
 		if next := childCommand(current, arg); next != nil {
 			current = next
 		}
@@ -325,21 +327,37 @@ func newNamespaceCommand(use, short string, commandContext *CommandContext, chil
 
 func newHelpCommand(root *cobra.Command, commandContext *CommandContext) *cobra.Command {
 	return &cobra.Command{
-		Use:   "help [command...]",
-		Short: "Help about any command",
-		Args:  cobra.ArbitraryArgs,
+		Use:                "help [command...]",
+		Short:              "Help about any command",
+		Args:               cobra.ArbitraryArgs,
+		DisableFlagParsing: true,
 		RunE: func(_ *cobra.Command, args []string) error {
-			targetCommand, targetCommandID, exact := inferExactCommand(root, args)
+			if err := validateExplicitHelpArgs(root, args); err != nil {
+				return err
+			}
+			targetArgs := normalizeHelpTopicArgs(root, args)
+			targetCommand, targetCommandID, exact := inferExactCommand(root, targetArgs)
 			if !exact {
+				failureCommandID := helpCommandID(strings.Join(targetArgs, " "))
+				if strings.TrimSpace(strings.Join(targetArgs, " ")) == "" {
+					failureCommandID = helpCommandID(targetCommandID)
+				}
 				return coreerrors.WithDetails(
 					coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "help topic is invalid", nil),
 					map[string]any{
-						"command": helpCommandID(targetCommandID),
-						"topic":   strings.Join(args, " "),
+						"command": failureCommandID,
+						"topic":   strings.Join(targetArgs, " "),
 					},
 				)
 			}
-			if commandContext.Options.JSON {
+			previewPresent, previewValue := boolFlagIntent(root, commandContext.Options.RawArgs, "preview")
+			if err := validateGlobalFlagSupport(targetCommandID, &GlobalOptions{
+				Preview:        previewPresent && previewValue,
+				APIKeyProvided: hasAPIKeyIntent(root, commandContext.Options.RawArgs),
+			}); err != nil {
+				return err
+			}
+			if hasJSONIntent(root, commandContext.Options.RawArgs) {
 				return writeHelpEnvelope(
 					commandContext.Streams.Out,
 					helpCommandID(targetCommandID),
@@ -668,27 +686,62 @@ func inferFallbackCommand(current *cobra.Command, args []string, commandPath []s
 }
 
 func inferExplicitHelpCommandID(root *cobra.Command, args []string) (string, bool) {
+	helpIndex := explicitHelpArgIndex(root, args)
+	if helpIndex < 0 {
+		return "", false
+	}
+	targetArgs := normalizeHelpTopicArgs(root, args[helpIndex+1:])
+	if len(targetArgs) == 0 {
+		return helpCommandID(""), true
+	}
+	_, targetCommandID, exact := inferExactCommand(root, targetArgs)
+	if exact {
+		return helpCommandID(targetCommandID), true
+	}
+	if targetCommandID == root.Name() {
+		return helpCommandID(strings.Join(targetArgs, " ")), true
+	}
+	return helpCommandID(targetCommandID), true
+}
+
+func validateExplicitHelpArgs(root *cobra.Command, args []string) error {
 	current := root
 	for index := 0; index < len(args); index++ {
 		arg := args[index]
 		if arg == "--" {
-			break
+			return nil
 		}
 		if strings.HasPrefix(arg, "-") {
-			if known, consumesValue := classifyFlagForCommand(current, arg); known && consumesValue && index+1 < len(args) {
-				index++
+			flagName, hasInlineValue := parseFlagName(arg)
+			known, consumesValue := classifyFlagForCommand(current, arg)
+			if known {
+				if consumesValue && index+1 < len(args) {
+					index++
+				}
+				continue
 			}
-			continue
-		}
-		if arg == "help" {
-			_, targetCommandID, _ := inferExactCommand(root, args[index+1:])
-			return helpCommandID(targetCommandID), true
+			if flagName != "" && descendantFlagConsumesValue(current, flagName) {
+				if hasInlineValue {
+					continue
+				}
+				if index+1 < len(args) && !strings.HasPrefix(args[index+1], "-") {
+					index++
+					continue
+				}
+			}
+			return coreerrors.WithDetails(
+				coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "help topic is invalid", nil),
+				map[string]any{
+					"command": helpCommandID(strings.Join(normalizeHelpTopicArgs(root, args), " ")),
+					"topic":   strings.Join(normalizeHelpTopicArgs(root, args), " "),
+				},
+			)
 		}
 		if next := childCommand(current, arg); next != nil {
 			current = next
 		}
 	}
-	return "", false
+	return nil
 }
 
 func inferHelpFlagCommandID(root *cobra.Command, args []string) (string, bool) {

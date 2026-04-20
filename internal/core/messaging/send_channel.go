@@ -52,6 +52,16 @@ func (result SendChannelResult) RenderHuman(w io.Writer) error {
 	if _, err := fmt.Fprintf(w, "%s channel message to %s\n", modeLabel, sanitizeHumanLine(channelLabel)); err != nil {
 		return err
 	}
+	if _, err := fmt.Fprintf(
+		w,
+		"Channel: id=%s name=%s source=%s input=%s\n",
+		sanitizeHumanLine(renderOptionalString(result.Target.ChannelID, "<none>")),
+		sanitizeHumanLine(renderOptionalString(result.Target.ChannelName, "<none>")),
+		sanitizeHumanLine(string(result.Resolution.ResolutionSource)),
+		sanitizeHumanLine(renderOptionalString(result.Resolution.Input, "<none>")),
+	); err != nil {
+		return err
+	}
 	if err := renderMultilineField(w, "text", result.Text); err != nil {
 		return err
 	}
@@ -262,7 +272,7 @@ func (service SendChannelService) resolveVisibleChannel(ctx context.Context, res
 			channelName,
 		)
 		if err != nil {
-			return discovery.Conversation{}, err
+			return discovery.Conversation{}, mapExactSendChannelLookupError(err, firstNonEmpty(channelID, channelName))
 		}
 		if channel.Kind != discovery.ConversationKindChannel {
 			return discovery.Conversation{}, coreerrors.WithDetails(
@@ -345,6 +355,29 @@ func (service SendChannelService) resolveVisibleChannel(ctx context.Context, res
 			},
 		)
 	}
+}
+
+func mapExactSendChannelLookupError(err error, input string) error {
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) || appErr == nil {
+		return err
+	}
+	if appErr.Code != coreerrors.CodeRemoteFailure {
+		return err
+	}
+	if status, ok := appErr.Details["status"].(float64); ok && int(status) == 404 {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+			map[string]any{"input": strings.TrimSpace(input)},
+		)
+	}
+	if status, ok := appErr.Details["status"].(int); ok && status == 404 {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+			map[string]any{"input": strings.TrimSpace(input)},
+		)
+	}
+	return err
 }
 
 func firstIf(ok bool, value string) string {

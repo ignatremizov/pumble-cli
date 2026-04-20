@@ -40,7 +40,7 @@ func newConfigInitCommand(commandContext *CommandContext) *cobra.Command {
 	var apiBaseURL string
 
 	command := &cobra.Command{
-		Use:   "init",
+		Use:   "init [--saved-api-key <key>] [--workspace-label <label>] [--api-base-url <url>]",
 		Short: "Initialize local configuration",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

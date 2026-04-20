@@ -44,7 +44,7 @@ func newReactionMutationCommand(commandContext *CommandContext, action reactions
 	}
 
 	command := &cobra.Command{
-		Use:     use,
+		Use:     use + " (--channel-id <id> | --channel-name <name>) --message-id <id> --emoji <emoji>",
 		Short:   short,
 		Args:    cobra.NoArgs,
 		Example: example,

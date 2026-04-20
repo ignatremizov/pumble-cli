@@ -269,7 +269,7 @@ Normalize request
 Inspect message output
   -> choose one visible file reference
   -> validate retrievable locator/path
-  -> resolve session source (desktop first, Firefox browser fallback, Chromium-family best-effort when readable cookie values exist)
+  -> resolve session source (desktop first, then best compatible browser-backed source among readable Firefox/Chromium-family session stores)
   -> validate local destination
   -> download bytes
   -> persist file

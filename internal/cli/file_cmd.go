@@ -30,7 +30,7 @@ func newFileDownloadCommand(commandContext *CommandContext) *cobra.Command {
 	var outputPath string
 
 	command := &cobra.Command{
-		Use:     "download",
+		Use:     "download (--channel-id <id> | --channel-name <name>) --message-id <id> (--file-id <id> | --file-name <name> | --file-index <n>) --output <path>",
 		Short:   "Download one visible file",
 		Args:    cobra.NoArgs,
 		Example: "pumble file download --channel-name bot --message-id m_123 --file-index 1 --output ./design.pdf",
@@ -108,7 +108,7 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 	var target string
 
 	command := &cobra.Command{
-		Use:     "upload",
+		Use:     "upload ((--channel-id <id> | --channel-name <name> | --channel-target <target>) [--message-id <id>] | --email <email> | --user-id <id> | --target <target>) --file <path> [--text <text>]",
 		Short:   "Upload one file to one supported target",
 		Args:    cobra.NoArgs,
 		Example: "pumble file upload --channel-name bot --file ./design.pdf --text 'latest draft'",
@@ -233,7 +233,6 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 	command.Flags().StringVar(&userID, "user-id", "", "Canonical recipient user ID for DM uploads")
 	command.Flags().StringVar(&target, "target", "", "Canonical or alias-backed recipient target for DM uploads")
 	_ = command.MarkFlagRequired("file")
-	_ = command.MarkFlagRequired("text")
 	return command
 }
 

@@ -155,9 +155,9 @@ func withUploadStage(err error, stage UploadStage, message string) error {
 	)
 }
 
-func validateUploadText(text string, emptyMessage string) (string, error) {
+func validateUploadText(text string) (string, error) {
 	if strings.TrimSpace(text) == "" {
-		return "", coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, emptyMessage)
+		return "", nil
 	}
 	return text, nil
 }

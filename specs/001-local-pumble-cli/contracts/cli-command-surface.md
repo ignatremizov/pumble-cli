@@ -416,13 +416,14 @@ Uploads one local file and sends it into one supported target.
 
 - `--file <path>`
 - one target mode:
-  - channel message: `--channel-id`, `--channel-name`, or `--channel-target` + `--text`
-  - channel-thread reply: channel context + `--message-id` + `--text`
-  - direct message: `--email`, `--user-id`, or `--target` + `--text`
+  - channel message: `--channel-id`, `--channel-name`, or `--channel-target`
+  - channel-thread reply: channel context + `--message-id`
+  - direct message: `--email`, `--user-id`, or `--target`
 
 **Contract**
 
 - `--preview` is rejected for `file upload` in v1; the command is live-only
+- `--text` is optional for `file upload`; when omitted the upload sends only the attachment
 - validates the local file before any remote mutation
 - requires a compatible local desktop or browser session
 - resolves one explicit upload target kind before any remote transfer begins

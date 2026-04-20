@@ -37,7 +37,7 @@ func newMessageSendDMCommand(commandContext *CommandContext) *cobra.Command {
 	var text string
 
 	command := &cobra.Command{
-		Use:     "send-dm",
+		Use:     "send-dm (--email <email> | --user-id <id> | --target <target>) --text <text>",
 		Short:   "Send one direct message",
 		Args:    cobra.NoArgs,
 		Example: "pumble message send-dm --target ann --text 'hi @AnnMorrison'",
@@ -88,7 +88,7 @@ func newMessageSendDMGroupCommand(commandContext *CommandContext) *cobra.Command
 	var text string
 
 	command := &cobra.Command{
-		Use:   "send-dm-group",
+		Use:   "send-dm-group (--email <email>... | --user-id <id>...) --text <text>",
 		Short: "Send one deliberate multi-user DM",
 		Args:  cobra.NoArgs,
 		Example: "pumble message send-dm-group --email ann@example.com --email ben@example.com " +
@@ -143,7 +143,7 @@ func newMessageSendChannelCommand(commandContext *CommandContext) *cobra.Command
 	var text string
 
 	command := &cobra.Command{
-		Use:     "send-channel",
+		Use:     "send-channel (--channel-id <id> | --channel-name <name> | --target <target>) --text <text>",
 		Short:   "Send one channel message",
 		Args:    cobra.NoArgs,
 		Example: "pumble message send-channel --target bot --text 'deploy complete' --preview",
@@ -194,7 +194,7 @@ func newMessageHistoryCommand(commandContext *CommandContext) *cobra.Command {
 	var limit int
 
 	command := &cobra.Command{
-		Use:     "history",
+		Use:     "history (--channel-id <id> | --channel-name <name>) [--limit <n>]",
 		Short:   "Inspect recent visible messages in one channel",
 		Args:    cobra.NoArgs,
 		Example: "pumble message history --channel-name bot --limit 20",
@@ -242,7 +242,7 @@ func newMessageSearchCommand(commandContext *CommandContext) *cobra.Command {
 	var query string
 
 	command := &cobra.Command{
-		Use:     "search",
+		Use:     "search (--channel-id <id> | --channel-name <name>) --query <text>",
 		Short:   "Search visible messages within one channel",
 		Args:    cobra.NoArgs,
 		Example: "pumble message search --channel-name bot --query deploy",
@@ -293,7 +293,7 @@ func newMessageReplyCommand(commandContext *CommandContext) *cobra.Command {
 	var text string
 
 	command := &cobra.Command{
-		Use:     "reply",
+		Use:     "reply (--channel-id <id> | --channel-name <name>) --message-id <id> --text <text>",
 		Short:   "Reply to one message",
 		Args:    cobra.NoArgs,
 		Example: "pumble message reply --channel-name bot --message-id m_root --text 'deploy complete'",
@@ -339,7 +339,7 @@ func newMessageEditCommand(commandContext *CommandContext) *cobra.Command {
 	var text string
 
 	command := &cobra.Command{
-		Use:     "edit",
+		Use:     "edit (--channel-id <id> | --channel-name <name>) --message-id <id> --text <text>",
 		Short:   "Edit one message",
 		Args:    cobra.NoArgs,
 		Example: "pumble message edit --channel-name bot --message-id m_123 --text 'replacement'",
@@ -384,7 +384,7 @@ func newMessageDeleteCommand(commandContext *CommandContext) *cobra.Command {
 	var channelID string
 
 	command := &cobra.Command{
-		Use:     "delete",
+		Use:     "delete (--channel-id <id> | --channel-name <name>) --message-id <id>",
 		Short:   "Delete one message",
 		Args:    cobra.NoArgs,
 		Example: "pumble message delete --channel-name bot --message-id m_123 --preview",
@@ -618,14 +618,14 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 	for _, user := range users {
 		usersByID[strings.TrimSpace(user.ID)] = user
 	}
+	conversations = enrichConversationParticipants(conversations, usersByID)
 	participantsByID := participantMetadataByID(conversations)
 
 	recipientEmails := normalizeRecipientEmails(emails)
 	recipientUserIDs := normalizeRecipientIDs(userIDs)
 	currentUserIDs := currentUserCandidateIDs(conversations)
 	if len(currentUserIDs) == 1 {
-		actor := participantRefForUserID(currentUserIDs[0], usersByID, participantsByID)
-		return actor, nil
+		return participantRefForUserID(currentUserIDs[0], usersByID, participantsByID), nil
 	}
 
 	candidateIDs := actorCandidatesForRecipients(conversations, recipientEmails, recipientUserIDs)
@@ -758,6 +758,46 @@ func participantMetadataByID(conversations []discovery.Conversation) map[string]
 		}
 	}
 	return participants
+}
+
+func enrichConversationParticipants(conversations []discovery.Conversation, usersByID map[string]discovery.User) []discovery.Conversation {
+	if len(usersByID) == 0 {
+		return conversations
+	}
+	enriched := make([]discovery.Conversation, 0, len(conversations))
+	for _, conversation := range conversations {
+		clone := conversation
+		participants := append([]targeting.ParticipantRef(nil), conversation.Participants...)
+		if len(participants) < len(conversation.ParticipantIDs) {
+			extra := make([]targeting.ParticipantRef, len(conversation.ParticipantIDs)-len(participants))
+			participants = append(participants, extra...)
+		}
+		for index, participantID := range conversation.ParticipantIDs {
+			participantID = strings.TrimSpace(participantID)
+			if participantID == "" {
+				continue
+			}
+			if index >= len(participants) {
+				continue
+			}
+			participant := participants[index]
+			if strings.TrimSpace(participant.UserID) == "" {
+				participant.UserID = participantID
+			}
+			if user, ok := usersByID[participantID]; ok {
+				if strings.TrimSpace(participant.Email) == "" {
+					participant.Email = strings.TrimSpace(user.Email)
+				}
+				if strings.TrimSpace(participant.DisplayName) == "" {
+					participant.DisplayName = strings.TrimSpace(user.Name)
+				}
+			}
+			participants[index] = participant
+		}
+		clone.Participants = participants
+		enriched = append(enriched, clone)
+	}
+	return enriched
 }
 
 func participantRefForUserID(

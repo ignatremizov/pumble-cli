@@ -45,7 +45,7 @@ func (service ChannelMessageUploadService) Upload(ctx context.Context, request C
 	if err != nil {
 		return UploadResult{}, nil, withUploadStage(err, UploadStageValidateLocal, "failed to validate local upload input")
 	}
-	text, err := validateUploadText(request.Text, "channel message text is required")
+	text, err := validateUploadText(request.Text)
 	if err != nil {
 		return UploadResult{}, nil, withUploadStage(err, UploadStageValidateLocal, "failed to validate local upload input")
 	}
@@ -103,12 +103,12 @@ func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, r
 	hasTarget := target != ""
 	hasSelector := channelID != "" || channelName != ""
 	if hasTarget && hasSelector {
-		return discovery.Conversation{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide exactly one of --target, --channel-id, or --channel-name")
+		return discovery.Conversation{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide exactly one of --channel-target, --channel-id, or --channel-name")
 	}
 	if !hasTarget && !hasSelector {
 		return discovery.Conversation{}, coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "exactly one channel selector is required"),
-			map[string]any{"selectors": []string{"target", "channelId", "channelName"}},
+			map[string]any{"selectors": []string{"channelTarget", "channelId", "channelName"}},
 		)
 	}
 	if channelID != "" && channelName != "" {
@@ -130,7 +130,7 @@ func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, r
 			}
 			channel, err := service.Repository.GetChannel(ctx, resolution.Selected.ChannelID, resolution.Selected.ChannelName)
 			if err != nil {
-				return discovery.Conversation{}, err
+				return discovery.Conversation{}, mapExactChannelLookupError(err, target)
 			}
 			return channel, nil
 		case targeting.StatusAmbiguous:
@@ -172,7 +172,7 @@ func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, r
 	if !hasTarget {
 		channel, err := service.Repository.GetChannel(ctx, channelID, channelName)
 		if err != nil {
-			return discovery.Conversation{}, err
+			return discovery.Conversation{}, mapExactChannelLookupError(err, firstNonEmpty(channelID, channelName))
 		}
 		if err := ensureExactChannelUploadSelector(channelID, channelName, channel); err != nil {
 			return discovery.Conversation{}, err
@@ -180,6 +180,29 @@ func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, r
 		return channel, nil
 	}
 	return discovery.Conversation{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid")
+}
+
+func mapExactChannelLookupError(err error, input string) error {
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) || appErr == nil {
+		return err
+	}
+	if appErr.Code != coreerrors.CodeRemoteFailure {
+		return err
+	}
+	if status, ok := appErr.Details["status"].(float64); ok && int(status) == 404 {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+			map[string]any{"input": strings.TrimSpace(input)},
+		)
+	}
+	if status, ok := appErr.Details["status"].(int); ok && status == 404 {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+			map[string]any{"input": strings.TrimSpace(input)},
+		)
+	}
+	return err
 }
 
 func resolveChannelTargetInput(ctx context.Context, resolver ChannelUploadTargetResolver, input string) (targeting.ResolutionResult, error) {

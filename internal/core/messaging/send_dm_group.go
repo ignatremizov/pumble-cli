@@ -105,6 +105,9 @@ func (service DirectMessageGroupService) Send(ctx context.Context, request Direc
 		}
 		participants = append(participants, participant)
 	}
+	if err := validateSelfRecipientCoverage(request.Actor, participants, inputKind); err != nil {
+		return DirectMessageGroupResult{}, err
+	}
 
 	target := targeting.ResolvedTarget{
 		Kind:         targeting.TargetDMGroup,
@@ -253,6 +256,21 @@ func validateSelfRecipient(actor, participant targeting.ParticipantRef, inputKin
 		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message-group cannot include the caller as a recipient"),
 		map[string]any{"recipient": input, "inputKind": inputKind},
 	)
+}
+
+func validateSelfRecipientCoverage(actor targeting.ParticipantRef, participants []targeting.ParticipantRef, inputKind string) error {
+	if inputKind != "email" {
+		return nil
+	}
+	if strings.TrimSpace(actor.UserID) == "" || strings.TrimSpace(actor.Email) != "" {
+		return nil
+	}
+	for _, participant := range participants {
+		if strings.TrimSpace(participant.UserID) == "" {
+			return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message-group could not verify caller identity for self-recipient protection")
+		}
+	}
+	return nil
 }
 
 func normalizeNonEmpty(values []string, transform func(string) string) ([]string, bool) {

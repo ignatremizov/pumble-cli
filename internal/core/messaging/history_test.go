@@ -301,7 +301,7 @@ func TestHistoryServiceRejectsMismatchedResolvedChannel(t *testing.T) {
 	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
 }
 
-func TestHistoryServiceRejectsResolvedChannelWithoutStableID(t *testing.T) {
+func TestHistoryServiceAcceptsResolvedChannelWithCanonicalNameOnly(t *testing.T) {
 	t.Parallel()
 
 	service := messaging.HistoryService{
@@ -313,14 +313,17 @@ func TestHistoryServiceRejectsResolvedChannelWithoutStableID(t *testing.T) {
 		},
 	}
 
-	_, err := service.History(context.Background(), messaging.HistoryRequest{
+	result, err := service.History(context.Background(), messaging.HistoryRequest{
 		Channel: messaging.ChannelSelector{ChannelName: "bot"},
 		Limit:   10,
 	})
 	if err == nil {
-		t.Fatal("History() error = nil, want missing-stable-id rejection")
+		if result.Channel.ChannelName != "bot" {
+			t.Fatalf("result.Channel.ChannelName = %q, want %q", result.Channel.ChannelName, "bot")
+		}
+		return
 	}
-	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
+	t.Fatalf("History() error = %v, want nil for canonical-name-only resolution", err)
 }
 
 func TestHistoryServiceRejectsMessageFromDifferentChannel(t *testing.T) {

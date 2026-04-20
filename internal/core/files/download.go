@@ -123,12 +123,12 @@ func (service DownloadService) Download(ctx context.Context, request DownloadReq
 	switch {
 	case fetchedMessageID == "":
 		return DownloadResult{}, nil, coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message is missing a message ID"),
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "fetched message is missing a message ID"),
 			map[string]any{"requestedMessageId": messageRef.MessageID},
 		)
 	case fetchedMessageID != messageRef.MessageID:
 		return DownloadResult{}, nil, coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message id did not match the requested message"),
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "fetched message id did not match the requested message"),
 			map[string]any{"requestedMessageId": messageRef.MessageID, "fetchedMessageId": fetchedMessageID},
 		)
 	}
@@ -141,7 +141,7 @@ func (service DownloadService) Download(ctx context.Context, request DownloadReq
 		return DownloadResult{}, nil, err
 	}
 	if strings.TrimSpace(fileRef.Path) == "" {
-		return DownloadResult{}, nil, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageDownload, "selected file does not expose a downloadable locator")
+		return DownloadResult{}, nil, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "selected file does not expose a downloadable locator")
 	}
 
 	outputPath, err := validateDownloadDestination(request.OutputPath)
