@@ -207,14 +207,12 @@ func resolveChannelSelector(channel discovery.Conversation) (messaging.ChannelSe
 	if channelID := strings.TrimSpace(channel.ChannelID); channelID != "" {
 		return messaging.ChannelSelector{ChannelID: channelID}, nil
 	}
-	if channelName := strings.TrimSpace(channel.ChannelName); channelName != "" {
-		return messaging.ChannelSelector{ChannelName: channelName}, nil
-	}
 	return messaging.ChannelSelector{}, coreerrors.WithDetails(
-		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a canonical selector"),
+		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a stable channel ID"),
 		map[string]any{
 			"kind":           string(channel.Kind),
 			"conversationId": strings.TrimSpace(channel.ConversationID),
+			"channel":        strings.TrimSpace(channel.ChannelName),
 		},
 	)
 }

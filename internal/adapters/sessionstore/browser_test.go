@@ -12,6 +12,7 @@ import (
 	"github.com/syndtr/goleveldb/leveldb"
 	_ "modernc.org/sqlite"
 
+	"github.com/ignat/pumble-cli/internal/core/files"
 	"github.com/ignat/pumble-cli/internal/platform/paths"
 )
 
@@ -505,6 +506,9 @@ func TestBrowserResolverPreservesCookiePathPrecedence(t *testing.T) {
 	if got := source.CookieHeaderForURL("https://files.pumble.com/workspace/files/doc.pdf"); got != "AuthToken=deep-token; AuthToken=root-token" {
 		t.Fatalf("CookieHeaderForURL(workspace file) = %q, want deep+root cookies", got)
 	}
+	if got := source.CookieHeaderForURL("https://files.pumble.com/outside/doc.pdf"); got != "AuthToken=root-token" {
+		t.Fatalf("CookieHeaderForURL(outside path) = %q, want only root-path cookie", got)
+	}
 }
 
 func TestBrowserResolverDoesNotUseBareParentHostCookiesForFilesSubdomain(t *testing.T) {
@@ -545,6 +549,21 @@ func TestBrowserResolverDoesNotUseBareParentHostCookiesForFilesSubdomain(t *test
 	}
 	if source.CookieHeader != "AuthToken=dotted-parent" {
 		t.Fatalf("source.CookieHeader = %q, want only dotted parent-domain cookie", source.CookieHeader)
+	}
+}
+
+func TestCookieHeaderForURLReturnsEmptyWhenStructuredCookiesDoNotMatchPath(t *testing.T) {
+	t.Parallel()
+
+	source := files.SessionSource{
+		CookieHeader: "AuthToken=deep-token",
+		Cookies: []files.SessionCookie{
+			{Name: "AuthToken", Value: "deep-token", Domain: "files.pumble.com", Path: "/workspace/files"},
+		},
+	}
+
+	if got := source.CookieHeaderForURL("https://files.pumble.com/upload/files"); got != "" {
+		t.Fatalf("CookieHeaderForURL(upload) = %q, want empty when no structured cookie matches path", got)
 	}
 }
 

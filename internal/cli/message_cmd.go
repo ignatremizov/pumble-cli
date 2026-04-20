@@ -564,6 +564,7 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 		if requestedRecipientsContainParticipant(actor, recipientEmails, recipientUserIDs) {
 			return actor, nil
 		}
+		return actor, nil
 	}
 
 	candidateIDs := actorCandidatesForRecipients(conversations, recipientEmails, recipientUserIDs)
@@ -571,7 +572,11 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 		return participantRefForUserID(candidateIDs[0], usersByID, participantsByID), nil
 	}
 
-	return targeting.ParticipantRef{}, nil
+	return targeting.ParticipantRef{}, coreerrors.New(
+		coreerrors.CodeCLIInvalid,
+		coreerrors.StageResolution,
+		"unable to determine caller identity for direct-message-group safety checks",
+	)
 }
 
 func normalizeRecipientEmails(emails []string) map[string]struct{} {
@@ -749,7 +754,21 @@ func intersectSet(left, right map[string]struct{}) map[string]struct{} {
 }
 
 func validateLocalDirectMessageTarget(ctx context.Context, resolver *alias.CommandService, input string) error {
-	if resolver == nil || strings.TrimSpace(input) == "" {
+	trimmed := strings.TrimSpace(input)
+	if trimmed == "" {
+		return nil
+	}
+	parsed := targeting.Parser{}.ParseTarget(trimmed)
+	if parsed.Status == targeting.StatusResolved {
+		if parsed.Selected.Kind != targeting.TargetUser {
+			return coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target must resolve to a user"),
+				map[string]any{"input": input, "resolvedKind": string(parsed.Selected.Kind)},
+			)
+		}
+		return nil
+	}
+	if resolver == nil {
 		return nil
 	}
 	resolution, err := resolver.ResolveTargetInput(ctx, input)
@@ -779,7 +798,21 @@ func validateLocalDirectMessageTarget(ctx context.Context, resolver *alias.Comma
 }
 
 func validateLocalChannelTarget(ctx context.Context, resolver *alias.CommandService, input string) error {
-	if resolver == nil || strings.TrimSpace(input) == "" {
+	trimmed := strings.TrimSpace(input)
+	if trimmed == "" {
+		return nil
+	}
+	parsed := targeting.Parser{}.ParseTarget(trimmed)
+	if parsed.Status == targeting.StatusResolved {
+		if parsed.Selected.Kind != targeting.TargetChannel {
+			return coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target must resolve to a channel"),
+				map[string]any{"input": input, "resolvedKind": string(parsed.Selected.Kind)},
+			)
+		}
+		return nil
+	}
+	if resolver == nil {
 		return nil
 	}
 	resolution, err := resolver.ResolveTargetInput(ctx, input)

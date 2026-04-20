@@ -236,6 +236,28 @@ func TestHistoryServiceRejectsMismatchedResolvedChannel(t *testing.T) {
 	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
 }
 
+func TestHistoryServiceRejectsResolvedChannelWithoutStableID(t *testing.T) {
+	t.Parallel()
+
+	service := messaging.HistoryService{
+		Repository: &stubHistoryRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelName: "bot",
+			},
+		},
+	}
+
+	_, err := service.History(context.Background(), messaging.HistoryRequest{
+		Channel: messaging.ChannelSelector{ChannelName: "bot"},
+		Limit:   10,
+	})
+	if err == nil {
+		t.Fatal("History() error = nil, want missing-stable-id rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
+}
+
 func TestHistoryServiceRejectsMessageFromDifferentChannel(t *testing.T) {
 	t.Parallel()
 

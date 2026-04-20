@@ -279,6 +279,104 @@ func TestExplicitHelpTopicAfterLeadingPersistentFlagPreservesTopic(t *testing.T)
 	}
 }
 
+func TestExplicitHelpValidatesGlobalsAgainstResolvedTarget(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "message", "send-dm", "--preview", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Command string         `json:"command"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help message send-dm" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help message send-dm")
+	}
+	if envelope.Data["topic"] != "help message send-dm" {
+		t.Fatalf("data.topic = %v, want %q", envelope.Data["topic"], "help message send-dm")
+	}
+}
+
+func TestExplicitHelpMalformedInputPreservesResolvedTargetIdentifier(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "--bogus", "foo", "message", "send-dm", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "help message send-dm" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "help message send-dm")
+	}
+}
+
+func TestFileUploadPreviewUsesPreviewStageRejection(t *testing.T) {
+	t.Parallel()
+
+	filePath := filepath.Join(t.TempDir(), "upload.txt")
+	if err := os.WriteFile(filePath, []byte("hello"), 0o600); err != nil {
+		t.Fatalf("os.WriteFile() error = %v", err)
+	}
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"file", "upload",
+		"--file", filePath,
+		"--text", "hello",
+		"--channel-name", "bot",
+		"--preview",
+		"--json",
+	}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 4 {
+		t.Fatalf("Execute() exitCode = %d, want 4", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Stage string `json:"stage"`
+			Code  string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "file upload" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "file upload")
+	}
+	if envelope.Error.Stage != "preview" || envelope.Error.Code != "cli_invalid" {
+		t.Fatalf("error = %+v, want cli_invalid/preview", envelope.Error)
+	}
+}
+
 func TestRootHelpFlagPreservesInvalidTopicOperand(t *testing.T) {
 	t.Parallel()
 

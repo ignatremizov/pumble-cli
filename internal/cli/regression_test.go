@@ -417,6 +417,51 @@ func TestDeriveDirectMessageGroupActorPreservesInferredCallerIDWhenListUsersOmit
 	}
 }
 
+func TestDeriveDirectMessageGroupActorFailsClosedWhenCallerCannotBeDerived(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/listChannels":
+			_, _ = w.Write([]byte(`[
+				{"channel":{"id":"dm_1","name":"","channelType":"DIRECT","isArchived":false},"users":["u_ann","u_bob"]},
+				{"channel":{"id":"dm_2","name":"","channelType":"DIRECT","isArchived":false},"users":["u_carol","u_dan"]}
+			]`))
+		case "/listUsers":
+			_, _ = w.Write([]byte(`[
+				{"id":"u_ann","email":"ann@example.com","name":"Ann Morrison"},
+				{"id":"u_carol","email":"carol@example.com","name":"Carol Jones"}
+			]`))
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	configDir := t.TempDir()
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  server.URL,
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+
+	client, _, err := newAddonClient(&CommandContext{
+		Context: context.Background(),
+		Streams: IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}},
+		Options: &GlobalOptions{ConfigDir: configDir},
+	})
+	if err != nil {
+		t.Fatalf("newAddonClient() error = %v", err)
+	}
+
+	_, err = deriveDirectMessageGroupActor(context.Background(), client, []string{"ann@example.com", "carol@example.com"}, nil)
+	if err == nil {
+		t.Fatal("deriveDirectMessageGroupActor() error = nil, want fail-closed caller derivation error")
+	}
+}
+
 func writeSavedProfile(t *testing.T) string {
 	t.Helper()
 

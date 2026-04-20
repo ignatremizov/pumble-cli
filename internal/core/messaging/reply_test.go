@@ -156,6 +156,9 @@ func TestReplyServiceLiveSendPreservesExistingThreadRootWhenTargetIsReply(t *tes
 	if result.Reply.ThreadRootMessageID != "m_root" {
 		t.Fatalf("reply.threadRootMessageId = %q, want %q", result.Reply.ThreadRootMessageID, "m_root")
 	}
+	if repository.lastMessageRef.MessageID != "m_root" {
+		t.Fatalf("send.messageId = %q, want canonical thread root %q", repository.lastMessageRef.MessageID, "m_root")
+	}
 }
 
 func TestReplyServiceRejectsMissingMessageReference(t *testing.T) {

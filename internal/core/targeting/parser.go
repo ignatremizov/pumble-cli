@@ -7,8 +7,8 @@ import (
 )
 
 var (
-	userIDPattern    = regexp.MustCompile(`^u_[0-9]+$`)
-	channelIDPattern = regexp.MustCompile(`^c_[0-9]+$`)
+	userIDPattern    = regexp.MustCompile(`^(u_[0-9]+|user_[A-Za-z0-9_]+)$`)
+	channelIDPattern = regexp.MustCompile(`^(c_[0-9]+|channel_[A-Za-z0-9_]+)$`)
 	opaqueHexID      = regexp.MustCompile(`^[a-f0-9]{24}$`)
 )
 

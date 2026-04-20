@@ -128,7 +128,12 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 		return ReplyResult{}, err
 	}
 
-	replyMessage, err := service.Repository.SendReply(ctx, messageRef, text)
+	sendRef := messageRef
+	if strings.TrimSpace(sendRef.ThreadRootMessageID) != "" {
+		sendRef.MessageID = strings.TrimSpace(sendRef.ThreadRootMessageID)
+		sendRef.ConversationKind = "thread_reply"
+	}
+	replyMessage, err := service.Repository.SendReply(ctx, sendRef, text)
 	if err != nil {
 		return ReplyResult{}, err
 	}

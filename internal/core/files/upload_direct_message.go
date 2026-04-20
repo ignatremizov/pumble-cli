@@ -240,7 +240,13 @@ func (service DirectMessageUploadService) resolveRecipient(ctx context.Context, 
 
 func isCanonicalUploadTargetUserID(input string) bool {
 	trimmed := strings.TrimSpace(input)
-	return strings.Contains(trimmed, "_") && isExplicitUploadUserID(trimmed) && !strings.HasPrefix(trimmed, "c_")
+	if trimmed == "" {
+		return false
+	}
+	parsed := targeting.Parser{}.ParseTarget(trimmed)
+	return parsed.Status == targeting.StatusResolved &&
+		parsed.Selected.Kind == targeting.TargetUser &&
+		strings.TrimSpace(parsed.Selected.UserID) != ""
 }
 
 func isExplicitUploadUserID(input string) bool {

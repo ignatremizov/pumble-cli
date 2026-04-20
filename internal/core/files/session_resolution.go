@@ -191,9 +191,6 @@ func (source SessionSource) CookieHeaderForURL(rawURL string) string {
 		}
 		pairs = append(pairs, strings.TrimSpace(cookie.Name)+"="+strings.TrimSpace(cookie.Value))
 	}
-	if len(pairs) == 0 {
-		return strings.TrimSpace(source.CookieHeader)
-	}
 	return strings.Join(pairs, "; ")
 }
 

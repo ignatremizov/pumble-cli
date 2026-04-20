@@ -189,10 +189,7 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 	})
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		if !options.Help {
-			return validateGlobalFlagSupport(commandIDForCommand(root, cmd), options)
-		}
-		if cmd != nil && (cmd.Name() == "help" || cmd.Name() == "__help" || cmd.CalledAs() == "help" || cmd.CommandPath() == "pumble help") {
-			return nil
+			return validateGlobalFlagSupport(validationCommandID(root, cmd, options.RawArgs), options)
 		}
 		targetArgs := helpFlagTargetArgs(root, options.RawArgs)
 		var (
@@ -217,6 +214,9 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 			if err != nil {
 				return err
 			}
+		}
+		if err := validateGlobalFlagSupport(targetCommandID, options); err != nil {
+			return err
 		}
 		if options.JSON {
 			if err := writeHelpEnvelope(
@@ -349,9 +349,26 @@ func validateGlobalFlagSupport(commandID string, options *GlobalOptions) error {
 	return nil
 }
 
+func validationCommandID(root, cmd *cobra.Command, args []string) string {
+	if cmd == nil {
+		return root.Name()
+	}
+	if cmd.Name() == "help" || cmd.Name() == "__help" || cmd.CalledAs() == "help" || cmd.CommandPath() == "pumble help" {
+		targetArgs := helpTargetArgs(root, args)
+		if len(targetArgs) > 0 {
+			_, targetCommandID, _ := inferExactCommand(root, targetArgs)
+			if strings.TrimSpace(targetCommandID) != "" {
+				return targetCommandID
+			}
+		}
+		return root.Name()
+	}
+	return commandIDForCommand(root, cmd)
+}
+
 func previewSupportedCommand(commandID string) bool {
 	switch commandID {
-	case "message send-dm", "message send-dm-group", "message send-channel", "message reply", "message edit", "message delete", "reaction add", "reaction remove":
+	case "message send-dm", "message send-dm-group", "message send-channel", "message reply", "message edit", "message delete", "reaction add", "reaction remove", "file upload":
 		return true
 	default:
 		return false
@@ -698,7 +715,7 @@ func helpTargetArgs(root *cobra.Command, args []string) []string {
 			continue
 		}
 		if arg == "help" {
-			return args[index+1:]
+			return normalizeHelpTopicArgs(root, args[index+1:])
 		}
 		return nil
 	}

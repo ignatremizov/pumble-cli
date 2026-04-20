@@ -63,18 +63,18 @@ func resolvedChannelSelector(channel discovery.Conversation) (ChannelSelector, e
 		)
 	}
 
-	selector := canonicalResolvedChannelSelector(channel)
-	if selector.CanonicalValue() == "" {
+	channelID := strings.TrimSpace(channel.ChannelID)
+	if channelID == "" {
 		return ChannelSelector{}, coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a canonical selector"),
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a stable channel ID"),
 			map[string]any{
 				"kind":           string(channel.Kind),
 				"conversationId": strings.TrimSpace(channel.ConversationID),
+				"channel":        strings.TrimSpace(channel.ChannelName),
 			},
 		)
 	}
-
-	return selector, nil
+	return ChannelSelector{ChannelID: channelID}, nil
 }
 
 // ChannelContext is one resolved channel reference used by history and search.
