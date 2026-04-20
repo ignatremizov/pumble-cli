@@ -124,6 +124,18 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 	if err != nil {
 		return ReplyResult{}, err
 	}
+	switch fetchedMessageID := strings.TrimSpace(targetMessage.ID); {
+	case fetchedMessageID == "":
+		return ReplyResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message is missing a message ID"),
+			map[string]any{"messageId": messageRef.MessageID},
+		)
+	case fetchedMessageID != messageRef.MessageID:
+		return ReplyResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message id did not match the requested message"),
+			map[string]any{"messageId": messageRef.MessageID, "fetchedMessageId": fetchedMessageID},
+		)
+	}
 	if err := EnsureMessageBelongsToChannel(targetMessage.ChannelID, messageRef.ChannelID, messageRef.MessageID); err != nil {
 		return ReplyResult{}, err
 	}
@@ -139,6 +151,13 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 	}
 
 	replyMessageID := strings.TrimSpace(replyMessage.ID)
+	replyChannelID := strings.TrimSpace(replyMessage.ChannelID)
+	if replyChannelID != "" && replyChannelID != messageRef.ChannelID {
+		return ReplyResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "reply send returned a different channel than requested"),
+			map[string]any{"channelId": messageRef.ChannelID, "returnedChannelId": replyChannelID, "messageId": replyMessageID},
+		)
+	}
 	if replyMessageID != "" {
 		threadRootID := firstNonEmpty(
 			mapString(targetMessage.ThreadReplyInfo, "threadRootId"),
@@ -149,7 +168,7 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 		result.Reply = &targeting.MessageReference{
 			MessageID:           replyMessageID,
 			ConversationKind:    "thread_reply",
-			ChannelID:           firstNonEmpty(messageRef.ChannelID, strings.TrimSpace(replyMessage.ChannelID)),
+			ChannelID:           firstNonEmpty(messageRef.ChannelID, replyChannelID),
 			ChannelName:         messageRef.ChannelName,
 			ThreadRootMessageID: threadRootID,
 		}

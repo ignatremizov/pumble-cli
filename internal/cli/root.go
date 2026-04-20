@@ -27,7 +27,7 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 	previewIntentPresent, previewIntentValue := boolFlagIntent(root, args, "preview")
 	options.APIKeyProvided = hasAPIKeyIntent(root, args)
 	commandID := requestedCommandID(root, args)
-	if internalHelper := unsupportedInternalHelperCommand(args); internalHelper != "" {
+	if internalHelper := unsupportedInternalHelperCommand(root, args); internalHelper != "" {
 		err := coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "command is not supported"),
 			map[string]any{"command": internalHelper},
@@ -263,10 +263,12 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 	return root, options
 }
 
-func unsupportedInternalHelperCommand(args []string) string {
+func unsupportedInternalHelperCommand(root *cobra.Command, args []string) string {
 	positionals := make([]string, 0, len(args))
+	current := root
 	afterDoubleDash := false
-	for _, arg := range args {
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
 		arg = strings.TrimSpace(arg)
 		if afterDoubleDash {
 			break
@@ -276,9 +278,15 @@ func unsupportedInternalHelperCommand(args []string) string {
 			continue
 		}
 		if strings.HasPrefix(arg, "-") {
+			if known, consumesValue := classifyFlagForCommand(current, arg); known && consumesValue && index+1 < len(args) {
+				index++
+			}
 			continue
 		}
 		positionals = append(positionals, arg)
+		if next := childCommand(current, arg); next != nil {
+			current = next
+		}
 	}
 	if len(positionals) == 0 {
 		return ""

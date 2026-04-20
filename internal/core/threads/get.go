@@ -152,6 +152,12 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 
 	replyViews := make([]messaging.InspectedMessage, 0, len(replies))
 	for _, reply := range replies {
+		if strings.TrimSpace(reply.ID) == "" {
+			return View{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "thread reply is missing a message ID"),
+				map[string]any{"requestedRootMessageId": rootView.Ref.MessageID},
+			)
+		}
 		if err := messaging.EnsureMessageBelongsToChannel(reply.ChannelID, channel.ChannelID, reply.ID); err != nil {
 			return View{}, err
 		}

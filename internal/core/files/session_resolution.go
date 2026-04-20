@@ -50,6 +50,13 @@ func (service SessionResolutionService) ResolveDownloadSource(ctx context.Contex
 	}, downloadSessionSourceScore, "compatible local session for file download is required")
 }
 
+// ResolveDownloadSourceForURL resolves one source with a usable cookie header for the requested file-host URL.
+func (service SessionResolutionService) ResolveDownloadSourceForURL(ctx context.Context, rawURL string) (SessionSource, error) {
+	return service.resolve(ctx, func(source SessionSource) bool {
+		return strings.TrimSpace(source.CookieHeaderForURL(rawURL)) != ""
+	}, downloadSessionSourceScore, "compatible local session for file download is required")
+}
+
 // ResolveUploadSource resolves one source with a usable auth token and workspace metadata.
 func (service SessionResolutionService) ResolveUploadSource(ctx context.Context) (SessionSource, error) {
 	return service.ResolveUploadSourceForWorkspace(ctx, "")

@@ -245,7 +245,16 @@ func ensureChannelSelectorMatchesExact(selector ChannelSelector, channel discove
 func EnsureMessageBelongsToChannel(messageChannelID, channelID, messageID string) error {
 	messageChannelID = strings.TrimSpace(messageChannelID)
 	channelID = strings.TrimSpace(channelID)
-	if messageChannelID == "" || channelID == "" || messageChannelID == channelID {
+	if channelID == "" {
+		return nil
+	}
+	if messageChannelID == "" {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message is missing channel context"),
+			map[string]any{"messageId": strings.TrimSpace(messageID), "channelId": channelID},
+		)
+	}
+	if messageChannelID == channelID {
 		return nil
 	}
 	return coreerrors.WithDetails(

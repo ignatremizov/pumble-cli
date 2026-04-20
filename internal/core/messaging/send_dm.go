@@ -348,7 +348,10 @@ func (service DirectMessageService) revalidateAliasResolvedRecipient(
 		resolution.Selected = resolvedTargetFromUser(*userByEmail)
 		return resolution, nil
 	default:
-		return resolution, nil
+		return targeting.ResolutionResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target did not match a visible user"),
+			map[string]any{"input": input},
+		)
 	}
 }
 

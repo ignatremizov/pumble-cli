@@ -168,6 +168,11 @@ func ShapeResolvedMessageReference(explicitMessageID string, message SourceMessa
 	switch {
 	case explicitMessageID == "":
 		return targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "message reference is missing a canonical message id")
+	case fetchedMessageID == "":
+		return targeting.MessageReference{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message is missing a message ID"),
+			map[string]any{"messageId": explicitMessageID},
+		)
 	case fetchedMessageID != "" && fetchedMessageID != explicitMessageID:
 		return targeting.MessageReference{}, coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message id did not match the requested message"),

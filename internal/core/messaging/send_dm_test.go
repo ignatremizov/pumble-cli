@@ -196,7 +196,7 @@ func TestDirectMessageServiceKeepsAliasResolvedRecipientWhenVisibleUserRefreshFa
 	}
 }
 
-func TestDirectMessageServiceKeepsAliasResolvedRecipientWhenVisibleUserRefreshOmitsMatch(t *testing.T) {
+func TestDirectMessageServiceRejectsAliasResolvedRecipientWhenVisibleUserRefreshOmitsMatch(t *testing.T) {
 	t.Parallel()
 
 	repository := &stubDirectMessageRepository{
@@ -219,14 +219,19 @@ func TestDirectMessageServiceKeepsAliasResolvedRecipientWhenVisibleUserRefreshOm
 		}},
 	}
 
-	if _, err := service.Send(context.Background(), messaging.DirectMessageRequest{
+	_, err := service.Send(context.Background(), messaging.DirectMessageRequest{
 		Recipient: messaging.DirectMessageSelector{Target: "ann"},
 		Text:      "hello",
-	}); err != nil {
-		t.Fatalf("Send() error = %v", err)
+	})
+	if err == nil {
+		t.Fatal("Send() error = nil, want stale alias rejection")
 	}
-	if repository.lastTarget.UserID != "u_alias" || repository.lastTarget.Email != "ann@example.com" {
-		t.Fatalf("lastTarget = %#v, want alias-resolved recipient preserved", repository.lastTarget)
+	appErr := assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
+	if got := appErr.Details["input"]; got != "ann" {
+		t.Fatalf("details.input = %#v, want %q", got, "ann")
+	}
+	if repository.sendCalls != 0 {
+		t.Fatalf("SendDirectMessage() calls = %d, want 0 after stale alias rejection", repository.sendCalls)
 	}
 }
 

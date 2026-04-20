@@ -246,6 +246,13 @@ func uploadTargetKind(
 	userID string,
 	target string,
 ) files.UploadTargetKind {
+	channelID = strings.TrimSpace(channelID)
+	channelName = strings.TrimSpace(channelName)
+	channelTarget = strings.TrimSpace(channelTarget)
+	messageID = strings.TrimSpace(messageID)
+	email = strings.TrimSpace(email)
+	userID = strings.TrimSpace(userID)
+	target = strings.TrimSpace(target)
 	hasThreadSelector := messageID != ""
 	hasDMSelector := email != "" || userID != "" || target != ""
 	hasChannelSelector := channelID != "" || channelName != "" || channelTarget != ""

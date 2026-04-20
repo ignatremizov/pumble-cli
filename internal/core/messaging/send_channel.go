@@ -176,6 +176,27 @@ func (service SendChannelService) resolveInput(ctx context.Context, request Send
 		}, query, nil
 	}
 
+	parsed := targeting.Parser{}.ParseTarget(target)
+	if parsed.Status == targeting.StatusResolved {
+		if parsed.Selected.Kind != targeting.TargetChannel {
+			return targeting.ResolutionResult{}, "", coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel send requires a channel target"),
+				map[string]any{
+					"input":        target,
+					"resolvedKind": string(parsed.Selected.Kind),
+				},
+			)
+		}
+		query := firstNonEmpty(parsed.Selected.ChannelID, parsed.Selected.ChannelName)
+		if query == "" {
+			return targeting.ResolutionResult{}, "", coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel target is missing a canonical selector"),
+				map[string]any{"input": target},
+			)
+		}
+		return parsed, query, nil
+	}
+
 	if service.Targets != nil {
 		resolution, err := service.Targets.ResolveTargetInput(ctx, target)
 		if err != nil {

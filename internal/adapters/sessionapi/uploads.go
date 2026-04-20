@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -100,6 +101,17 @@ func (client UploadClient) UploadBytes(ctx context.Context, uploadToken string, 
 		return files.UploadedBinary{}, coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to reopen upload file", err)
 	}
 	defer func() { _ = file.Close() }()
+	fileInfo, err := file.Stat()
+	if err != nil {
+		return files.UploadedBinary{}, coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to inspect reopened upload file", err)
+	}
+	device, inode := filesFileIdentity(fileInfo)
+	if input.Device != 0 && input.Inode != 0 && (device != input.Device || inode != input.Inode) {
+		return files.UploadedBinary{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "upload file changed after validation")
+	}
+	if fileInfo.Size() != input.SizeBytes {
+		return files.UploadedBinary{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "upload file changed after validation")
+	}
 
 	bodyReader, bodyWriter := io.Pipe()
 	writer := multipart.NewWriter(bodyWriter)
@@ -149,6 +161,14 @@ func (client UploadClient) UploadBytes(ctx context.Context, uploadToken string, 
 		Thumbs:    response.Thumbs,
 		Signature: response.Signature,
 	}, nil
+}
+
+func filesFileIdentity(info os.FileInfo) (uint64, uint64) {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || stat == nil {
+		return 0, 0
+	}
+	return stat.Dev, stat.Ino
 }
 
 // CompleteUpload finalizes the uploaded file and returns the canonical file metadata.

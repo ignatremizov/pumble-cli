@@ -94,7 +94,8 @@ func TestDownloadServiceDownloadsOneSelectedVisibleFile(t *testing.T) {
 				ChannelName: "bot",
 			},
 			message: files.SourceMessageSnapshot{
-				ID: "m_123",
+				ID:        "m_123",
+				ChannelID: "c_123",
 				Files: []map[string]any{
 					{
 						"id":   "f_123",
@@ -169,7 +170,8 @@ func TestDownloadServiceReturnsSessionSourceOnDownloaderFailure(t *testing.T) {
 				ChannelName: "bot",
 			},
 			message: files.SourceMessageSnapshot{
-				ID: "m_123",
+				ID:        "m_123",
+				ChannelID: "c_123",
 				Files: []map[string]any{
 					{"id": "f_123", "name": "design.pdf", "path": "https://files.example/design.pdf"},
 				},
@@ -285,7 +287,8 @@ func TestResolveDownloadSourceSelectsUsableBrowserCandidate(t *testing.T) {
 				ChannelName: "bot",
 			},
 			message: files.SourceMessageSnapshot{
-				ID: "m_123",
+				ID:        "m_123",
+				ChannelID: "c_123",
 				Files: []map[string]any{
 					{
 						"id":   "f_123",
@@ -339,7 +342,8 @@ func TestResolveDownloadSourcePrefersBestUsableBrowserCandidate(t *testing.T) {
 				ChannelName: "bot",
 			},
 			message: files.SourceMessageSnapshot{
-				ID: "m_123",
+				ID:        "m_123",
+				ChannelID: "c_123",
 				Files: []map[string]any{
 					{
 						"id":   "f_123",
@@ -385,7 +389,8 @@ func TestValidateDownloadDestinationRequiresExistingParent(t *testing.T) {
 				ChannelName: "bot",
 			},
 			message: files.SourceMessageSnapshot{
-				ID: "m_123",
+				ID:        "m_123",
+				ChannelID: "c_123",
 				Files: []map[string]any{
 					{"id": "f_123", "name": "design.pdf", "path": "https://files.example/design.pdf"},
 				},
@@ -432,7 +437,8 @@ func TestValidateDownloadDestinationRejectsExistingOutputPath(t *testing.T) {
 				ChannelName: "bot",
 			},
 			message: files.SourceMessageSnapshot{
-				ID: "m_123",
+				ID:        "m_123",
+				ChannelID: "c_123",
 				Files: []map[string]any{
 					{"id": "f_123", "name": "design.pdf", "path": "https://files.example/design.pdf"},
 				},

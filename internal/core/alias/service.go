@@ -31,10 +31,16 @@ func (service Service) Prepare(entries []Entry) ([]Entry, error) {
 				"alias entries must contain a non-empty alias value",
 			)
 		}
+		if err := rejectCanonicalAliasKey(entry.NormalizedAlias); err != nil {
+			return nil, err
+		}
 		if err := registerAliasKey(occupiedKeys, entry.NormalizedAlias, ownerKey); err != nil {
 			return nil, err
 		}
 		for _, shorthandKey := range entry.ShorthandKeys {
+			if err := rejectCanonicalAliasKey(shorthandKey); err != nil {
+				return nil, err
+			}
 			if err := registerAliasKey(occupiedKeys, shorthandKey, ownerKey); err != nil {
 				return nil, err
 			}
@@ -61,6 +67,16 @@ func registerAliasKey(occupiedKeys map[string]string, key, owner string) error {
 	}
 	occupiedKeys[key] = owner
 	return nil
+}
+
+func rejectCanonicalAliasKey(key string) error {
+	if (targeting.Parser{}).ParseTarget(key).Status != targeting.StatusResolved {
+		return nil
+	}
+	return coreerrors.WithDetails(
+		coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageResolution, "alias keys must not reuse canonical target syntax"),
+		map[string]any{"alias": key},
+	)
 }
 
 func validateEntry(entry Entry) error {

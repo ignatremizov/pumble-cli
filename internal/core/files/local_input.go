@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 )
@@ -15,6 +16,8 @@ type LocalInput struct {
 	Name      string `json:"name"`
 	SizeBytes int64  `json:"sizeBytes"`
 	MIMEType  string `json:"mimeType"`
+	Device    uint64 `json:"-"`
+	Inode     uint64 `json:"-"`
 }
 
 // ValidateLocalInput validates one readable regular file for upload.
@@ -27,6 +30,13 @@ func ValidateLocalInput(path string) (LocalInput, error) {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
 		return LocalInput{}, coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to normalize upload file path", err)
+	}
+	linkInfo, err := os.Lstat(absPath)
+	if err != nil {
+		return LocalInput{}, coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to stat upload file", err)
+	}
+	if linkInfo.Mode()&os.ModeSymlink != 0 {
+		return LocalInput{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageLocalFS, "upload path must not be a symlink")
 	}
 	info, err := os.Stat(absPath)
 	if err != nil {
@@ -49,11 +59,25 @@ func ValidateLocalInput(path string) (LocalInput, error) {
 	if strings.TrimSpace(mimeType) == "" {
 		mimeType = "application/octet-stream"
 	}
+	device, inode := fileIdentity(info)
 
 	return LocalInput{
 		Path:      absPath,
 		Name:      name,
 		SizeBytes: info.Size(),
 		MIMEType:  mimeType,
+		Device:    device,
+		Inode:     inode,
 	}, nil
+}
+
+func fileIdentity(info os.FileInfo) (uint64, uint64) {
+	if info == nil {
+		return 0, 0
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || stat == nil {
+		return 0, 0
+	}
+	return stat.Dev, stat.Ino
 }

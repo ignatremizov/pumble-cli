@@ -278,6 +278,12 @@ func buildEntry(aliasValue, _ string, kind Kind, userID, email, channelID, chann
 	if entry.Alias == "" {
 		return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "alias is required")
 	}
+	if (targeting.Parser{}).ParseTarget(entry.Alias).Status == targeting.StatusResolved {
+		return Entry{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "alias keys must not reuse canonical target syntax"),
+			map[string]any{"alias": entry.Alias},
+		)
+	}
 	if entry.Kind == "" {
 		return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "alias kind is required")
 	}

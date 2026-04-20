@@ -39,7 +39,7 @@ func (repository *stubRepository) FetchMessage(_ context.Context, _ messaging.Ch
 	if repository.fetchResult.ID != "" || repository.fetchResult.ThreadReplyInfo != nil {
 		return repository.fetchResult, nil
 	}
-	return messaging.SourceMessage{ID: "m_123"}, nil
+	return messaging.SourceMessage{ID: "m_123", ChannelID: "c_123"}, nil
 }
 
 func (repository *stubRepository) AddReaction(_ context.Context, messageRef targeting.MessageReference, emoji string) error {

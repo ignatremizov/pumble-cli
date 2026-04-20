@@ -148,12 +148,16 @@ func (service DownloadService) Download(ctx context.Context, request DownloadReq
 	if err != nil {
 		return DownloadResult{}, nil, err
 	}
-	sessionSource, err := service.SessionResolver.ResolveDownloadSource(ctx)
+	sessionSource, err := service.SessionResolver.ResolveDownloadSourceForURL(ctx, fileRef.Path)
 	if err != nil {
 		return DownloadResult{}, nil, err
 	}
+	cookieHeader := sessionSource.CookieHeaderForURL(fileRef.Path)
+	if strings.TrimSpace(cookieHeader) == "" {
+		return DownloadResult{}, nil, coreerrors.New(coreerrors.CodeCredentialMissing, coreerrors.StageAuth, "compatible local session for file download is required")
+	}
 
-	if err := service.Downloader.Download(ctx, fileRef.Path, sessionSource.CookieHeaderForURL(fileRef.Path), outputPath); err != nil {
+	if err := service.Downloader.Download(ctx, fileRef.Path, cookieHeader, outputPath); err != nil {
 		return DownloadResult{}, &output.SessionSource{Kind: sessionSource.Kind, StoreType: sessionSource.StoreType}, err
 	}
 	result := DownloadResult{
@@ -169,7 +173,16 @@ func (service DownloadService) Download(ctx context.Context, request DownloadReq
 func messagingEnsureMessageBelongsToChannel(messageChannelID, channelID, messageID string) error {
 	messageChannelID = strings.TrimSpace(messageChannelID)
 	channelID = strings.TrimSpace(channelID)
-	if messageChannelID == "" || channelID == "" || messageChannelID == channelID {
+	if channelID == "" {
+		return nil
+	}
+	if messageChannelID == "" {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message is missing channel context"),
+			map[string]any{"messageId": strings.TrimSpace(messageID), "channelId": channelID},
+		)
+	}
+	if messageChannelID == channelID {
 		return nil
 	}
 	return coreerrors.WithDetails(

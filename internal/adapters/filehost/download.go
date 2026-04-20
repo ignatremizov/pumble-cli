@@ -7,7 +7,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 )
@@ -23,13 +27,20 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 	if err := downloader.validateDownloadURL(fileURL); err != nil {
 		return err
 	}
-	reservation, err := os.OpenFile(outputPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	parentDir, fileName := filepath.Dir(outputPath), filepath.Base(outputPath)
+	parentHandle, err := os.Open(parentDir)
 	if err != nil {
-		if os.IsExist(err) {
+		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to open download destination directory", err)
+	}
+	defer func() { _ = parentHandle.Close() }()
+	reservationFD, err := unix.Openat(int(parentHandle.Fd()), fileName, unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY|unix.O_NOFOLLOW, 0o600)
+	if err != nil {
+		if errors.Is(err, unix.EEXIST) {
 			return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageLocalFS, "download output path already exists")
 		}
 		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to reserve download destination", err)
 	}
+	reservation := os.NewFile(uintptr(reservationFD), outputPath)
 	reservedInfo, err := reservation.Stat()
 	if err != nil {
 		_ = reservation.Close()
@@ -52,7 +63,7 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 
 	client := downloader.HTTPClient
 	if client == nil {
-		client = http.DefaultClient
+		client = &http.Client{Timeout: 60 * time.Second}
 	}
 	client = downloader.redirectValidatingClient(client)
 	response, err := client.Do(request)
