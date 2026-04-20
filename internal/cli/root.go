@@ -28,11 +28,15 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 	options.APIKeyProvided = hasAPIKeyIntent(root, args)
 	commandID := requestedCommandID(root, args)
 	if internalHelper := unsupportedInternalHelperCommand(root, args); internalHelper != "" {
+		failureCommandID := internalHelper
+		if strings.HasPrefix(commandID, "help") {
+			failureCommandID = commandID
+		}
 		err := coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "command is not supported"),
 			map[string]any{"command": internalHelper},
 		)
-		writeError(streams, internalHelper, output.ModeInspect, err, jsonIntent || options.JSON)
+		writeError(streams, failureCommandID, output.ModeInspect, err, jsonIntent || options.JSON)
 		return coreerrors.ExitCode(err)
 	}
 	if helpTargetCommandID, ok := inferHelpFlagCommandID(root, args); ok {

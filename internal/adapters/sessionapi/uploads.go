@@ -295,6 +295,14 @@ func richTextBlocks(text string) []map[string]any {
 	}
 }
 
+func applyOptionalAuthoredText(payload map[string]any, text string) {
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	payload["text"] = text
+	payload["blocks"] = richTextBlocks(text)
+}
+
 func localID() string {
 	return strings.ReplaceAll(uuid.NewString(), "-", "")
 }

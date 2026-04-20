@@ -229,6 +229,9 @@ func loadChromiumState(leveldbDir string) (map[string]any, error) {
 }
 
 func copyToTemp(path string) (string, func(), error) {
+	if err := rejectSymlinkedAncestors(path); err != nil {
+		return "", nil, err
+	}
 	baseName := filepath.Base(path)
 	tmpDir, err := os.MkdirTemp("", "pumble-cli-sqlite-*")
 	if err != nil {
@@ -417,6 +420,22 @@ func loadSQLiteCookies(dbPath, host string, table string) ([]files.SessionCookie
 		return nil, "", errors.New("no matching cookies found")
 	}
 	return cookies, strings.Join(pairs, "; "), nil
+}
+
+func rejectSymlinkedAncestors(path string) error {
+	for current := filepath.Clean(filepath.Dir(path)); ; current = filepath.Dir(current) {
+		info, err := os.Lstat(current)
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return errors.New("session store path must not use symlinked parent directories")
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return nil
+		}
+	}
 }
 
 func sqliteCookieHosts(host string) []string {

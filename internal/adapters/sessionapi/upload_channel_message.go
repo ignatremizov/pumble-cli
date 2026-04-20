@@ -53,16 +53,18 @@ func (uploader ChannelMessageUploader) SendChannelUploadedMessage(
 		http.MethodPost,
 		"/workspaces/"+source.WorkspaceID+"/workspaceUsers/"+source.WorkspaceUserID+"/drafts",
 		nil,
-		map[string]any{
-			"text":              text,
-			"blocks":            richTextBlocks(text),
-			"files":             []string{file.FileID},
-			"destination":       map[string]any{"channelId": channelID, "users": []string{}},
-			"alsoSendToChannel": false,
-			"localDraftId":      draftLocalID,
-			"quoteId":           nil,
-			"lastUpdate":        lastUpdate,
-		},
+		func() map[string]any {
+			payload := map[string]any{
+				"files":             []string{file.FileID},
+				"destination":       map[string]any{"channelId": channelID, "users": []string{}},
+				"alsoSendToChannel": false,
+				"localDraftId":      draftLocalID,
+				"quoteId":           nil,
+				"lastUpdate":        lastUpdate,
+			}
+			applyOptionalAuthoredText(payload, text)
+			return payload
+		}(),
 	)
 	if err != nil {
 		return targeting.MessageReference{}, err
@@ -84,16 +86,18 @@ func (uploader ChannelMessageUploader) SendChannelUploadedMessage(
 		http.MethodPost,
 		"/workspaces/"+source.WorkspaceID+"/channels/"+channelID+"/workspaceUsers/"+source.WorkspaceUserID+"/messages",
 		nil,
-		map[string]any{
-			"text":         text,
-			"blocks":       richTextBlocks(text),
-			"files":        []string{file.FileID},
-			"pLocalId":     messageLocalID,
-			"retryNum":     0,
-			"draftId":      draft.ID,
-			"localDraftId": draft.LocalID,
-			"quoteId":      nil,
-		},
+		func() map[string]any {
+			payload := map[string]any{
+				"files":        []string{file.FileID},
+				"pLocalId":     messageLocalID,
+				"retryNum":     0,
+				"draftId":      draft.ID,
+				"localDraftId": draft.LocalID,
+				"quoteId":      nil,
+			}
+			applyOptionalAuthoredText(payload, text)
+			return payload
+		}(),
 	)
 	if err != nil {
 		return targeting.MessageReference{}, err

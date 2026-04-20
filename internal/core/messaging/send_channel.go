@@ -136,10 +136,17 @@ func (service SendChannelService) Send(ctx context.Context, request SendChannelR
 
 	messageID := strings.TrimSpace(sentMessage.ID)
 	if messageID != "" {
+		sentChannelID := strings.TrimSpace(sentMessage.ChannelID)
+		if sentChannelID != "" && target.ChannelID != "" && sentChannelID != target.ChannelID {
+			return SendChannelResult{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "sent message belongs to a different channel than the selected channel"),
+				map[string]any{"channelId": target.ChannelID, "fetchedChannelId": sentChannelID, "messageId": messageID},
+			)
+		}
 		result.Message = &targeting.MessageReference{
 			MessageID:        messageID,
 			ConversationKind: "channel",
-			ChannelID:        target.ChannelID,
+			ChannelID:        firstNonEmpty(sentChannelID, target.ChannelID),
 			ChannelName:      target.ChannelName,
 		}
 	}

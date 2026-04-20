@@ -98,6 +98,16 @@ func loadElectronState(leveldbDir string) (map[string]any, error) {
 }
 
 func copyLevelDBDir(dir string) (string, func(), error) {
+	if err := rejectSymlinkedAncestors(dir); err != nil {
+		return "", nil, err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return "", nil, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return "", nil, errors.New("desktop session store root must be a real directory")
+	}
 	tempDir, err := os.MkdirTemp("", "pumble-cli-leveldb-*")
 	if err != nil {
 		return "", nil, err

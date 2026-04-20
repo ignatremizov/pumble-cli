@@ -14,7 +14,7 @@ Current discovery/history calls use:
 - `GET /listMessages`
 - `POST /searchMessages`
 
-The grounded `/listMessages` payload is a top-level object with a `messages` field. The adapter currently tolerates the older synthetic bare-array shape in tests for compatibility while fixtures transition.
+The grounded `/listMessages` payload is a top-level object with a `messages` field. The adapter still tolerates the older bare-array shape as backward-compatible input, but the in-tree synthetic fixtures already use the wrapped payload.
 
 The grounded `/getChannel` payload is a wrapped live response, but the adapter still tolerates the older flat synthetic channel object used by existing tests while fixture migration remains incomplete.
 
@@ -26,7 +26,7 @@ The grounded `/getChannel` payload is a wrapped live response, but the adapter s
 - Invalid discovery enum-like filters such as conversation `--kind` values must fail locally instead of widening to broader result sets.
 - Explicitly empty required lookup queries such as `user lookup --query ''` or `conversation lookup --query ''` must fail locally before auth or remote discovery work.
 - User-directory enrichment for conversation participants and message authors is best-effort. Discovery, history, and search must continue with visible user IDs when `/listUsers` is unavailable.
-- Channel-only discovery must remain usable when `/listUsers` is unavailable; explicit channel-targeted send/upload flows should resolve through `/getChannel` instead of requiring full visible-conversation enrichment.
+- Channel-only discovery must remain usable when `/listUsers` is unavailable; explicit `--channel-id` / `--channel-name` send/upload flows should resolve through `/getChannel` instead of requiring full visible-conversation enrichment.
 - `message history` and `message search` must validate channel-selector shape before credential loading so malformed local input is reported as a local selector/config error, not as missing auth.
 - `message search --query ''` must also fail locally before auth loading when empty after trimming.
 - Explicit `message history --limit` values must remain bounded input: non-positive values are rejected locally and by the service layer instead of widening back to the default history size.

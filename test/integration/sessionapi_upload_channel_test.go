@@ -103,6 +103,50 @@ func TestSessionAPIChannelUploadUsesValidatedRequestShapes(t *testing.T) {
 	}
 }
 
+func TestSessionAPIChannelUploadOmitsAuthoredTextWhenBlank(t *testing.T) {
+	t.Parallel()
+
+	var seenDraft map[string]any
+	var seenSend map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/workspaces/ws_123/workspaceUsers/wu_456/drafts":
+			if err := json.NewDecoder(r.Body).Decode(&seenDraft); err != nil {
+				t.Fatalf("Decode(draft body) error = %v", err)
+			}
+			_, _ = w.Write([]byte(`{"id":"draft_1","localId":"local_draft_1"}`))
+		case "/workspaces/ws_123/channels/c_123/workspaceUsers/wu_456/messages":
+			if err := json.NewDecoder(r.Body).Decode(&seenSend); err != nil {
+				t.Fatalf("Decode(send body) error = %v", err)
+			}
+			_, _ = w.Write([]byte(`{"id":"m_123","channelId":"c_123"}`))
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	uploader := sessionapi.ChannelMessageUploader{UploadClient: sessionapi.UploadClient{WebBaseURL: server.URL}}
+	source := files.SessionSource{AuthToken: "session-token", WorkspaceID: "ws_123", WorkspaceUserID: "wu_456"}
+	file := files.Reference{FileID: "f_123", Name: "design.pdf"}
+
+	if _, err := uploader.SendChannelUploadedMessage(context.Background(), source, "c_123", "bot", "", file); err != nil {
+		t.Fatalf("SendChannelUploadedMessage() error = %v", err)
+	}
+	if _, ok := seenDraft["text"]; ok {
+		t.Fatalf("draft text = %#v, want omitted", seenDraft["text"])
+	}
+	if _, ok := seenDraft["blocks"]; ok {
+		t.Fatalf("draft blocks = %#v, want omitted", seenDraft["blocks"])
+	}
+	if _, ok := seenSend["text"]; ok {
+		t.Fatalf("send text = %#v, want omitted", seenSend["text"])
+	}
+	if _, ok := seenSend["blocks"]; ok {
+		t.Fatalf("send blocks = %#v, want omitted", seenSend["blocks"])
+	}
+}
+
 func TestSessionAPIChannelUploadRejectsMissingDraftOrMessageIdentifiers(t *testing.T) {
 	t.Parallel()
 

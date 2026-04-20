@@ -162,10 +162,12 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 				}
 				var aliasResolver files.DirectMessageUploadTargetResolver
 				if strings.TrimSpace(target) != "" {
-					var err error
-					aliasResolver, err = newAliasCommandService(commandContext)
+					aliasService, err := prepareDirectMessageAliasResolver(commandContext, target)
 					if err != nil {
 						return commandFailure(err, output.ModeLive, output.CredentialSourceValue(string(credentials.Source.Kind)))
+					}
+					if aliasService != nil {
+						aliasResolver = aliasService
 					}
 				}
 				result, sessionSource, err := (files.DirectMessageUploadService{
@@ -191,9 +193,13 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 				if err != nil {
 					return commandFailure(err, output.ModeLive, nil)
 				}
-				aliasResolver, err := newAliasCommandService(commandContext)
+				aliasService, err := prepareChannelAliasResolver(commandContext, channelTarget)
 				if err != nil {
 					return commandFailure(err, output.ModeLive, output.CredentialSourceValue(string(credentials.Source.Kind)))
+				}
+				var aliasResolver files.ChannelUploadTargetResolver
+				if aliasService != nil {
+					aliasResolver = aliasService
 				}
 				result, sessionSource, err := (files.ChannelMessageUploadService{
 					Repository: sessionapi.ChannelMessageUploader{

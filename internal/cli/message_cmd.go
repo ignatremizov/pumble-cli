@@ -668,10 +668,37 @@ func actorCandidatesForRecipients(
 	var intersection map[string]struct{}
 	matchedConversationCount := 0
 	for _, conversation := range conversations {
-		if conversation.Kind != discovery.ConversationKindDM || len(conversation.Participants) != 2 {
+		candidateIDs := actorCandidateIDsForConversation(conversation, recipientEmails, recipientUserIDs)
+		if len(candidateIDs) == 0 {
 			continue
 		}
+		current := make(map[string]struct{}, len(candidateIDs))
+		for _, candidateID := range candidateIDs {
+			current[candidateID] = struct{}{}
+		}
+		if intersection == nil {
+			intersection = current
+		} else {
+			intersection = intersectSet(intersection, current)
+		}
+		matchedConversationCount++
+	}
+	if matchedConversationCount < 1 || len(intersection) == 0 {
+		return nil
+	}
+	return sortedKeys(intersection)
+}
 
+func actorCandidateIDsForConversation(
+	conversation discovery.Conversation,
+	recipientEmails map[string]struct{},
+	recipientUserIDs map[string]struct{},
+) []string {
+	switch conversation.Kind {
+	case discovery.ConversationKindDM:
+		if len(conversation.Participants) != 2 {
+			return nil
+		}
 		matchIndex := -1
 		matchCount := 0
 		for index, participant := range conversation.Participants {
@@ -681,28 +708,43 @@ func actorCandidatesForRecipients(
 			}
 		}
 		if matchCount != 1 {
-			continue
+			return nil
 		}
-
 		otherIndex := 1 - matchIndex
 		candidateID := strings.TrimSpace(conversation.Participants[otherIndex].UserID)
 		if candidateID == "" && otherIndex < len(conversation.ParticipantIDs) {
 			candidateID = strings.TrimSpace(conversation.ParticipantIDs[otherIndex])
 		}
-		if candidateID != "" {
-			current := map[string]struct{}{candidateID: {}}
-			if intersection == nil {
-				intersection = current
-			} else {
-				intersection = intersectSet(intersection, current)
-			}
-			matchedConversationCount++
+		if candidateID == "" {
+			return nil
 		}
-	}
-	if matchedConversationCount < 1 || len(intersection) == 0 {
+		return []string{candidateID}
+	case discovery.ConversationKindDMGroup:
+		unmatched := make([]string, 0, len(conversation.ParticipantIDs))
+		matchCount := 0
+		for index, participantID := range conversation.ParticipantIDs {
+			participant := targeting.ParticipantRef{}
+			if index < len(conversation.Participants) {
+				participant = conversation.Participants[index]
+			}
+			if strings.TrimSpace(participant.UserID) == "" {
+				participant.UserID = strings.TrimSpace(participantID)
+			}
+			if participantMatchesRecipient(participant, recipientEmails, recipientUserIDs) {
+				matchCount++
+				continue
+			}
+			if strings.TrimSpace(participant.UserID) != "" {
+				unmatched = append(unmatched, strings.TrimSpace(participant.UserID))
+			}
+		}
+		if len(unmatched) != 1 || matchCount != len(conversation.ParticipantIDs)-1 {
+			return nil
+		}
+		return unmatched
+	default:
 		return nil
 	}
-	return sortedKeys(intersection)
 }
 
 func participantMatchesRecipient(

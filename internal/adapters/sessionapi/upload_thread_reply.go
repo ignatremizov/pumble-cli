@@ -73,17 +73,19 @@ func (uploader ThreadReplyUploader) SendThreadReplyUploadedMessage(
 		http.MethodPost,
 		"/workspaces/"+source.WorkspaceID+"/workspaceUsers/"+source.WorkspaceUserID+"/drafts",
 		nil,
-		map[string]any{
-			"text":              text,
-			"blocks":            richTextBlocks(text),
-			"files":             []string{file.FileID},
-			"destination":       map[string]any{"channelId": channelID, "users": []string{}},
-			"alsoSendToChannel": false,
-			"localDraftId":      draftLocalID,
-			"quoteId":           nil,
-			"threadRootId":      rootMessageID,
-			"lastUpdate":        lastUpdate,
-		},
+		func() map[string]any {
+			payload := map[string]any{
+				"files":             []string{file.FileID},
+				"destination":       map[string]any{"channelId": channelID, "users": []string{}},
+				"alsoSendToChannel": false,
+				"localDraftId":      draftLocalID,
+				"quoteId":           nil,
+				"threadRootId":      rootMessageID,
+				"lastUpdate":        lastUpdate,
+			}
+			applyOptionalAuthoredText(payload, text)
+			return payload
+		}(),
 	)
 	if err != nil {
 		return targeting.MessageReference{}, err
@@ -105,17 +107,19 @@ func (uploader ThreadReplyUploader) SendThreadReplyUploadedMessage(
 		http.MethodPost,
 		"/workspaces/"+source.WorkspaceID+"/channels/"+channelID+"/workspaceUsers/"+source.WorkspaceUserID+"/messages",
 		nil,
-		map[string]any{
-			"text":         text,
-			"blocks":       richTextBlocks(text),
-			"files":        []string{file.FileID},
-			"pLocalId":     messageLocalID,
-			"retryNum":     0,
-			"draftId":      draft.ID,
-			"localDraftId": draft.LocalID,
-			"quoteId":      nil,
-			"threadRootId": rootMessageID,
-		},
+		func() map[string]any {
+			payload := map[string]any{
+				"files":        []string{file.FileID},
+				"pLocalId":     messageLocalID,
+				"retryNum":     0,
+				"draftId":      draft.ID,
+				"localDraftId": draft.LocalID,
+				"quoteId":      nil,
+				"threadRootId": rootMessageID,
+			}
+			applyOptionalAuthoredText(payload, text)
+			return payload
+		}(),
 	)
 	if err != nil {
 		return targeting.MessageReference{}, err
