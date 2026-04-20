@@ -442,7 +442,7 @@ Uploads one local file and sends it into one supported target.
   - channel-thread reply with attachment
   - direct message with attachment
 - reports stage-specific failures for target resolution, session resolution, token acquisition, byte upload, upload finalization, or the target-specific final send step
-- JSON failures include `details.uploadStage` for staged upload-service failures after local file validation hands off to the upload service; the documented stage set includes `resolve_session`
+- JSON failures include `details.uploadStage` for the full upload lifecycle, including pre-transfer local validation as `validate_local`; the documented stage set includes `resolve_session`
 - channel-message upload is grounded against validated web-session traces; thread-reply and direct-message final-send payloads remain isolated inferred request shapes
 
 ## Exit-code contract
