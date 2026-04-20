@@ -164,6 +164,7 @@ Canonical opaque channel identifiers use the documented upstream channel ID valu
 ```
 
 For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only fields like `channelId` and `channelName` remain absent.
+When visible participant objects are only partially enriched, non-channel conversation rows may still include `participantIds` as the stable fallback even when some `participants` display metadata is absent.
 
 ### Config payloads
 
@@ -210,6 +211,7 @@ For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only
 
 ```json
 {
+  "operation": "added",
   "entry": {
     "alias": "ann",
     "normalizedAlias": "ann",
@@ -556,6 +558,7 @@ Direct message:
     "channelId": "c_123",
     "channelName": "bot"
   },
+  "query": "deploy",
   "visibilityScope": "visible subset only",
   "messages": [
     {

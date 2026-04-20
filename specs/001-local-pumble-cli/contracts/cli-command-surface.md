@@ -14,7 +14,7 @@
 | `--preview` | confirmed in-scope remote-mutating messaging commands | Run full resolution and validation, then stop before remote mutation. |
 | `--help`, `-h` | all commands | Route through the same supported help surface as `pumble help ...`; in `--json` mode this must still return the shared help envelope instead of plain text. |
 | `--config-dir` | all commands | Override the default XDG config directory for testing or advanced usage. |
-| `--api-key` | all addon-auth commands | Explicit invocation-scoped credential input; when present it overrides `PUMBLE_API_KEY`, and when omitted `PUMBLE_API_KEY` remains the supported environment override. |
+| `--api-key` | commands that construct addon-authenticated clients, including `config show` and `config validate` | Explicit invocation-scoped credential input; when present it overrides `PUMBLE_API_KEY`, and when omitted `PUMBLE_API_KEY` remains the supported environment override. |
 
 Reserved namespace commands that have not yet landed concrete behavior still MUST return the shared JSON envelope when invoked with `--json`; they MUST NOT fall back to human help text in JSON mode.
 
