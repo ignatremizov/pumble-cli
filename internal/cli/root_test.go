@@ -169,6 +169,62 @@ func TestLeafHelpFlagWithLeafFlagsReturnsHelpEnvelope(t *testing.T) {
 	}
 }
 
+func TestAliasAddHelpJSONUsesExplicitSelectorGrammar(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "alias", "add", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Command string         `json:"command"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help alias add" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help alias add")
+	}
+	wantUsage := "pumble alias add --alias <value> --kind <user|channel> ((--user-id <id> | --email <email>) | (--channel-id <id> | --channel-name <name>)) [--display-name <text>]"
+	if envelope.Data["usage"] != wantUsage {
+		t.Fatalf("data.usage = %v, want %q", envelope.Data["usage"], wantUsage)
+	}
+}
+
+func TestAliasUpdateHelpJSONUsesExplicitSelectorGrammar(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "alias", "update", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Command string         `json:"command"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help alias update" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help alias update")
+	}
+	wantUsage := "pumble alias update --alias <value> [--new-alias <value>] [--kind <user|channel>] [((--user-id <id> | --email <email>) | (--channel-id <id> | --channel-name <name>))] [--display-name <text>]"
+	if envelope.Data["usage"] != wantUsage {
+		t.Fatalf("data.usage = %v, want %q", envelope.Data["usage"], wantUsage)
+	}
+}
+
 func TestRootHelpFlagConsumesUnknownPreTopicFlagValue(t *testing.T) {
 	t.Parallel()
 

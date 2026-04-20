@@ -8,6 +8,11 @@ import (
 	"github.com/ignat/pumble-cli/internal/core/output"
 )
 
+const (
+	aliasAddUse    = "add --alias <value> --kind <user|channel> ((--user-id <id> | --email <email>) | (--channel-id <id> | --channel-name <name>)) [--display-name <text>]"
+	aliasUpdateUse = "update --alias <value> [--new-alias <value>] [--kind <user|channel>] [((--user-id <id> | --email <email>) | (--channel-id <id> | --channel-name <name>))] [--display-name <text>]"
+)
+
 func newAliasCommand(commandContext *CommandContext) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "alias",
@@ -35,7 +40,7 @@ func newAliasAddCommand(commandContext *CommandContext) *cobra.Command {
 	var input alias.AddInput
 
 	command := &cobra.Command{
-		Use:   "add --alias <value> --kind <user|channel> [target flags] [--display-name <text>]",
+		Use:   aliasAddUse,
 		Short: "Add a local alias",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
@@ -59,7 +64,7 @@ func newAliasUpdateCommand(commandContext *CommandContext) *cobra.Command {
 	var input alias.UpdateInput
 
 	command := &cobra.Command{
-		Use:   "update --alias <value> [--new-alias <value>] [target flags] [--display-name <text>]",
+		Use:   aliasUpdateUse,
 		Short: "Update a local alias",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {

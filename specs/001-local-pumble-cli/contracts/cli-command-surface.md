@@ -128,6 +128,10 @@ An explicitly empty `--api-key` override does not make `config show` report `sav
 
 Adds one alias entry for a canonical user or channel target.
 
+**Usage**
+
+`pumble alias add --alias <value> --kind <user|channel> ((--user-id <id> | --email <email>) | (--channel-id <id> | --channel-name <name>)) [--display-name <text>]`
+
 **Required inputs**
 
 - `--kind user|channel`
@@ -140,6 +144,10 @@ Adds one alias entry for a canonical user or channel target.
 ### `pumble alias update`
 
 Updates one existing alias entry.
+
+**Usage**
+
+`pumble alias update --alias <value> [--new-alias <value>] [--kind <user|channel>] [((--user-id <id> | --email <email>) | (--channel-id <id> | --channel-name <name>))] [--display-name <text>]`
 
 **Required inputs**
 
