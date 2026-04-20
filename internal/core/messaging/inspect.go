@@ -55,6 +55,7 @@ func ShapeInspectedMessage(message SourceMessage, channel ChannelContext, author
 		AuthorDisplay: firstNonEmpty(strings.TrimSpace(authorDisplay), strings.TrimSpace(message.Author)),
 		Reactions:     shapeReactions(message.Reactions),
 		Files:         files.InspectVisibleReferences(message.Files, message.Attachments),
+		FilesExposed:  message.Files != nil || message.Attachments != nil,
 		IsThreadRoot:  len(message.ThreadRootInfo) > 0 || nonNilPositive(replyCount),
 		ReplyCount:    replyCount,
 	}
@@ -116,6 +117,11 @@ func RenderInspectedMessage(w io.Writer, message InspectedMessage) error {
 			); err != nil {
 				return err
 			}
+		}
+	}
+	if message.FilesExposed && len(message.Files) == 0 {
+		if _, err := fmt.Fprintln(w, "  files: []"); err != nil {
+			return err
 		}
 	}
 	return nil

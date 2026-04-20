@@ -274,10 +274,7 @@ func directMessageUploadNeedsAddonLookup(
 			map[string]any{"input": target, "matches": resolution.Matches},
 		)
 	case targeting.StatusInvalid:
-		return false, coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
-			map[string]any{"input": target},
-		)
+		return true, nil
 	default:
 		return true, nil
 	}

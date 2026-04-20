@@ -203,6 +203,45 @@ func TestDownloadServiceReturnsSessionSourceOnDownloaderFailure(t *testing.T) {
 	}
 }
 
+func TestDownloadServiceRejectsFetchedMessageIDMismatch(t *testing.T) {
+	t.Parallel()
+
+	service := files.DownloadService{
+		Repository: stubDownloadRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_123",
+				ChannelName: "bot",
+			},
+			message: files.SourceMessageSnapshot{
+				ID:        "m_other",
+				ChannelID: "c_123",
+				Files: []map[string]any{
+					{"id": "f_123", "name": "design.pdf", "path": "https://files.example/design.pdf"},
+				},
+			},
+		},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubSessionStore{source: files.SessionSource{Kind: "desktop", StoreType: "electron-leveldb", CookieHeader: "AuthToken=cookie-token"}},
+		},
+		Downloader: &stubDownloader{},
+	}
+
+	_, _, err := service.Download(context.Background(), files.DownloadRequest{
+		ChannelName: "bot",
+		MessageID:   "m_123",
+		FileID:      "f_123",
+		OutputPath:  filepath.Join(t.TempDir(), "design.pdf"),
+	})
+	if err == nil {
+		t.Fatal("Download() error = nil, want fetched-message mismatch rejection")
+	}
+	appErr := assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
+	if got := appErr.Details["fetchedMessageId"]; got != "m_other" {
+		t.Fatalf("details.fetchedMessageId = %#v, want m_other", got)
+	}
+}
+
 func TestResolveDownloadSourceSelectsUsableBrowserCandidate(t *testing.T) {
 	t.Parallel()
 

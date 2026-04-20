@@ -37,24 +37,20 @@ type ThreadReplyUploadService struct {
 func (service ThreadReplyUploadService) Upload(ctx context.Context, request ThreadReplyUploadRequest) (UploadResult, *output.SessionSource, error) {
 	localFile, err := ValidateLocalInput(request.FilePath)
 	if err != nil {
-		return UploadResult{}, nil, err
+		return UploadResult{}, nil, withUploadStage(err, UploadStageValidateLocal, "failed to validate local upload input")
 	}
 	text, err := validateUploadText(request.Text, "reply text is required")
 	if err != nil {
-		return UploadResult{}, nil, err
-	}
-
-	source, sessionSource, err := resolveUploadSource(ctx, service.SessionResolver)
-	if err != nil {
-		return UploadResult{}, nil, err
+		return UploadResult{}, nil, withUploadStage(err, UploadStageValidateLocal, "failed to validate local upload input")
 	}
 
 	messageRef, targetWorkspaceID, err := resolveCanonicalThreadReplyTarget(ctx, service.Repository, request.MessageID, request.ChannelID, request.ChannelName)
 	if err != nil {
-		return UploadResult{}, sessionSource, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
+		return UploadResult{}, nil, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
 	}
-	if err := ensureUploadWorkspaceMatches(source, targetWorkspaceID, "thread reply target"); err != nil {
-		return UploadResult{}, sessionSource, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
+	source, sessionSource, err := resolveUploadSourceForWorkspace(ctx, service.SessionResolver, targetWorkspaceID)
+	if err != nil {
+		return UploadResult{}, nil, err
 	}
 
 	file, err := executeSharedUpload(ctx, service.Repository, source, localFile)
@@ -119,7 +115,7 @@ func resolveCanonicalThreadReplyTarget(
 			map[string]any{"messageId": trimmedMessageID, "channelId": channelID, "channel": channelName},
 		)
 	}
-	if channelName != "" && !strings.EqualFold(resolvedChannelName, channelName) {
+	if channelName != "" && resolvedChannelName != channelName {
 		return targeting.MessageReference{}, "", coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reply requires an explicit channel message reference"),
 			map[string]any{"messageId": trimmedMessageID, "channelId": channelID, "channel": channelName},

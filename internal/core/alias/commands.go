@@ -138,6 +138,9 @@ func (command CommandService) Update(ctx context.Context, input UpdateInput) (Mu
 	if NormalizeAliasKey(input.Alias) == "" {
 		return MutationResult{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "alias is required")
 	}
+	if input.Kind != "" && hasConflictingUpdateSelectors(input.Kind, input) {
+		return MutationResult{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, conflictingSelectorMessage(input.Kind))
+	}
 	catalog, err := command.loadCatalog(ctx)
 	if err != nil {
 		return MutationResult{}, err

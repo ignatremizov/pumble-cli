@@ -223,6 +223,107 @@ func TestExplicitHelpTopicWithHelpFlagPreservesTopic(t *testing.T) {
 	}
 }
 
+func TestExplicitHelpTopicAfterLeadingPersistentFlagPreservesTopic(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--json", "help", "user", "--help"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help user" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help user")
+	}
+}
+
+func TestRootHelpFlagPreservesInvalidTopicOperand(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"foo", "--help", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help")
+	}
+	if envelope.Error.Code != "cli_invalid" {
+		t.Fatalf("error.code = %q, want cli_invalid", envelope.Error.Code)
+	}
+}
+
+func TestSendDMValidatesSelectorConflictBeforeAuth(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"message", "send-dm",
+		"--email", "ann@example.com",
+		"--user-id", "u_123",
+		"--text", "hello",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &bytes.Buffer{}})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2; stdout=%q", exitCode, stdout.String())
+	}
+}
+
+func TestSendChannelValidatesSelectorConflictBeforeAuth(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"message", "send-channel",
+		"--channel-name", "bot",
+		"--target", "ops",
+		"--text", "hello",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &bytes.Buffer{}})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2; stdout=%q", exitCode, stdout.String())
+	}
+}
+
+func TestThreadGetValidatesSelectorConflictBeforeAuth(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"thread", "get",
+		"--channel-id", "c_123",
+		"--channel-name", "bot",
+		"--message-id", "m_root",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &bytes.Buffer{}})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2; stdout=%q", exitCode, stdout.String())
+	}
+}
+
 func TestExplicitHelpPreservesConsumedFlagOperands(t *testing.T) {
 	t.Parallel()
 

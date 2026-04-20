@@ -91,6 +91,22 @@ func (service DownloadService) Download(ctx context.Context, request DownloadReq
 	if err != nil {
 		return DownloadResult{}, nil, err
 	}
+	fetchedMessageID := strings.TrimSpace(rawMessage.ID)
+	switch {
+	case fetchedMessageID == "":
+		return DownloadResult{}, nil, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message is missing a message ID"),
+			map[string]any{"requestedMessageId": messageRef.MessageID},
+		)
+	case fetchedMessageID != messageRef.MessageID:
+		return DownloadResult{}, nil, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message id did not match the requested message"),
+			map[string]any{"requestedMessageId": messageRef.MessageID, "fetchedMessageId": fetchedMessageID},
+		)
+	}
+	if err := messagingEnsureMessageBelongsToChannel(rawMessage.ChannelID, selector.ChannelID, messageRef.MessageID); err != nil {
+		return DownloadResult{}, nil, err
+	}
 
 	fileRef, err := selectVisibleFile(InspectVisibleReferences(rawMessage.Files, rawMessage.Attachments), request)
 	if err != nil {
@@ -120,6 +136,18 @@ func (service DownloadService) Download(ctx context.Context, request DownloadReq
 		StoreType:   sessionSource.StoreType,
 	}
 	return result, &output.SessionSource{Kind: sessionSource.Kind, StoreType: sessionSource.StoreType}, nil
+}
+
+func messagingEnsureMessageBelongsToChannel(messageChannelID, channelID, messageID string) error {
+	messageChannelID = strings.TrimSpace(messageChannelID)
+	channelID = strings.TrimSpace(channelID)
+	if messageChannelID == "" || channelID == "" || messageChannelID == channelID {
+		return nil
+	}
+	return coreerrors.WithDetails(
+		coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message belongs to a different channel than the selected channel"),
+		map[string]any{"messageId": strings.TrimSpace(messageID), "fetchedChannelId": messageChannelID, "channelId": channelID},
+	)
 }
 
 type channelSelector struct {

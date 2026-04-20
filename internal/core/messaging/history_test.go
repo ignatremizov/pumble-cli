@@ -691,3 +691,27 @@ func TestInspectedMessageJSONPreservesAmbiguousFileLocatorState(t *testing.T) {
 		t.Fatalf("json output = %q, want ambiguous locatorState", output)
 	}
 }
+
+func TestInspectedMessageJSONPreservesExposedEmptyFilesState(t *testing.T) {
+	t.Parallel()
+
+	message := messaging.ShapeInspectedMessage(messaging.SourceMessage{
+		ID:          "m_123",
+		ChannelID:   "c_123",
+		Text:        "hello",
+		Files:       []map[string]any{},
+		Attachments: []map[string]any{},
+	}, messaging.ChannelContext{ChannelID: "c_123", ChannelName: "bot"}, "Ann")
+
+	raw, err := json.Marshal(message)
+	if err != nil {
+		t.Fatalf("json.Marshal() error = %v", err)
+	}
+	output := string(raw)
+	if !strings.Contains(output, "\"filesExposed\":true") {
+		t.Fatalf("json output = %q, want filesExposed=true", output)
+	}
+	if strings.Contains(output, "\"files\":") {
+		t.Fatalf("json output = %q, want files omitted when no visible file references were exposed", output)
+	}
+}

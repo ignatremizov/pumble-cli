@@ -234,6 +234,69 @@ func TestChannelMessageUploadServiceRunsSharedStages(t *testing.T) {
 	}
 }
 
+func TestUploadServicesTagLocalValidationFailuresWithValidateLocalStage(t *testing.T) {
+	t.Parallel()
+
+	missingPath := filepath.Join(t.TempDir(), "missing.pdf")
+	desktop := stubUploadSessionStore{source: files.SessionSource{
+		Kind:            "desktop",
+		StoreType:       "electron-leveldb",
+		AuthToken:       "token",
+		WorkspaceID:     "ws_123",
+		WorkspaceUserID: "wu_456",
+	}}
+
+	tests := []struct {
+		name string
+		run  func(context.Context) error
+	}{
+		{
+			name: "channel",
+			run: func(ctx context.Context) error {
+				_, _, err := (files.ChannelMessageUploadService{
+					Repository:      &stubChannelUploadRepository{},
+					SessionResolver: files.SessionResolutionService{Desktop: desktop},
+				}).Upload(ctx, files.ChannelMessageUploadRequest{FilePath: missingPath, Text: "hello", ChannelName: "bot"})
+				return err
+			},
+		},
+		{
+			name: "thread",
+			run: func(ctx context.Context) error {
+				_, _, err := (files.ThreadReplyUploadService{
+					Repository:      stubThreadUploadRepository{},
+					SessionResolver: files.SessionResolutionService{Desktop: desktop},
+				}).Upload(ctx, files.ThreadReplyUploadRequest{FilePath: missingPath, Text: "hello", ChannelID: "c_123", MessageID: "m_root"})
+				return err
+			},
+		},
+		{
+			name: "direct",
+			run: func(ctx context.Context) error {
+				_, _, err := (files.DirectMessageUploadService{
+					Repository:      stubDirectUploadRepository{},
+					SessionResolver: files.SessionResolutionService{Desktop: desktop},
+				}).Upload(ctx, files.DirectMessageUploadRequest{FilePath: missingPath, Text: "hello", UserID: "u_123"})
+				return err
+			},
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+			err := testCase.run(context.Background())
+			if err == nil {
+				t.Fatal("Upload() error = nil, want local validation failure")
+			}
+			appErr := assertUploadError(t, err)
+			if got := appErr.Details["uploadStage"]; got != string(files.UploadStageValidateLocal) {
+				t.Fatalf("details.uploadStage = %#v, want %q", got, files.UploadStageValidateLocal)
+			}
+		})
+	}
+}
+
 func TestThreadReplyUploadServicePreservesThreadRoot(t *testing.T) {
 	t.Parallel()
 
@@ -332,7 +395,7 @@ func TestThreadReplyUploadServiceRejectsFetchedMessageIDMismatchBeforeUploadStag
 	}
 }
 
-func TestChannelMessageUploadServiceRejectsWorkspaceMismatchBeforeUploadStages(t *testing.T) {
+func TestChannelMessageUploadServiceRequiresMatchingWorkspaceBeforeUploadStages(t *testing.T) {
 	t.Parallel()
 
 	filePath := writeUploadFixture(t)
@@ -360,18 +423,18 @@ func TestChannelMessageUploadServiceRejectsWorkspaceMismatchBeforeUploadStages(t
 		ChannelName: "bot",
 	})
 	if err == nil {
-		t.Fatal("Upload() error = nil, want workspace mismatch rejection")
+		t.Fatal("Upload() error = nil, want missing-compatible-session rejection")
 	}
 	if len(repository.stages) != 0 {
-		t.Fatalf("stages = %#v, want no upload stages before workspace failure", repository.stages)
+		t.Fatalf("stages = %#v, want no upload stages before session resolution failure", repository.stages)
 	}
 	appErr := assertUploadError(t, err)
-	if got := appErr.Details["targetWorkspaceId"]; got != "ws_other" {
-		t.Fatalf("details.targetWorkspaceId = %#v, want ws_other", got)
+	if appErr.Stage != coreerrors.StageAuth {
+		t.Fatalf("stage = %q, want %q", appErr.Stage, coreerrors.StageAuth)
 	}
 }
 
-func TestThreadReplyUploadServiceRejectsWorkspaceMismatchBeforeUploadStages(t *testing.T) {
+func TestThreadReplyUploadServiceRequiresMatchingWorkspaceBeforeUploadStages(t *testing.T) {
 	t.Parallel()
 
 	filePath := writeUploadFixture(t)
@@ -398,11 +461,11 @@ func TestThreadReplyUploadServiceRejectsWorkspaceMismatchBeforeUploadStages(t *t
 		MessageID: "m_root",
 	})
 	if err == nil {
-		t.Fatal("Upload() error = nil, want workspace mismatch rejection")
+		t.Fatal("Upload() error = nil, want missing-compatible-session rejection")
 	}
 	appErr := assertUploadError(t, err)
-	if got := appErr.Details["targetWorkspaceId"]; got != "ws_other" {
-		t.Fatalf("details.targetWorkspaceId = %#v, want ws_other", got)
+	if appErr.Stage != coreerrors.StageAuth {
+		t.Fatalf("stage = %q, want %q", appErr.Stage, coreerrors.StageAuth)
 	}
 }
 
@@ -527,6 +590,38 @@ func TestResolveUploadSourcePrefersBestUsableBrowserCandidate(t *testing.T) {
 	}
 }
 
+func TestResolveUploadSourcePrefersWorkspaceMatchingBrowserCandidate(t *testing.T) {
+	t.Parallel()
+
+	_, sessionSource, err := files.DirectMessageUploadService{
+		Repository: directUploadRepositoryUsersAndSend{users: []discovery.User{{ID: "u_123", Email: "ann@example.com", Name: "Ann", WorkspaceID: "ws_browser"}}},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_desktop",
+				WorkspaceUserID: "wu_1",
+			}},
+			Browser: stubMultiUploadSessionStore{
+				sources: []files.SessionSource{
+					{Kind: "browser", StoreType: "firefox-local-storage", AuthToken: "token", WorkspaceID: "ws_browser", WorkspaceUserID: "wu_2"},
+				},
+			},
+		},
+	}.Upload(context.Background(), files.DirectMessageUploadRequest{
+		FilePath: writeUploadFixture(t),
+		Text:     "sharing the file",
+		Email:    "ann@example.com",
+	})
+	if err != nil {
+		t.Fatalf("Upload() error = %v", err)
+	}
+	if sessionSource == nil || sessionSource.StoreType != "firefox-local-storage" {
+		t.Fatalf("sessionSource = %#v, want workspace-matching browser source", sessionSource)
+	}
+}
+
 func TestChannelMessageUploadServiceRejectsAmbiguousAliasBeforeUploadStages(t *testing.T) {
 	t.Parallel()
 
@@ -640,7 +735,7 @@ func TestDirectMessageUploadServiceDoesNotSubstringMatchExplicitEmail(t *testing
 	}
 }
 
-func TestDirectMessageUploadServiceRejectsWorkspaceMismatchBeforeUploadStages(t *testing.T) {
+func TestDirectMessageUploadServiceRequiresMatchingWorkspaceBeforeUploadStages(t *testing.T) {
 	t.Parallel()
 
 	filePath := writeUploadFixture(t)
@@ -663,11 +758,11 @@ func TestDirectMessageUploadServiceRejectsWorkspaceMismatchBeforeUploadStages(t 
 		Email:    "ann@example.com",
 	})
 	if err == nil {
-		t.Fatal("Upload() error = nil, want workspace mismatch rejection")
+		t.Fatal("Upload() error = nil, want missing-compatible-session rejection")
 	}
 	appErr := assertUploadError(t, err)
-	if got := appErr.Details["targetWorkspaceId"]; got != "ws_other" {
-		t.Fatalf("details.targetWorkspaceId = %#v, want ws_other", got)
+	if appErr.Stage != coreerrors.StageAuth {
+		t.Fatalf("stage = %q, want %q", appErr.Stage, coreerrors.StageAuth)
 	}
 }
 
@@ -675,7 +770,15 @@ type directUploadRepositoryUsers struct {
 	users []discovery.User
 }
 
+type directUploadRepositoryUsersAndSend struct {
+	users []discovery.User
+}
+
 func (repository directUploadRepositoryUsers) ListUsers(context.Context) ([]discovery.User, error) {
+	return repository.users, nil
+}
+
+func (repository directUploadRepositoryUsersAndSend) ListUsers(context.Context) ([]discovery.User, error) {
 	return repository.users, nil
 }
 
@@ -693,6 +796,22 @@ func (directUploadRepositoryUsers) CompleteUpload(context.Context, files.Session
 
 func (directUploadRepositoryUsers) SendDirectMessageUploaded(context.Context, files.SessionSource, targeting.ResolvedTarget, string, files.Reference) (targeting.MessageReference, error) {
 	return targeting.MessageReference{}, nil
+}
+
+func (directUploadRepositoryUsersAndSend) GetUploadToken(context.Context, files.SessionSource, files.LocalInput) (string, error) {
+	return "upload-token", nil
+}
+
+func (directUploadRepositoryUsersAndSend) UploadBytes(context.Context, string, files.LocalInput) (files.UploadedBinary, error) {
+	return files.UploadedBinary{Original: map[string]any{"id": "original"}}, nil
+}
+
+func (directUploadRepositoryUsersAndSend) CompleteUpload(context.Context, files.SessionSource, files.UploadedBinary) (files.Reference, error) {
+	return files.Reference{FileID: "f_123", Name: "design.pdf"}, nil
+}
+
+func (directUploadRepositoryUsersAndSend) SendDirectMessageUploaded(context.Context, files.SessionSource, targeting.ResolvedTarget, string, files.Reference) (targeting.MessageReference, error) {
+	return targeting.MessageReference{MessageID: "m_dm", ConversationKind: "dm"}, nil
 }
 
 func TestChannelMessageUploadServiceDoesNotSubstringMatchExplicitChannelName(t *testing.T) {
@@ -726,8 +845,8 @@ func TestChannelMessageUploadServiceDoesNotSubstringMatchExplicitChannelName(t *
 		t.Fatal("Upload() error = nil, want exact channel-name failure")
 	}
 	appErr := assertUploadError(t, err)
-	if got := appErr.Details["input"]; got != "bot" {
-		t.Fatalf("details.input = %#v, want bot", got)
+	if appErr.Stage != coreerrors.StageResolution {
+		t.Fatalf("stage = %q, want %q", appErr.Stage, coreerrors.StageResolution)
 	}
 	if len(repository.stages) != 0 {
 		t.Fatalf("stages = %#v, want no upload stages before exact-match failure", repository.stages)

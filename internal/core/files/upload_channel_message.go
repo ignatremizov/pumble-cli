@@ -43,24 +43,20 @@ type ChannelMessageUploadService struct {
 func (service ChannelMessageUploadService) Upload(ctx context.Context, request ChannelMessageUploadRequest) (UploadResult, *output.SessionSource, error) {
 	localFile, err := ValidateLocalInput(request.FilePath)
 	if err != nil {
-		return UploadResult{}, nil, err
+		return UploadResult{}, nil, withUploadStage(err, UploadStageValidateLocal, "failed to validate local upload input")
 	}
 	text, err := validateUploadText(request.Text, "channel message text is required")
 	if err != nil {
-		return UploadResult{}, nil, err
-	}
-
-	source, sessionSource, err := resolveUploadSource(ctx, service.SessionResolver)
-	if err != nil {
-		return UploadResult{}, nil, err
+		return UploadResult{}, nil, withUploadStage(err, UploadStageValidateLocal, "failed to validate local upload input")
 	}
 
 	channel, err := service.resolveChannel(ctx, request)
 	if err != nil {
-		return UploadResult{}, sessionSource, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
+		return UploadResult{}, nil, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
 	}
-	if err := ensureUploadWorkspaceMatches(source, channel.WorkspaceID, "channel target"); err != nil {
-		return UploadResult{}, sessionSource, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
+	source, sessionSource, err := resolveUploadSourceForWorkspace(ctx, service.SessionResolver, strings.TrimSpace(channel.WorkspaceID))
+	if err != nil {
+		return UploadResult{}, nil, err
 	}
 
 	file, err := executeSharedUpload(ctx, service.Repository, source, localFile)
@@ -88,25 +84,6 @@ func (service ChannelMessageUploadService) Upload(ctx context.Context, request C
 	}, sessionSource, nil
 }
 
-func ensureUploadWorkspaceMatches(source SessionSource, targetWorkspaceID, targetKind string) error {
-	targetWorkspaceID = strings.TrimSpace(targetWorkspaceID)
-	if targetWorkspaceID == "" {
-		return nil
-	}
-	sourceWorkspaceID := strings.TrimSpace(source.WorkspaceID)
-	if sourceWorkspaceID == "" || sourceWorkspaceID == targetWorkspaceID {
-		return nil
-	}
-	return coreerrors.WithDetails(
-		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageAuth, "resolved target belongs to a different workspace than the active local session"),
-		map[string]any{
-			"sessionWorkspaceId": sourceWorkspaceID,
-			"targetWorkspaceId":  targetWorkspaceID,
-			"targetKind":         targetKind,
-		},
-	)
-}
-
 func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, request ChannelMessageUploadRequest) (discovery.Conversation, error) {
 	if service.Repository == nil {
 		return discovery.Conversation{}, coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageConfig, "channel upload repository is required")
@@ -130,106 +107,88 @@ func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, r
 		return discovery.Conversation{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide only one of --channel-id or --channel-name")
 	}
 
-	query := target
 	if hasTarget {
-		var resolveErr error
-		query, resolveErr = resolveChannelTargetInput(ctx, service.Targets, target)
+		resolution, resolveErr := resolveChannelTargetInput(ctx, service.Targets, target)
 		if resolveErr != nil {
 			return discovery.Conversation{}, resolveErr
+		}
+		switch resolution.Status {
+		case targeting.StatusResolved:
+			if resolution.Selected.Kind != targeting.TargetChannel {
+				return discovery.Conversation{}, coreerrors.WithDetails(
+					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel upload requires a channel target"),
+					map[string]any{"input": target, "resolvedKind": string(resolution.Selected.Kind)},
+				)
+			}
+			channel, err := service.Repository.GetChannel(ctx, resolution.Selected.ChannelID, resolution.Selected.ChannelName)
+			if err != nil {
+				return discovery.Conversation{}, err
+			}
+			return channel, nil
+		case targeting.StatusAmbiguous:
+			return discovery.Conversation{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "channel target is ambiguous"),
+				map[string]any{"input": target, "matches": resolution.Matches},
+			)
+		case targeting.StatusInvalid:
+			return discovery.Conversation{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+				map[string]any{"input": target},
+			)
+		}
+		result, err := (discovery.ConversationService{Repository: channelConversationRepository{repository: service.Repository}}).LookupConversation(ctx, discovery.ConversationLookupRequest{
+			Kind:  discovery.ConversationKindChannel,
+			Query: target,
+		})
+		if err != nil {
+			return discovery.Conversation{}, err
+		}
+		switch result.Status {
+		case targeting.StatusResolved:
+			if result.Selected == nil {
+				return discovery.Conversation{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "channel lookup resolved without a selected channel")
+			}
+			return *result.Selected, nil
+		case targeting.StatusAmbiguous:
+			return discovery.Conversation{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "channel target is ambiguous"),
+				map[string]any{"input": target, "matches": result.Matches},
+			)
+		default:
+			return discovery.Conversation{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+				map[string]any{"input": target},
+			)
 		}
 	}
 	if !hasTarget {
 		channel, err := service.Repository.GetChannel(ctx, channelID, channelName)
 		if err != nil {
-			var appErr *coreerrors.Error
-			if coreerrors.As(err, &appErr) && (appErr.Code != coreerrors.CodeRemoteFailure && appErr.Code != coreerrors.CodeCredentialMissing && appErr.Code != coreerrors.CodeCredentialStorage) {
-				return discovery.Conversation{}, coreerrors.WithDetails(
-					coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid", err),
-					map[string]any{"input": firstNonEmpty(channelID, channelName)},
-				)
-			}
 			return discovery.Conversation{}, err
 		}
 		return channel, nil
 	}
-
-	if service.Targets != nil {
-		if resolution, err := service.Targets.ResolveTargetInput(ctx, query); err == nil && resolution.Status == targeting.StatusResolved && resolution.Selected.Kind == targeting.TargetChannel {
-			channel, getErr := service.Repository.GetChannel(ctx, resolution.Selected.ChannelID, resolution.Selected.ChannelName)
-			if getErr != nil {
-				return discovery.Conversation{}, getErr
-			}
-			return channel, nil
-		}
-	}
-
-	result, err := (discovery.ConversationService{Repository: channelConversationRepository{repository: service.Repository}}).LookupConversation(ctx, discovery.ConversationLookupRequest{
-		Kind:  discovery.ConversationKindChannel,
-		Query: query,
-	})
-	if err != nil {
-		return discovery.Conversation{}, err
-	}
-	switch result.Status {
-	case targeting.StatusResolved:
-		if result.Selected == nil {
-			return discovery.Conversation{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "channel lookup resolved without a selected channel")
-		}
-		return *result.Selected, nil
-	case targeting.StatusAmbiguous:
-		return discovery.Conversation{}, coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "channel target is ambiguous"),
-			map[string]any{"input": query, "matches": result.Matches},
-		)
-	default:
-		return discovery.Conversation{}, coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
-			map[string]any{"input": query},
-		)
-	}
+	return discovery.Conversation{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid")
 }
 
-func resolveChannelTargetInput(ctx context.Context, resolver ChannelUploadTargetResolver, input string) (string, error) {
+func resolveChannelTargetInput(ctx context.Context, resolver ChannelUploadTargetResolver, input string) (targeting.ResolutionResult, error) {
 	parsed := targeting.Parser{}.ParseTarget(input)
 	if parsed.Status == targeting.StatusResolved && parsed.Selected.Kind == targeting.TargetChannel {
-		return firstNonEmpty(parsed.Selected.ChannelID, parsed.Selected.ChannelName), nil
+		return parsed, nil
 	}
 	if resolver == nil {
-		return input, nil
+		return targeting.ResolutionResult{
+			Input:            input,
+			InputKind:        "target",
+			SelectedInput:    input,
+			ResolutionSource: targeting.SourceLookup,
+		}, nil
 	}
 	resolution, err := resolver.ResolveTargetInput(ctx, input)
 	if err != nil {
-		return "", err
+		return targeting.ResolutionResult{}, err
 	}
-	switch resolution.Status {
-	case targeting.StatusResolved:
-		if resolution.Selected.Kind != targeting.TargetChannel {
-			return "", coreerrors.WithDetails(
-				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel upload requires a channel target"),
-				map[string]any{"input": input, "resolvedKind": string(resolution.Selected.Kind)},
-			)
-		}
-		query := firstNonEmpty(resolution.Selected.ChannelID, resolution.Selected.ChannelName)
-		if query == "" {
-			return "", coreerrors.WithDetails(
-				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel target is missing a canonical selector"),
-				map[string]any{"input": input},
-			)
-		}
-		return query, nil
-	case targeting.StatusAmbiguous:
-		return "", coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "channel target is ambiguous"),
-			map[string]any{"input": input, "matches": resolution.Matches},
-		)
-	case targeting.StatusInvalid:
-		return "", coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
-			map[string]any{"input": input},
-		)
-	default:
-		return input, nil
-	}
+	return resolution, nil
 }
 
 type channelConversationRepository struct {

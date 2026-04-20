@@ -42,6 +42,9 @@ func newMessageSendDMCommand(commandContext *CommandContext) *cobra.Command {
 		Args:    cobra.NoArgs,
 		Example: "pumble message send-dm --target ann --text 'hi @AnnMorrison'",
 		RunE: func(_ *cobra.Command, _ []string) error {
+			if err := validateSendDMCommandInput(email, userID, target, text); err != nil {
+				return commandFailure(err, sendMode(commandContext), nil)
+			}
 			client, credentials, err := newAddonClient(commandContext)
 			if err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
@@ -145,6 +148,9 @@ func newMessageSendChannelCommand(commandContext *CommandContext) *cobra.Command
 		Args:    cobra.NoArgs,
 		Example: "pumble message send-channel --target bot --text 'deploy complete' --preview",
 		RunE: func(_ *cobra.Command, _ []string) error {
+			if err := validateSendChannelCommandInput(channelID, channelName, target, text); err != nil {
+				return commandFailure(err, sendMode(commandContext), nil)
+			}
 			client, credentials, err := newAddonClient(commandContext)
 			if err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
@@ -429,6 +435,40 @@ func validateReplyCommandInput(channelID, channelName, messageID, text string) e
 	return err
 }
 
+func validateSendDMCommandInput(email, userID, target, text string) error {
+	if err := (messaging.DirectMessageSelector{
+		Email:  email,
+		UserID: userID,
+		Target: target,
+	}).Validate(); err != nil {
+		return err
+	}
+	_, err := messaging.PrepareAuthoredText(text, "message text is required")
+	return err
+}
+
+func validateSendChannelCommandInput(channelID, channelName, target, text string) error {
+	target = strings.TrimSpace(target)
+	selector := messaging.ChannelSelector{ChannelID: channelID, ChannelName: channelName}
+	hasTarget := target != ""
+	hasSelector := selector.CanonicalValue() != ""
+	switch {
+	case hasTarget && hasSelector:
+		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide exactly one of --target, --channel-id, or --channel-name")
+	case !hasTarget && !hasSelector:
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "exactly one channel selector is required"),
+			map[string]any{"selectors": []string{"target", "channelId", "channelName"}},
+		)
+	case hasSelector:
+		if err := selector.Validate(); err != nil {
+			return err
+		}
+	}
+	_, err := messaging.PrepareAuthoredText(text, "channel message text is required")
+	return err
+}
+
 func validateEditCommandInput(channelID, channelName, messageID, text string) error {
 	if err := (messaging.ChannelSelector{ChannelID: channelID, ChannelName: channelName}).Validate(); err != nil {
 		return err
@@ -476,8 +516,14 @@ func sendMode(commandContext *CommandContext) output.Mode {
 }
 
 func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client, emails []string, userIDs []string) (targeting.ParticipantRef, error) {
-	conversations, _ := client.ListConversations(ctx)
-	users, _ := client.ListUsers(ctx)
+	conversations, err := client.ListConversations(ctx)
+	if err != nil {
+		return targeting.ParticipantRef{}, err
+	}
+	users, err := client.ListUsers(ctx)
+	if err != nil {
+		return targeting.ParticipantRef{}, err
+	}
 
 	usersByID := make(map[string]discovery.User, len(users))
 	for _, user := range users {

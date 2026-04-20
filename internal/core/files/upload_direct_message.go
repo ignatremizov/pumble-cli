@@ -45,24 +45,20 @@ var explicitUploadUserIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_]*$
 func (service DirectMessageUploadService) Upload(ctx context.Context, request DirectMessageUploadRequest) (UploadResult, *output.SessionSource, error) {
 	localFile, err := ValidateLocalInput(request.FilePath)
 	if err != nil {
-		return UploadResult{}, nil, err
+		return UploadResult{}, nil, withUploadStage(err, UploadStageValidateLocal, "failed to validate local upload input")
 	}
 	text, err := validateUploadText(request.Text, "message text is required")
 	if err != nil {
-		return UploadResult{}, nil, err
-	}
-
-	source, sessionSource, err := resolveUploadSource(ctx, service.SessionResolver)
-	if err != nil {
-		return UploadResult{}, nil, err
+		return UploadResult{}, nil, withUploadStage(err, UploadStageValidateLocal, "failed to validate local upload input")
 	}
 
 	target, err := service.resolveRecipient(ctx, request)
 	if err != nil {
-		return UploadResult{}, sessionSource, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
+		return UploadResult{}, nil, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
 	}
-	if err := ensureUploadWorkspaceMatches(source, target.WorkspaceID, "direct-message target"); err != nil {
-		return UploadResult{}, sessionSource, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
+	source, sessionSource, err := resolveUploadSourceForWorkspace(ctx, service.SessionResolver, strings.TrimSpace(target.WorkspaceID))
+	if err != nil {
+		return UploadResult{}, nil, err
 	}
 	if strings.TrimSpace(target.UserID) == "" {
 		return UploadResult{}, sessionSource, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message upload requires a resolved userId")
@@ -172,10 +168,7 @@ func (service DirectMessageUploadService) resolveRecipient(ctx context.Context, 
 				map[string]any{"input": target, "matches": resolution.Matches},
 			)
 		case targeting.StatusInvalid:
-			return targeting.ResolvedTarget{}, coreerrors.WithDetails(
-				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
-				map[string]any{"input": target},
-			)
+			query = target
 		}
 	}
 

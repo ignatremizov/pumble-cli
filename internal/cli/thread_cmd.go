@@ -27,6 +27,9 @@ func newThreadGetCommand(commandContext *CommandContext) *cobra.Command {
 		Args:    cobra.NoArgs,
 		Example: "pumble thread get --channel-name bot --message-id m_root",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := (messaging.ChannelSelector{ChannelID: channelID, ChannelName: channelName}).Validate(); err != nil {
+				return commandFailure(err, output.ModeInspect, nil)
+			}
 			if cmd.Flags().Changed("limit") && limit <= 0 {
 				return commandFailure(coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "thread reply limit must be greater than zero"), output.ModeInspect, nil)
 			}

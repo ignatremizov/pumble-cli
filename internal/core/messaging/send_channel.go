@@ -227,11 +227,18 @@ func (service SendChannelService) resolveInput(ctx context.Context, request Send
 }
 
 func (service SendChannelService) resolveVisibleChannel(ctx context.Context, resolution targeting.ResolutionResult, query string) (discovery.Conversation, error) {
-	if resolution.InputKind == "channelId" || resolution.InputKind == "channelName" {
+	if (resolution.InputKind == "channelId" || resolution.InputKind == "channelName") ||
+		(resolution.Status == targeting.StatusResolved && resolution.Selected.Kind == targeting.TargetChannel) {
+		channelID := firstIf(resolution.InputKind == "channelId", resolution.Input)
+		channelName := firstIf(resolution.InputKind == "channelName", resolution.Input)
+		if resolution.Status == targeting.StatusResolved && resolution.Selected.Kind == targeting.TargetChannel {
+			channelID = strings.TrimSpace(resolution.Selected.ChannelID)
+			channelName = strings.TrimSpace(resolution.Selected.ChannelName)
+		}
 		channel, err := service.Repository.GetChannel(
 			ctx,
-			firstIf(resolution.InputKind == "channelId", resolution.Input),
-			firstIf(resolution.InputKind == "channelName", resolution.Input),
+			channelID,
+			channelName,
 		)
 		if err != nil {
 			return discovery.Conversation{}, err
@@ -336,7 +343,7 @@ func ensureResolutionMatchesSelector(resolution targeting.ResolutionResult, chan
 			)
 		}
 	case "channelName":
-		if input := strings.TrimSpace(resolution.Input); input != "" && !strings.EqualFold(strings.TrimSpace(channel.ChannelName), input) {
+		if input := strings.TrimSpace(resolution.Input); input != "" && strings.TrimSpace(channel.ChannelName) != input {
 			return coreerrors.WithDetails(
 				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
 				map[string]any{"input": input, "inputKind": resolution.InputKind},

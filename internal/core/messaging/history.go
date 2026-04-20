@@ -214,7 +214,7 @@ func ensureChannelSelectorMatchesExact(selector ChannelSelector, channel discove
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, failureMessage),
 			map[string]any{"channelId": strings.TrimSpace(selector.ChannelID)},
 		)
-	case strings.TrimSpace(selector.ChannelName) != "" && !strings.EqualFold(strings.TrimSpace(channel.ChannelName), strings.TrimSpace(selector.ChannelName)):
+	case strings.TrimSpace(selector.ChannelName) != "" && strings.TrimSpace(channel.ChannelName) != strings.TrimSpace(selector.ChannelName):
 		return coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, failureMessage),
 			map[string]any{"channel": strings.TrimSpace(selector.ChannelName)},

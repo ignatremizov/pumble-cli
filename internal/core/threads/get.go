@@ -220,7 +220,7 @@ func ensureThreadChannelMatchesSelector(selector messaging.ChannelSelector, chan
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "thread inspection requires an explicit channel message reference"),
 			map[string]any{"channelId": strings.TrimSpace(selector.ChannelID), "messageId": ""},
 		)
-	case strings.TrimSpace(selector.ChannelName) != "" && !strings.EqualFold(strings.TrimSpace(channel.ChannelName), strings.TrimSpace(selector.ChannelName)):
+	case strings.TrimSpace(selector.ChannelName) != "" && strings.TrimSpace(channel.ChannelName) != strings.TrimSpace(selector.ChannelName):
 		return coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "thread inspection requires an explicit channel message reference"),
 			map[string]any{"channel": strings.TrimSpace(selector.ChannelName), "messageId": ""},

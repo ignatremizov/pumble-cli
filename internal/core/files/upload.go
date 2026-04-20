@@ -110,8 +110,8 @@ func executeSharedUpload(ctx context.Context, repository SharedUploadRepository,
 	return file, nil
 }
 
-func resolveUploadSource(ctx context.Context, service SessionResolutionService) (SessionSource, *output.SessionSource, error) {
-	source, err := service.ResolveUploadSource(ctx)
+func resolveUploadSourceForWorkspace(ctx context.Context, service SessionResolutionService, workspaceID string) (SessionSource, *output.SessionSource, error) {
+	source, err := service.ResolveUploadSourceForWorkspace(ctx, workspaceID)
 	if err != nil {
 		var appErr *coreerrors.Error
 		if coreerrors.As(err, &appErr) {

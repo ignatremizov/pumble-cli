@@ -63,9 +63,19 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 }
 
 func normalizeExplicitHelpArgs(root *cobra.Command, args []string) []string {
-	if len(args) == 0 || root == nil || strings.TrimSpace(args[0]) != "help" {
+	if len(args) == 0 || root == nil {
 		return args
 	}
+	helpIndex := explicitHelpArgIndex(root, args)
+	if helpIndex < 0 {
+		return args
+	}
+	normalized := append([]string(nil), args[:helpIndex]...)
+	normalized = append(normalized, normalizeExplicitHelpTail(root, args[helpIndex:])...)
+	return normalized
+}
+
+func normalizeExplicitHelpTail(root *cobra.Command, args []string) []string {
 	current := root
 	normalized := make([]string, 0, len(args))
 	afterDoubleDash := false
@@ -99,6 +109,29 @@ func normalizeExplicitHelpArgs(root *cobra.Command, args []string) []string {
 		}
 	}
 	return normalized
+}
+
+func explicitHelpArgIndex(root *cobra.Command, args []string) int {
+	current := root
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" {
+			return -1
+		}
+		if strings.HasPrefix(arg, "-") {
+			if known, consumesValue := classifyFlagForCommand(current, arg); known && consumesValue && index+1 < len(args) {
+				index++
+			}
+			continue
+		}
+		if strings.TrimSpace(arg) == "help" {
+			return index
+		}
+		if next := childCommand(current, arg); next != nil {
+			current = next
+		}
+	}
+	return -1
 }
 
 // NewRootCommand constructs the root command and shared command namespaces.
@@ -329,8 +362,9 @@ func helpFlagTargetArgs(root *cobra.Command, args []string) []string {
 			}
 			continue
 		}
+		commandPath = append(commandPath, arg)
 		if next := childCommand(current, arg); next != nil {
-			commandPath = append(commandPath, next.Name())
+			commandPath[len(commandPath)-1] = next.Name()
 			current = next
 		}
 	}
@@ -403,7 +437,18 @@ func hasJSONIntent(root *cobra.Command, args []string) bool {
 
 func requestedCommandID(root *cobra.Command, args []string) string {
 	if commandID, ok := inferHelpFlagCommandID(root, args); ok {
-		return helpCommandID(commandID)
+		targetArgs := helpFlagTargetArgs(root, args)
+		if len(targetArgs) == 0 {
+			return helpCommandID(commandID)
+		}
+		_, targetCommandID, exact := inferExactCommand(root, targetArgs)
+		if exact {
+			return helpCommandID(targetCommandID)
+		}
+		if targetCommandID == root.Name() {
+			return helpCommandID(strings.Join(targetArgs, " "))
+		}
+		return helpCommandID(targetCommandID)
 	}
 	command, commandID := inferRequestedCommand(root, args)
 	if command != nil && command.Name() == "help" {

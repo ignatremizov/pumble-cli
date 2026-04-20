@@ -144,6 +144,30 @@ func TestSessionAPIChannelUploadRejectsMissingDraftOrMessageIdentifiers(t *testi
 	}
 }
 
+func TestSessionAPICompleteUploadRejectsMissingFileID(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/workspaces/ws_123/workspaceUsers/wu_456/files/completeUpload":
+			_, _ = w.Write([]byte(`{"name":"design.pdf","mimeType":"application/pdf","path":"https://files.example/design.pdf"}`))
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	uploadClient := sessionapi.UploadClient{WebBaseURL: server.URL}
+	source := files.SessionSource{AuthToken: "session-token", WorkspaceID: "ws_123", WorkspaceUserID: "wu_456"}
+	_, err := uploadClient.CompleteUpload(context.Background(), source, files.UploadedBinary{
+		Original:  map[string]any{"id": "orig_1", "path": "design.pdf"},
+		Signature: "sig_1",
+	})
+	if err == nil {
+		t.Fatal("CompleteUpload() error = nil, want missing-file-id rejection")
+	}
+}
+
 func writeFixtureUploadFile(t *testing.T) string {
 	t.Helper()
 

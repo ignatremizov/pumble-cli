@@ -42,11 +42,21 @@ func (service SessionResolutionService) ResolveDownloadSource(ctx context.Contex
 
 // ResolveUploadSource resolves one source with a usable auth token and workspace metadata.
 func (service SessionResolutionService) ResolveUploadSource(ctx context.Context) (SessionSource, error) {
+	return service.ResolveUploadSourceForWorkspace(ctx, "")
+}
+
+// ResolveUploadSourceForWorkspace resolves one source with a usable auth token/workspace tuple,
+// preferring sources that already match the requested workspace ID when it is known.
+func (service SessionResolutionService) ResolveUploadSourceForWorkspace(ctx context.Context, workspaceID string) (SessionSource, error) {
+	workspaceID = strings.TrimSpace(workspaceID)
 	return service.resolve(ctx, func(source SessionSource) bool {
 		return strings.TrimSpace(source.AuthToken) != "" &&
 			strings.TrimSpace(source.WorkspaceID) != "" &&
-			strings.TrimSpace(source.WorkspaceUserID) != ""
-	}, uploadSessionSourceScore, "compatible local session for file upload is required")
+			strings.TrimSpace(source.WorkspaceUserID) != "" &&
+			(workspaceID == "" || strings.TrimSpace(source.WorkspaceID) == workspaceID)
+	}, func(source SessionSource) int {
+		return uploadSessionSourceScore(source, workspaceID)
+	}, "compatible local session for file upload is required")
 }
 
 func (service SessionResolutionService) resolve(ctx context.Context, usable func(SessionSource) bool, score func(SessionSource) int, message string) (SessionSource, error) {
@@ -118,7 +128,7 @@ func (service SessionResolutionService) resolve(ctx context.Context, usable func
 	)
 }
 
-func uploadSessionSourceScore(source SessionSource) int {
+func uploadSessionSourceScore(source SessionSource, workspaceID string) int {
 	score := 0
 	if strings.TrimSpace(source.AuthToken) != "" {
 		score += 4
@@ -126,11 +136,14 @@ func uploadSessionSourceScore(source SessionSource) int {
 	if strings.TrimSpace(source.WorkspaceID) != "" && strings.TrimSpace(source.WorkspaceUserID) != "" {
 		score += 2
 	}
+	if workspaceID != "" && strings.TrimSpace(source.WorkspaceID) == workspaceID {
+		score += 10
+	}
 	return score
 }
 
 func downloadSessionSourceScore(source SessionSource) int {
-	score := uploadSessionSourceScore(source)
+	score := uploadSessionSourceScore(source, "")
 	if strings.TrimSpace(source.CookieHeader) != "" {
 		score += 3
 	}

@@ -204,7 +204,7 @@ func resolveCanonicalMessageReference(
 			map[string]any{"messageId": trimmedMessageID, "channelId": channelID, "channel": channelName},
 		)
 	}
-	if channelName != "" && !strings.EqualFold(resolvedChannelName, channelName) {
+	if channelName != "" && resolvedChannelName != channelName {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reaction requires an explicit channel message reference"),
 			map[string]any{"messageId": trimmedMessageID, "channelId": channelID, "channel": channelName},

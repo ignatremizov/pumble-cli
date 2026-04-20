@@ -177,6 +177,9 @@ func (client UploadClient) CompleteUpload(ctx context.Context, source files.Sess
 	if len(references) != 1 {
 		return files.Reference{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "upload finalization did not return one file reference")
 	}
+	if strings.TrimSpace(references[0].FileID) == "" {
+		return files.Reference{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "upload finalization omitted file id")
+	}
 	return references[0], nil
 }
 

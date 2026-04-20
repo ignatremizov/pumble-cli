@@ -21,10 +21,8 @@ func TestCLIMessageSendChannelUsesAliasResolvedCanonicalChannelSelector(t *testi
 	var sendBody map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/listUsers":
-			writeJSON(t, w, loadFixture(t, "list_users.json"))
-		case "/listChannels":
-			writeJSON(t, w, loadFixture(t, "list_channels.json"))
+		case "/getChannel":
+			writeJSON(t, w, []byte(`{"channel":{"id":"c_123","name":"bot","channelType":"PUBLIC","isArchived":false}}`))
 		case "/sendMessage":
 			if err := json.NewDecoder(r.Body).Decode(&sendBody); err != nil {
 				t.Fatalf("Decode(sendMessage body) error = %v", err)
@@ -198,5 +196,68 @@ func TestCLIMessageSendDMGroupRejectsDerivedSelfRecipientBeforeRemoteMutation(t 
 	}
 	if envelope.Error.Code != "cli_invalid" || envelope.Error.Stage != "resolution" {
 		t.Fatalf("error = %#v, want cli_invalid/resolution", envelope.Error)
+	}
+}
+
+func TestCLIMessageSendChannelAliasDoesNotFallbackToFuzzyVisibleLookup(t *testing.T) {
+	t.Parallel()
+
+	sendCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/getChannel":
+			if r.URL.Query().Get("channelId") == "c_123" {
+				http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
+				return
+			}
+			t.Fatalf("unexpected getChannel query: %s", r.URL.RawQuery)
+		case "/sendMessage":
+			sendCalls++
+			_, _ = w.Write([]byte(`{"id":"m_123","channelId":"c_999"}`))
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	configDir := t.TempDir()
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  server.URL,
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+	if err := store.SaveAliases(context.Background(), alias.Catalog{
+		Entries: []alias.Entry{
+			{
+				Alias:                "bot",
+				Kind:                 alias.KindChannel,
+				CanonicalChannelID:   "c_123",
+				CanonicalChannelName: "bot",
+				DisplayName:          "#bot",
+			},
+		},
+	}); err != nil {
+		t.Fatalf("SaveAliases() error = %v", err)
+	}
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := cli.Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"message", "send-channel",
+		"--target", "bot",
+		"--text", "deploy complete",
+		"--json",
+	}, cli.IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode == 0 {
+		t.Fatalf("Execute() exitCode = %d, want failure; stdout=%q stderr=%q", exitCode, stdout.String(), stderr.String())
+	}
+	if sendCalls != 0 {
+		t.Fatalf("sendMessage calls = %d, want 0 after exact alias target lookup failure", sendCalls)
 	}
 }

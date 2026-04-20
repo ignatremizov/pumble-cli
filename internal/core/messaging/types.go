@@ -19,6 +19,7 @@ type InspectedMessage struct {
 	AuthorDisplay string                     `json:"authorDisplay,omitempty"`
 	Reactions     []ReactionSummary          `json:"reactions,omitempty"`
 	Files         []files.Reference          `json:"files,omitempty"`
+	FilesExposed  bool                       `json:"filesExposed,omitempty"`
 	IsThreadRoot  bool                       `json:"isThreadRoot,omitempty"`
 	ReplyCount    *int                       `json:"replyCount,omitempty"`
 }
