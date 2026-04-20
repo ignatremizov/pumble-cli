@@ -2,6 +2,19 @@
 
 `pumble-cli` is a local-first Go CLI for Pumble messaging workflows.
 
+Made with <3 with OpenAI ChatGPT `gpt-5.4`.
+
+## Project docs
+
+- [LICENSE](LICENSE)
+- [CHANGELOG.md](CHANGELOG.md)
+- [CONTRIBUTING.md](CONTRIBUTING.md)
+- [SECURITY.md](SECURITY.md)
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- [AI_POLICY.md](AI_POLICY.md)
+- [AI_DCO_ADDENDUM.md](AI_DCO_ADDENDUM.md)
+- [DEVELOPER_CERTIFICATE_OF_ORIGIN](DEVELOPER_CERTIFICATE_OF_ORIGIN)
+
 The codebase is intentionally split between:
 
 - `internal/core/` for pure use-case and domain logic
