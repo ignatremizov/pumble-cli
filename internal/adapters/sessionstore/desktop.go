@@ -211,10 +211,10 @@ func finalizeSessionSource(source files.SessionSource, message string, errs ...e
 
 func selectSessionPayload(rootPayloads, workspacePayloads []map[string]any) map[string]any {
 	root := bestPayload(rootPayloads)
-	workspace := matchingWorkspacePayload(root, workspacePayloads)
 	if len(root) == 0 {
-		return cloneMap(workspace)
+		return bestPayload(workspacePayloads)
 	}
+	workspace := matchingWorkspacePayload(root, workspacePayloads)
 	merged := cloneMap(root)
 	for key, value := range workspace {
 		merged[key] = value
@@ -251,9 +251,6 @@ func matchingWorkspacePayload(root map[string]any, payloads []map[string]any) ma
 			}
 		}
 		return nil
-	}
-	if len(payloads) == 1 {
-		return cloneMap(payloads[0])
 	}
 	return nil
 }

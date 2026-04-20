@@ -34,10 +34,16 @@ func (result EditResult) RenderHuman(w io.Writer) error {
 	if channelLabel == "" {
 		channelLabel = result.Message.ChannelID
 	}
-	if _, err := fmt.Fprintf(w, "%s message=%s channel=%s\n", modeLabel, result.Message.MessageID, channelLabel); err != nil {
+	if _, err := fmt.Fprintf(
+		w,
+		"%s message=%s channel=%s\n",
+		modeLabel,
+		sanitizeHumanLine(result.Message.MessageID),
+		sanitizeHumanLine(channelLabel),
+	); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(w, "Text: %s\n", result.Text); err != nil {
+	if err := renderMultilineField(w, "text", result.Text); err != nil {
 		return err
 	}
 	if result.Preview {

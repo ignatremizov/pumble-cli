@@ -60,9 +60,9 @@ func (result MutationResult) RenderHuman(w io.Writer) error {
 		w,
 		"%s reaction %s on message=%s channel=%s\n",
 		actionLabel,
-		result.Emoji,
-		result.Message.MessageID,
-		channelLabel,
+		sanitizeHumanLine(result.Emoji),
+		sanitizeHumanLine(result.Message.MessageID),
+		sanitizeHumanLine(channelLabel),
 	); err != nil {
 		return err
 	}
@@ -232,4 +232,20 @@ func resolveCanonicalMessageReference(
 	}
 	resolution.MessageRef = &messageRef
 	return resolution, messageRef, nil
+}
+
+func sanitizeHumanLine(value string) string {
+	var builder strings.Builder
+	builder.Grow(len(value))
+	for _, r := range value {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t':
+			builder.WriteByte(' ')
+		case r < 0x20 || r == 0x7f:
+			builder.WriteByte(' ')
+		default:
+			builder.WriteRune(r)
+		}
+	}
+	return builder.String()
 }

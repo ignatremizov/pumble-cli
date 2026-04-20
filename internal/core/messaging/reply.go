@@ -48,12 +48,12 @@ func (result ReplyResult) RenderHuman(w io.Writer) error {
 		w,
 		"%s reply to message=%s channel=%s\n",
 		modeLabel,
-		result.Message.MessageID,
-		channelLabel,
+		sanitizeHumanLine(result.Message.MessageID),
+		sanitizeHumanLine(channelLabel),
 	); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(w, "Text: %s\n", result.Text); err != nil {
+	if err := renderMultilineField(w, "text", result.Text); err != nil {
 		return err
 	}
 	if result.Preview {
@@ -68,10 +68,10 @@ func (result ReplyResult) RenderHuman(w io.Writer) error {
 	_, err := fmt.Fprintf(
 		w,
 		"Reply: id=%s channelId=%s channelName=%s threadRootMessageId=%s\n",
-		result.Reply.MessageID,
-		result.Reply.ChannelID,
-		result.Reply.ChannelName,
-		result.Reply.ThreadRootMessageID,
+		sanitizeHumanLine(result.Reply.MessageID),
+		sanitizeHumanLine(result.Reply.ChannelID),
+		sanitizeHumanLine(result.Reply.ChannelName),
+		sanitizeHumanLine(result.Reply.ThreadRootMessageID),
 	)
 	return err
 }

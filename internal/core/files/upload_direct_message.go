@@ -136,6 +136,9 @@ func (service DirectMessageUploadService) resolveRecipient(ctx context.Context, 
 		if parsed.Status != targeting.StatusResolved || parsed.Selected.Kind != targeting.TargetUser {
 			return targeting.ResolvedTarget{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid")
 		}
+		if email != "" && parsed.InputKind != "email" {
+			return targeting.ResolvedTarget{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid")
+		}
 		if parsed.Selected.UserID != "" {
 			user, err := exactVisibleUserByID(ctx, service.Repository, parsed.Selected.UserID)
 			if err != nil {

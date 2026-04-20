@@ -387,7 +387,7 @@ func loadSQLiteCookies(dbPath, host string, table string) ([]files.SessionCookie
 		if value == "" {
 			continue
 		}
-		dedupeKey := strings.Join([]string{name, strings.TrimSpace(path)}, "\x00")
+		dedupeKey := strings.Join([]string{name, strings.TrimSpace(hostKey), strings.TrimSpace(path)}, "\x00")
 		if _, ok := seenNames[dedupeKey]; ok {
 			continue
 		}

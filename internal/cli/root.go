@@ -601,7 +601,7 @@ func inferExactCommand(root *cobra.Command, args []string) (*cobra.Command, stri
 		if strings.HasPrefix(arg, "-") {
 			known, consumesValue := classifyFlagForCommand(current, arg)
 			if !known {
-				if fallbackCommand, fallbackCommandID, ok := inferFallbackCommand(current, args[index+1:], commandPath); ok {
+				if fallbackCommand, fallbackCommandID, ok := inferFallbackCommand(current, args[index:], commandPath); ok {
 					return fallbackCommand, fallbackCommandID, false
 				}
 				break
@@ -637,15 +637,34 @@ func inferExactCommand(root *cobra.Command, args []string) (*cobra.Command, stri
 }
 
 func inferFallbackCommand(current *cobra.Command, args []string, commandPath []string) (*cobra.Command, string, bool) {
-	command, suffix, exact := inferExactCommand(current, args)
-	if !exact {
+	if current == nil {
 		return nil, "", false
 	}
-	if command == nil || command == current {
+	path := append([]string(nil), commandPath...)
+	cursor := current
+	found := false
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "-") {
+			_, hasInlineValue := parseFlagName(arg)
+			if !hasInlineValue && index+1 < len(args) && childCommand(cursor, args[index+1]) == nil && !strings.HasPrefix(args[index+1], "-") {
+				index++
+			}
+			continue
+		}
+		if next := childCommand(cursor, arg); next != nil {
+			cursor = next
+			path = append(path, next.Name())
+			found = true
+		}
+	}
+	if !found {
 		return nil, "", false
 	}
-	fullPath := append(append([]string(nil), commandPath...), strings.Fields(suffix)...)
-	return command, strings.Join(fullPath, " "), true
+	return cursor, strings.Join(path, " "), true
 }
 
 func inferExplicitHelpCommandID(root *cobra.Command, args []string) (string, bool) {
@@ -747,7 +766,7 @@ func helpTargetArgs(root *cobra.Command, args []string) []string {
 		if strings.HasPrefix(arg, "-") {
 			known, consumesValue := classifyFlagForCommand(current, arg)
 			if !known {
-				return nil
+				continue
 			}
 			if consumesValue && index+1 < len(args) {
 				index++
@@ -957,7 +976,7 @@ func boolFlagIntent(root *cobra.Command, args []string, name string) (bool, bool
 						continue
 					}
 					present = true
-					value = true
+					value = false
 					continue
 				}
 				present = true

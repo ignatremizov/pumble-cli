@@ -361,6 +361,35 @@ func TestDirectMessageServiceAcceptsOpaqueCanonicalTargetUserID(t *testing.T) {
 	}
 }
 
+func TestDirectMessageServiceEnrichesOpaqueCanonicalTargetUserIDFromVisibleUsers(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubDirectMessageRepository{
+		users: []discovery.User{
+			{ID: "user_owner", Email: "owner@example.com", Name: "Owner User"},
+		},
+	}
+	service := messaging.DirectMessageService{Repository: repository}
+
+	result, err := service.Send(context.Background(), messaging.DirectMessageRequest{
+		Recipient: messaging.DirectMessageSelector{Target: "user_owner"},
+		Text:      "hello",
+		Preview:   true,
+	})
+	if err != nil {
+		t.Fatalf("Send() error = %v", err)
+	}
+	if got := result.Target.UserID; got != "user_owner" {
+		t.Fatalf("target.userId = %q, want %q", got, "user_owner")
+	}
+	if got := result.Target.Email; got != "owner@example.com" {
+		t.Fatalf("target.email = %q, want %q", got, "owner@example.com")
+	}
+	if got := result.Target.DisplayLabel; got != "Owner User" {
+		t.Fatalf("displayLabel = %q, want %q", got, "Owner User")
+	}
+}
+
 func TestDirectMessageServiceRejectsChannelShapedExplicitUserID(t *testing.T) {
 	t.Parallel()
 

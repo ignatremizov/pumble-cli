@@ -514,31 +514,31 @@ func prepareDirectMessageAliasResolver(commandContext *CommandContext, target st
 	}
 
 	aliasResolver, aliasErr := newAliasCommandService(commandContext)
-	if aliasErr == nil {
-		resolution, resolveErr := aliasResolver.ResolveTargetInput(commandContext.Context, target)
-		if resolveErr == nil {
-			switch resolution.Status {
-			case targeting.StatusResolved:
-				if resolution.Selected.Kind != targeting.TargetUser {
-					return nil, coreerrors.WithDetails(
-						coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target must resolve to a user"),
-						map[string]any{"input": target, "kind": string(resolution.Selected.Kind)},
-					)
-				}
-			case targeting.StatusAmbiguous:
-				return nil, coreerrors.WithDetails(
-					coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "direct-message target matched multiple aliases"),
-					map[string]any{"input": target, "matches": resolution.Matches},
-				)
-			case targeting.StatusInvalid:
-				return nil, coreerrors.WithDetails(
-					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
-					map[string]any{"input": target},
-				)
-			}
+	if aliasErr != nil {
+		return nil, aliasErr
+	}
+	resolution, resolveErr := aliasResolver.ResolveTargetInput(commandContext.Context, target)
+	if resolveErr != nil {
+		return nil, resolveErr
+	}
+	switch resolution.Status {
+	case targeting.StatusResolved:
+		if resolution.Selected.Kind != targeting.TargetUser {
+			return nil, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target must resolve to a user"),
+				map[string]any{"input": target, "kind": string(resolution.Selected.Kind)},
+			)
 		}
-	} else {
-		aliasResolver = nil
+	case targeting.StatusAmbiguous:
+		return nil, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "direct-message target matched multiple aliases"),
+			map[string]any{"input": target, "matches": resolution.Matches},
+		)
+	case targeting.StatusInvalid:
+		return nil, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
+			map[string]any{"input": target},
+		)
 	}
 	return aliasResolver, nil
 }
@@ -550,31 +550,31 @@ func prepareChannelAliasResolver(commandContext *CommandContext, target string) 
 	}
 
 	aliasResolver, aliasErr := newAliasCommandService(commandContext)
-	if aliasErr == nil {
-		resolution, resolveErr := aliasResolver.ResolveTargetInput(commandContext.Context, target)
-		if resolveErr == nil {
-			switch resolution.Status {
-			case targeting.StatusResolved:
-				if resolution.Selected.Kind != targeting.TargetChannel {
-					return nil, coreerrors.WithDetails(
-						coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target must resolve to a channel"),
-						map[string]any{"input": target, "kind": string(resolution.Selected.Kind)},
-					)
-				}
-			case targeting.StatusAmbiguous:
-				return nil, coreerrors.WithDetails(
-					coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "channel target matched multiple aliases"),
-					map[string]any{"input": target, "matches": resolution.Matches},
-				)
-			case targeting.StatusInvalid:
-				return nil, coreerrors.WithDetails(
-					coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
-					map[string]any{"input": target},
-				)
-			}
+	if aliasErr != nil {
+		return nil, aliasErr
+	}
+	resolution, resolveErr := aliasResolver.ResolveTargetInput(commandContext.Context, target)
+	if resolveErr != nil {
+		return nil, resolveErr
+	}
+	switch resolution.Status {
+	case targeting.StatusResolved:
+		if resolution.Selected.Kind != targeting.TargetChannel {
+			return nil, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target must resolve to a channel"),
+				map[string]any{"input": target, "kind": string(resolution.Selected.Kind)},
+			)
 		}
-	} else {
-		aliasResolver = nil
+	case targeting.StatusAmbiguous:
+		return nil, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "channel target matched multiple aliases"),
+			map[string]any{"input": target, "matches": resolution.Matches},
+		)
+	case targeting.StatusInvalid:
+		return nil, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+			map[string]any{"input": target},
+		)
 	}
 	return aliasResolver, nil
 }
@@ -681,7 +681,7 @@ func actorCandidatesForRecipients(
 			matchedConversationCount++
 		}
 	}
-	if matchedConversationCount < 2 || len(intersection) == 0 {
+	if matchedConversationCount < 1 || len(intersection) == 0 {
 		return nil
 	}
 	return sortedKeys(intersection)

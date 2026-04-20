@@ -108,20 +108,20 @@ func (result DirectMessageResult) RenderHuman(w io.Writer) error {
 		w,
 		"%s direct message to %s [userId=%s email=%s]\n",
 		action,
-		renderResolvedTargetLabel(result.Target),
-		renderOptionalString(result.Target.UserID, "<none>"),
-		renderOptionalString(result.Target.Email, "<none>"),
+		sanitizeHumanLine(renderResolvedTargetLabel(result.Target)),
+		sanitizeHumanLine(renderOptionalString(result.Target.UserID, "<none>")),
+		sanitizeHumanLine(renderOptionalString(result.Target.Email, "<none>")),
 	); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(w, "Text: %s\n", result.Text); err != nil {
+	if err := renderMultilineField(w, "text", result.Text); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintf(
 		w,
 		"Resolution: source=%s input=%q\n",
-		result.Resolution.ResolutionSource,
-		result.Resolution.Input,
+		sanitizeHumanLine(string(result.Resolution.ResolutionSource)),
+		sanitizeHumanLine(result.Resolution.Input),
 	); err != nil {
 		return err
 	}
@@ -227,10 +227,10 @@ func (service DirectMessageService) resolveRecipient(ctx context.Context, select
 				},
 			)
 		}
-		return parsed, nil
+		return service.enrichExplicitRecipient(ctx, parsed)
 	}
 	if isCanonicalTargetUserID(input) {
-		return targeting.ResolutionResult{
+		return service.enrichExplicitRecipient(ctx, targeting.ResolutionResult{
 			Input:            input,
 			InputKind:        "userId",
 			SelectedInput:    strings.TrimSpace(input),
@@ -241,7 +241,7 @@ func (service DirectMessageService) resolveRecipient(ctx context.Context, select
 				UserID:       strings.TrimSpace(input),
 				DisplayLabel: strings.TrimSpace(input),
 			},
-		}, nil
+		})
 	}
 
 	if service.Targets != nil {

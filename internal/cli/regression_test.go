@@ -462,6 +462,143 @@ func TestDeriveDirectMessageGroupActorFailsWhenCallerCannotBeDerived(t *testing.
 	}
 }
 
+func TestDeriveDirectMessageGroupActorInfersCallerFromSingleMatchedDirectMessage(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/listChannels":
+			_, _ = w.Write([]byte(`[
+				{"channel":{"id":"dm_1","name":"","channelType":"DIRECT","isArchived":false},"users":["u_self","u_ann"]}
+			]`))
+		case "/listUsers":
+			_, _ = w.Write([]byte(`[
+				{"id":"u_ann","email":"ann@example.com","name":"Ann Morrison"},
+				{"id":"u_bob","email":"bob@example.com","name":"Bob Carter"}
+			]`))
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	configDir := t.TempDir()
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  server.URL,
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+
+	client, _, err := newAddonClient(&CommandContext{
+		Context: context.Background(),
+		Streams: IOStreams{Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}},
+		Options: &GlobalOptions{ConfigDir: configDir},
+	})
+	if err != nil {
+		t.Fatalf("newAddonClient() error = %v", err)
+	}
+
+	actor, err := deriveDirectMessageGroupActor(context.Background(), client, []string{"ann@example.com", "bob@example.com"}, nil)
+	if err != nil {
+		t.Fatalf("deriveDirectMessageGroupActor() error = %v", err)
+	}
+	if actor.UserID != "u_self" {
+		t.Fatalf("actor.UserID = %q, want inferred caller from single visible DM", actor.UserID)
+	}
+}
+
+func TestMessageSendDMAliasTrustFailureIsSurfacedBeforeAddonAuth(t *testing.T) {
+	t.Parallel()
+
+	configDir := filepath.Join(t.TempDir(), "pumble-cli")
+	if err := os.MkdirAll(configDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := os.Symlink(filepath.Join(configDir, "missing-aliases.json"), filepath.Join(configDir, "aliases.json")); err != nil {
+		t.Fatalf("Symlink() error = %v", err)
+	}
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"message", "send-dm",
+		"--target", "ann",
+		"--text", "hi",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode == 0 {
+		t.Fatalf("Execute() exitCode = %d, want non-zero alias trust failure", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code  string `json:"code"`
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "message send-dm" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "message send-dm")
+	}
+	if envelope.Error.Code != "credential_storage_invalid" || envelope.Error.Stage != "config" {
+		t.Fatalf("error = %#v, want credential_storage_invalid/config", envelope.Error)
+	}
+}
+
+func TestMessageSendChannelAliasTrustFailureIsSurfacedBeforeAddonAuth(t *testing.T) {
+	t.Parallel()
+
+	configDir := filepath.Join(t.TempDir(), "pumble-cli")
+	if err := os.MkdirAll(configDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := os.Symlink(filepath.Join(configDir, "missing-aliases.json"), filepath.Join(configDir, "aliases.json")); err != nil {
+		t.Fatalf("Symlink() error = %v", err)
+	}
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"message", "send-channel",
+		"--target", "bot",
+		"--text", "hi",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode == 0 {
+		t.Fatalf("Execute() exitCode = %d, want non-zero alias trust failure", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code  string `json:"code"`
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "message send-channel" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "message send-channel")
+	}
+	if envelope.Error.Code != "credential_storage_invalid" || envelope.Error.Stage != "config" {
+		t.Fatalf("error = %#v, want credential_storage_invalid/config", envelope.Error)
+	}
+}
+
 func writeSavedProfile(t *testing.T) string {
 	t.Helper()
 

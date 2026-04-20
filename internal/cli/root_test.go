@@ -1510,6 +1510,90 @@ func TestConcreteLeafJSONFailurePreservesCommandWithMidPathInheritedFlag(t *test
 	}
 }
 
+func TestConcreteLeafJSONFailurePreservesCommandWithLeafFlagBeforeLeaf(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--json", "message", "--email", "ann@example.com", "send-dm"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "message send-dm" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "message send-dm")
+	}
+}
+
+func TestConcreteLeafJSONFailurePreservesConfigInitWithMidPathFlagBeforeLeaf(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--json", "config", "--saved-api-key", "saved", "init", "--preview"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope["command"] != "config init" {
+		t.Fatalf("command = %v, want %q", envelope["command"], "config init")
+	}
+}
+
+func TestHelpFlagWithMalformedInlinePreviewPreservesHelpCommandIdentifier(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"config", "show", "--help", "--preview=maybe", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code  string `json:"code"`
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help config show" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help config show")
+	}
+	if envelope.Error.Code != "cli_invalid" || envelope.Error.Stage != "config" {
+		t.Fatalf("error = %#v, want cli_invalid/config", envelope.Error)
+	}
+}
+
 func TestUnknownRootFlagBeforeNamespacePreservesNamespaceCommandIdentifier(t *testing.T) {
 	t.Parallel()
 

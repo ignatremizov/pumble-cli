@@ -49,10 +49,10 @@ func (result SendChannelResult) RenderHuman(w io.Writer) error {
 		channelLabel = result.Target.ChannelID
 	}
 
-	if _, err := fmt.Fprintf(w, "%s channel message to %s\n", modeLabel, channelLabel); err != nil {
+	if _, err := fmt.Fprintf(w, "%s channel message to %s\n", modeLabel, sanitizeHumanLine(channelLabel)); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(w, "Text: %s\n", result.Text); err != nil {
+	if err := renderMultilineField(w, "text", result.Text); err != nil {
 		return err
 	}
 	if result.Preview {
@@ -65,9 +65,9 @@ func (result SendChannelResult) RenderHuman(w io.Writer) error {
 	_, err := fmt.Fprintf(
 		w,
 		"Message: id=%s channelId=%s channelName=%s\n",
-		result.Message.MessageID,
-		result.Message.ChannelID,
-		result.Message.ChannelName,
+		sanitizeHumanLine(result.Message.MessageID),
+		sanitizeHumanLine(result.Message.ChannelID),
+		sanitizeHumanLine(result.Message.ChannelName),
 	)
 	return err
 }

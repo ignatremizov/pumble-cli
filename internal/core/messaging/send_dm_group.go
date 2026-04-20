@@ -42,17 +42,22 @@ func (result DirectMessageGroupResult) RenderHuman(w io.Writer) error {
 		if _, err := fmt.Fprintf(
 			w,
 			"- %s [userId=%s email=%s]\n",
-			renderParticipantLabel(participant),
-			renderOptionalString(participant.UserID, "<none>"),
-			renderOptionalString(participant.Email, "<none>"),
+			sanitizeHumanLine(renderParticipantLabel(participant)),
+			sanitizeHumanLine(renderOptionalString(participant.UserID, "<none>")),
+			sanitizeHumanLine(renderOptionalString(participant.Email, "<none>")),
 		); err != nil {
 			return err
 		}
 	}
-	if _, err := fmt.Fprintf(w, "Text: %s\n", result.Text); err != nil {
+	if err := renderMultilineField(w, "text", result.Text); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(w, "Resolution: source=%s inputKind=%s\n", result.ResolutionSource, result.InputKind); err != nil {
+	if _, err := fmt.Fprintf(
+		w,
+		"Resolution: source=%s inputKind=%s\n",
+		sanitizeHumanLine(string(result.ResolutionSource)),
+		sanitizeHumanLine(result.InputKind),
+	); err != nil {
 		return err
 	}
 	if result.Preview {

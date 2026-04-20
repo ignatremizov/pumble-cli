@@ -390,8 +390,8 @@ func TestBrowserResolverPrefersHostCookieAndSkipsExpiredRows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve() error = %v", err)
 	}
-	if source.CookieHeader != "AuthToken=host-token; Other=other-token" {
-		t.Fatalf("source.CookieHeader = %q, want host-preferred non-expired cookies", source.CookieHeader)
+	if source.CookieHeader != "AuthToken=host-token; Other=other-token; AuthToken=domain-token" {
+		t.Fatalf("source.CookieHeader = %q, want host-preferred non-expired cookies with domain duplicate preserved", source.CookieHeader)
 	}
 }
 
@@ -546,6 +546,47 @@ func TestBrowserResolverPreservesCookiePathPrecedence(t *testing.T) {
 	}
 	if got := source.CookieHeaderForURL("https://files.pumble.com/outside/doc.pdf"); got != "AuthToken=root-token" {
 		t.Fatalf("CookieHeaderForURL(outside path) = %q, want only root-path cookie", got)
+	}
+}
+
+func TestBrowserResolverPreservesDomainDistinctDuplicateCookies(t *testing.T) {
+	t.Parallel()
+
+	rootDir := t.TempDir()
+	profileDir := filepath.Join(rootDir, "firefox.default")
+	storageDir := filepath.Join(profileDir, "storage", "default", "https+++app.pumble.com", "ls")
+	if err := os.MkdirAll(storageDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll(storageDir) error = %v", err)
+	}
+	stateDB := filepath.Join(storageDir, "data.sqlite")
+	state, err := sql.Open("sqlite", stateDB)
+	if err != nil {
+		t.Fatalf("sql.Open(stateDB) error = %v", err)
+	}
+	if _, err := state.Exec("create table data (value blob)"); err != nil {
+		t.Fatalf("create table data error = %v", err)
+	}
+	token := fakeJWT(map[string]any{"workspace": "ws_123", "workspaceUser": "wu_456"})
+	payload := fixtureStatePayload(t, "browser_state.json", token)
+	if _, err := state.Exec("insert into data (value) values (?)", snappy.Encode(nil, []byte(payload))); err != nil {
+		t.Fatalf("insert state error = %v", err)
+	}
+	_ = state.Close()
+
+	cookieDB := filepath.Join(profileDir, "cookies.sqlite")
+	createFirefoxCookieDB(t, cookieDB, []cookieRow{
+		{name: "AuthToken", value: "host-token", host: "files.pumble.com", expiresUTC: time.Now().Add(time.Hour).Unix(), path: "/"},
+		{name: "AuthToken", value: "domain-token", host: ".files.pumble.com", expiresUTC: time.Now().Add(time.Hour).Unix(), path: "/"},
+	})
+
+	source, err := (BrowserResolver{PathProvider: func() (paths.LinuxSessionPaths, error) {
+		return paths.LinuxSessionPaths{FirefoxProfilesRootDirCandidates: []string{rootDir}}, nil
+	}}).Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if got := source.CookieHeaderForURL("https://files.pumble.com/upload/files"); got != "AuthToken=host-token; AuthToken=domain-token" {
+		t.Fatalf("CookieHeaderForURL(upload) = %q, want host+domain duplicate cookies preserved", got)
 	}
 }
 
