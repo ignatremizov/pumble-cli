@@ -81,6 +81,29 @@ func TestUserServiceLookupReturnsAmbiguousForMultipleMatches(t *testing.T) {
 	}
 }
 
+func TestUserServiceLookupMatchesRenderedDisplayLabel(t *testing.T) {
+	t.Parallel()
+
+	service := discovery.UserService{
+		Repository: stubUserRepository{
+			users: []discovery.User{
+				{ID: "u_1", Name: "Ann Morrison", Email: "ann@example.com"},
+			},
+		},
+	}
+
+	result, err := service.LookupUser(context.Background(), discovery.UserLookupRequest{Query: "Ann Morrison <ann@example.com>"})
+	if err != nil {
+		t.Fatalf("LookupUser() error = %v", err)
+	}
+	if result.Status != targeting.StatusResolved {
+		t.Fatalf("LookupUser() status = %q, want %q", result.Status, targeting.StatusResolved)
+	}
+	if result.Selected == nil || result.Selected.ID != "u_1" {
+		t.Fatalf("LookupUser() selected = %#v, want u_1", result.Selected)
+	}
+}
+
 func TestConversationServiceListFiltersByKindAndQuery(t *testing.T) {
 	t.Parallel()
 

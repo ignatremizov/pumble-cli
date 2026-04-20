@@ -149,6 +149,9 @@ func TestHistoryServicePreservesExplicitZeroReplyCount(t *testing.T) {
 	if result.Messages[0].ReplyCount == nil || *result.Messages[0].ReplyCount != 0 {
 		t.Fatalf("replyCount = %#v, want explicit zero", result.Messages[0].ReplyCount)
 	}
+	if !result.Messages[0].IsThreadRoot {
+		t.Fatal("isThreadRoot = false, want true for explicit zero-reply thread root")
+	}
 }
 
 func TestSearchServiceRequiresScopedQuery(t *testing.T) {

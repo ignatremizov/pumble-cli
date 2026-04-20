@@ -395,6 +395,43 @@ func TestThreadReplyUploadServiceRejectsFetchedMessageIDMismatchBeforeUploadStag
 	}
 }
 
+func TestThreadReplyUploadServiceRejectsFetchedMessageWithoutIDBeforeUploadStages(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	service := files.ThreadReplyUploadService{
+		Repository: stubThreadUploadRepository{
+			message: files.SourceMessageSnapshot{
+				ChannelID:           "c_123",
+				ThreadRootMessageID: "m_root",
+			},
+		},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	_, _, err := service.Upload(context.Background(), files.ThreadReplyUploadRequest{
+		FilePath:  filePath,
+		Text:      "reply with attachment",
+		ChannelID: "c_123",
+		MessageID: "m_root",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want missing-fetched-id rejection")
+	}
+	appErr := assertUploadError(t, err)
+	if appErr.Stage != coreerrors.StageResolution {
+		t.Fatalf("stage = %q, want %q", appErr.Stage, coreerrors.StageResolution)
+	}
+}
+
 func TestChannelMessageUploadServiceRequiresMatchingWorkspaceBeforeUploadStages(t *testing.T) {
 	t.Parallel()
 
@@ -532,6 +569,37 @@ func TestDirectMessageUploadServiceResolvesVisibleUser(t *testing.T) {
 	}
 	if result.Message.MessageID != "m_dm" {
 		t.Fatalf("result.Message.MessageID = %q, want %q", result.Message.MessageID, "m_dm")
+	}
+}
+
+func TestDirectMessageUploadServiceRejectsNonCanonicalExplicitUserID(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeUploadFixture(t)
+	service := files.DirectMessageUploadService{
+		Repository: stubDirectUploadRepository{},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubUploadSessionStore{source: files.SessionSource{
+				Kind:            "desktop",
+				StoreType:       "electron-leveldb",
+				AuthToken:       "token",
+				WorkspaceID:     "ws_123",
+				WorkspaceUserID: "wu_456",
+			}},
+		},
+	}
+
+	_, _, err := service.Upload(context.Background(), files.DirectMessageUploadRequest{
+		FilePath: filePath,
+		Text:     "sharing the file",
+		UserID:   "ann",
+	})
+	if err == nil {
+		t.Fatal("Upload() error = nil, want invalid explicit user-id rejection")
+	}
+	appErr := assertUploadError(t, err)
+	if appErr.Stage != coreerrors.StageResolution {
+		t.Fatalf("stage = %q, want %q", appErr.Stage, coreerrors.StageResolution)
 	}
 }
 

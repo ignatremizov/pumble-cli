@@ -268,11 +268,57 @@ func TestRootHelpFlagPreservesInvalidTopicOperand(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
 		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
 	}
-	if envelope.Command != "help" {
-		t.Fatalf("command = %q, want %q", envelope.Command, "help")
+	if envelope.Command != "help foo" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help foo")
 	}
 	if envelope.Error.Code != "cli_invalid" {
 		t.Fatalf("error.code = %q, want cli_invalid", envelope.Error.Code)
+	}
+}
+
+func TestRootHelpFlagIgnoresSubcommandLocalFlagsInTopicRouting(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--help", "message", "send-dm", "--email", "ann@example.com", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0; stdout=%q", exitCode, stdout.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help message send-dm" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help message send-dm")
+	}
+}
+
+func TestRootHelpFlagPreservesInferredTopicOnMalformedHelpRequest(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--help", "message", "send-dm", "extra", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2; stdout=%q", exitCode, stdout.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help message send-dm" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help message send-dm")
 	}
 }
 
@@ -317,6 +363,36 @@ func TestThreadGetValidatesSelectorConflictBeforeAuth(t *testing.T) {
 		"--channel-id", "c_123",
 		"--channel-name", "bot",
 		"--message-id", "m_root",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &bytes.Buffer{}})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2; stdout=%q", exitCode, stdout.String())
+	}
+}
+
+func TestThreadGetRejectsWhitespaceMessageIDBeforeAuth(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"thread", "get",
+		"--channel-id", "c_123",
+		"--message-id", "   ",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &bytes.Buffer{}})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2; stdout=%q", exitCode, stdout.String())
+	}
+}
+
+func TestFileDownloadValidatesLocalInputBeforeAuth(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"file", "download",
+		"--message-id", "m_123",
+		"--output", filepath.Join(t.TempDir(), "design.pdf"),
 		"--json",
 	}, IOStreams{Out: &stdout, ErrOut: &bytes.Buffer{}})
 	if exitCode != 2 {

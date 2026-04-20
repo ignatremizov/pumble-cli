@@ -242,6 +242,36 @@ func TestDownloadServiceRejectsFetchedMessageIDMismatch(t *testing.T) {
 	}
 }
 
+func TestDownloadServiceRejectsMismatchedResolvedChannelSelector(t *testing.T) {
+	t.Parallel()
+
+	service := files.DownloadService{
+		Repository: stubDownloadRepository{
+			channel: discovery.Conversation{
+				Kind:        discovery.ConversationKindChannel,
+				ChannelID:   "c_other",
+				ChannelName: "bot",
+			},
+			message: files.SourceMessageSnapshot{ID: "m_123", ChannelID: "c_other"},
+		},
+		SessionResolver: files.SessionResolutionService{
+			Desktop: stubSessionStore{source: files.SessionSource{Kind: "desktop", StoreType: "electron-leveldb", CookieHeader: "AuthToken=cookie-token"}},
+		},
+		Downloader: &stubDownloader{},
+	}
+
+	_, _, err := service.Download(context.Background(), files.DownloadRequest{
+		ChannelID:  "c_123",
+		MessageID:  "m_123",
+		FileID:     "f_123",
+		OutputPath: filepath.Join(t.TempDir(), "design.pdf"),
+	})
+	if err == nil {
+		t.Fatal("Download() error = nil, want mismatched-channel rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
+}
+
 func TestResolveDownloadSourceSelectsUsableBrowserCandidate(t *testing.T) {
 	t.Parallel()
 

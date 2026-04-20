@@ -212,7 +212,7 @@ func userMatchesQuery(user User, query string) bool {
 		return true
 	}
 
-	fields := []string{user.ID, user.Email, user.Name, user.Title}
+	fields := []string{user.ID, user.Email, user.Name, user.Title, user.DisplayLabel()}
 	for _, field := range fields {
 		if strings.Contains(normalizeSearch(field), needle) {
 			return true
@@ -227,7 +227,7 @@ func userMatchesExact(user User, query string) bool {
 		return false
 	}
 
-	fields := []string{user.ID, user.Email, user.Name}
+	fields := []string{user.ID, user.Email, user.Name, user.DisplayLabel()}
 	for _, field := range fields {
 		if normalizeSearch(field) == needle {
 			return true

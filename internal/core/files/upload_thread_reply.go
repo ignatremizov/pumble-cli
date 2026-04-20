@@ -134,7 +134,13 @@ func resolveCanonicalThreadReplyTarget(
 		return targeting.MessageReference{}, "", err
 	}
 	fetchedMessageID := strings.TrimSpace(targetMessage.ID)
-	if fetchedMessageID != "" && fetchedMessageID != messageRef.MessageID {
+	if fetchedMessageID == "" {
+		return targeting.MessageReference{}, "", coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message is missing a message ID"),
+			map[string]any{"messageId": messageRef.MessageID},
+		)
+	}
+	if fetchedMessageID != messageRef.MessageID {
 		return targeting.MessageReference{}, "", coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message id did not match the requested message"),
 			map[string]any{"messageId": messageRef.MessageID, "fetchedMessageId": fetchedMessageID},

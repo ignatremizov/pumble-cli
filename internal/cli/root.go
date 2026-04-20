@@ -27,18 +27,22 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 	jsonIntent := hasJSONIntent(root, args)
 	options.APIKeyProvided = hasAPIKeyIntent(root, args)
 	commandID := requestedCommandID(root, args)
-	if helpTargetCommandID, ok := inferHelpFlagCommandID(root, args); ok {
+	if _, ok := inferHelpFlagCommandID(root, args); ok {
 		if targetArgs := helpFlagTargetArgs(root, args); len(targetArgs) > 0 {
 			_, targetCommandID, exact := inferExactCommand(root, targetArgs)
 			if !exact {
+				failureCommandID := helpCommandID(targetCommandID)
+				if targetCommandID == root.Name() {
+					failureCommandID = helpCommandID(strings.Join(targetArgs, " "))
+				}
 				err := coreerrors.WithDetails(
 					coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "help topic is invalid", nil),
 					map[string]any{
-						"command": helpCommandID(targetCommandID),
+						"command": failureCommandID,
 						"topic":   strings.Join(targetArgs, " "),
 					},
 				)
-				writeError(streams, helpCommandID(helpTargetCommandID), output.ModeInspect, err, jsonIntent || options.JSON)
+				writeError(streams, failureCommandID, output.ModeInspect, err, jsonIntent || options.JSON)
 				return coreerrors.ExitCode(err)
 			}
 		}
@@ -332,30 +336,8 @@ func helpFlagTargetArgs(root *cobra.Command, args []string) []string {
 			flagName, hasInlineValue := parseFlagName(arg)
 			known, consumesValue := classifyFlagForCommand(current, arg)
 			if (flagName == "help" || flagName == "h") && known && !hasInlineValue {
-				remaining := make([]string, 0, len(commandPath)+len(args[index+1:]))
-				remaining = append(remaining, commandPath...)
-				afterHelp := false
-				for tailIndex := index + 1; tailIndex < len(args); tailIndex++ {
-					tailArg := args[tailIndex]
-					if afterHelp {
-						remaining = append(remaining, tailArg)
-						continue
-					}
-					if tailArg == "--" {
-						afterHelp = true
-						remaining = append(remaining, tailArg)
-						continue
-					}
-					if strings.HasPrefix(tailArg, "-") {
-						tailKnown, tailConsumesValue := classifyFlagForCommand(current, tailArg)
-						if tailKnown && tailConsumesValue && tailIndex+1 < len(args) {
-							tailIndex++
-						}
-						continue
-					}
-					remaining = append(remaining, tailArg)
-				}
-				return remaining
+				remaining := append(append([]string(nil), commandPath...), args[index+1:]...)
+				return normalizeHelpTopicArgs(root, remaining)
 			}
 			if known && consumesValue && index+1 < len(args) {
 				index++
@@ -369,6 +351,31 @@ func helpFlagTargetArgs(root *cobra.Command, args []string) []string {
 		}
 	}
 	return nil
+}
+
+func normalizeHelpTopicArgs(root *cobra.Command, args []string) []string {
+	current := root
+	topic := make([]string, 0, len(args))
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "-") {
+			if known, consumesValue := classifyFlagForCommand(current, arg); known {
+				if consumesValue && index+1 < len(args) {
+					index++
+				}
+				continue
+			}
+			continue
+		}
+		topic = append(topic, arg)
+		if next := childCommand(current, arg); next != nil {
+			current = next
+		}
+	}
+	return topic
 }
 
 func writeHelpEnvelope(w interface{ Write([]byte) (int, error) }, command string, mode output.Mode, target *cobra.Command) error {

@@ -56,7 +56,7 @@ func ShapeInspectedMessage(message SourceMessage, channel ChannelContext, author
 		Reactions:     shapeReactions(message.Reactions),
 		Files:         files.InspectVisibleReferences(message.Files, message.Attachments),
 		FilesExposed:  message.Files != nil || message.Attachments != nil,
-		IsThreadRoot:  len(message.ThreadRootInfo) > 0 || nonNilPositive(replyCount),
+		IsThreadRoot:  len(message.ThreadRootInfo) > 0 || replyCount != nil,
 		ReplyCount:    replyCount,
 	}
 }
@@ -285,10 +285,6 @@ func mapBoolPtr(source map[string]any, key string) (*bool, bool) {
 		}
 	}
 	return nil, false
-}
-
-func nonNilPositive(value *int) bool {
-	return value != nil && *value > 0
 }
 
 func ptrInt(value int) *int {

@@ -23,6 +23,23 @@ func TestInspectVisibleReferencesMarksDuplicateWeakReferencesAmbiguous(t *testin
 	}
 }
 
+func TestInspectVisibleReferencesMarksCaseOnlyWeakNameDifferencesAmbiguous(t *testing.T) {
+	t.Parallel()
+
+	references := files.InspectVisibleReferences(nil, []map[string]any{
+		{"title": "Notes.txt"},
+		{"title": "notes.txt"},
+	})
+	if len(references) != 2 {
+		t.Fatalf("InspectVisibleReferences() references = %d, want 2", len(references))
+	}
+	for index, reference := range references {
+		if reference.LocatorState != "ambiguous" {
+			t.Fatalf("references[%d].locatorState = %q, want ambiguous", index, reference.LocatorState)
+		}
+	}
+}
+
 func TestInspectVisibleReferencesKeepsStableLocatorsActionable(t *testing.T) {
 	t.Parallel()
 
@@ -43,7 +60,7 @@ func TestInspectVisibleReferencesKeepsStableLocatorsActionable(t *testing.T) {
 	}
 }
 
-func TestInspectVisibleReferencesTreatsIDOnlyReferencesAsPresent(t *testing.T) {
+func TestInspectVisibleReferencesTreatsIDOnlyReferencesAsMissing(t *testing.T) {
 	t.Parallel()
 
 	references := files.InspectVisibleReferences([]map[string]any{
@@ -54,8 +71,8 @@ func TestInspectVisibleReferencesTreatsIDOnlyReferencesAsPresent(t *testing.T) {
 		t.Fatalf("InspectVisibleReferences() references = %d, want 2", len(references))
 	}
 	for index, reference := range references {
-		if reference.LocatorState != "present" {
-			t.Fatalf("references[%d].locatorState = %q, want present", index, reference.LocatorState)
+		if reference.LocatorState != "missing" {
+			t.Fatalf("references[%d].locatorState = %q, want missing", index, reference.LocatorState)
 		}
 	}
 }

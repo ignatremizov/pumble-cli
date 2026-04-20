@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"strings"
+
 	"github.com/spf13/cobra"
 
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
@@ -29,6 +31,9 @@ func newThreadGetCommand(commandContext *CommandContext) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := (messaging.ChannelSelector{ChannelID: channelID, ChannelName: channelName}).Validate(); err != nil {
 				return commandFailure(err, output.ModeInspect, nil)
+			}
+			if strings.TrimSpace(messageID) == "" {
+				return commandFailure(coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "thread root message ID is required"), output.ModeInspect, nil)
 			}
 			if cmd.Flags().Changed("limit") && limit <= 0 {
 				return commandFailure(coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "thread reply limit must be greater than zero"), output.ModeInspect, nil)

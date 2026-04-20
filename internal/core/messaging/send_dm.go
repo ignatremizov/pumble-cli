@@ -235,7 +235,7 @@ func (service DirectMessageService) resolveRecipient(ctx context.Context, select
 					},
 				)
 			}
-			return resolution, nil
+			return service.revalidateAliasResolvedRecipient(ctx, input, resolution)
 		case targeting.StatusAmbiguous:
 			return targeting.ResolutionResult{}, coreerrors.WithDetails(
 				coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "direct-message target matched multiple aliases"),
@@ -294,6 +294,49 @@ func (service DirectMessageService) resolveRecipient(ctx context.Context, select
 	default:
 		return targeting.ResolutionResult{}, coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target did not match a visible user"),
+			map[string]any{"input": input},
+		)
+	}
+}
+
+func (service DirectMessageService) revalidateAliasResolvedRecipient(
+	ctx context.Context,
+	input string,
+	resolution targeting.ResolutionResult,
+) (targeting.ResolutionResult, error) {
+	if service.Repository == nil {
+		return resolution, nil
+	}
+	users, err := service.Repository.ListUsers(ctx)
+	if err != nil {
+		return targeting.ResolutionResult{}, err
+	}
+	var userByID *discovery.User
+	var userByEmail *discovery.User
+	for index := range users {
+		user := users[index]
+		if strings.TrimSpace(resolution.Selected.UserID) != "" && strings.TrimSpace(user.ID) == strings.TrimSpace(resolution.Selected.UserID) {
+			userByID = &user
+		}
+		if strings.TrimSpace(resolution.Selected.Email) != "" && strings.EqualFold(strings.TrimSpace(user.Email), strings.TrimSpace(resolution.Selected.Email)) {
+			userByEmail = &user
+		}
+	}
+	switch {
+	case userByID != nil && userByEmail != nil && strings.TrimSpace(userByID.ID) != strings.TrimSpace(userByEmail.ID):
+		return targeting.ResolutionResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
+			map[string]any{"input": input},
+		)
+	case userByID != nil:
+		resolution.Selected = resolvedTargetFromUser(*userByID)
+		return resolution, nil
+	case userByEmail != nil:
+		resolution.Selected = resolvedTargetFromUser(*userByEmail)
+		return resolution, nil
+	default:
+		return targeting.ResolutionResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
 			map[string]any{"input": input},
 		)
 	}

@@ -334,6 +334,20 @@ func firstIf(ok bool, value string) string {
 }
 
 func ensureResolutionMatchesSelector(resolution targeting.ResolutionResult, channel discovery.Conversation) error {
+	if resolution.Status == targeting.StatusResolved && resolution.Selected.Kind == targeting.TargetChannel {
+		if selectedID := strings.TrimSpace(resolution.Selected.ChannelID); selectedID != "" && strings.TrimSpace(channel.ChannelID) != selectedID {
+			return coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+				map[string]any{"input": resolution.Input, "channelId": selectedID},
+			)
+		}
+		if selectedName := strings.TrimSpace(resolution.Selected.ChannelName); selectedName != "" && strings.TrimSpace(channel.ChannelName) != selectedName {
+			return coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+				map[string]any{"input": resolution.Input, "channel": selectedName},
+			)
+		}
+	}
 	switch resolution.InputKind {
 	case "channelId":
 		if input := strings.TrimSpace(resolution.Input); input != "" && strings.TrimSpace(channel.ChannelID) != input {

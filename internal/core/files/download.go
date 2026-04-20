@@ -74,6 +74,34 @@ type DownloadService struct {
 	Downloader      FileDownloader
 }
 
+// ValidateDownloadRequest performs the local-only file-download checks that do not require addon auth.
+func ValidateDownloadRequest(request DownloadRequest) error {
+	selector := channelSelector{ChannelID: request.ChannelID, ChannelName: request.ChannelName}
+	if err := selector.validate(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(request.MessageID) == "" {
+		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "file download requires an explicit channel message reference")
+	}
+	provided := 0
+	if strings.TrimSpace(request.FileID) != "" {
+		provided++
+	}
+	if strings.TrimSpace(request.FileName) != "" {
+		provided++
+	}
+	if request.FileIndex > 0 {
+		provided++
+	}
+	if provided != 1 {
+		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide exactly one of --file-id, --file-name, or --file-index")
+	}
+	if _, err := validateDownloadDestination(request.OutputPath); err != nil {
+		return err
+	}
+	return nil
+}
+
 // Download resolves and downloads one visible file.
 func (service DownloadService) Download(ctx context.Context, request DownloadRequest) (DownloadResult, *output.SessionSource, error) {
 	if service.Repository == nil {
@@ -189,6 +217,9 @@ func resolveMessageDownloadReference(ctx context.Context, repository DownloadRep
 	if err != nil {
 		return targeting.MessageReference{}, channelSelector{}, err
 	}
+	if err := ensureResolvedDownloadChannel(selector, channel); err != nil {
+		return targeting.MessageReference{}, channelSelector{}, err
+	}
 	resolvedChannelID, resolvedChannelName := channel.CanonicalChannelSelector()
 	resolution := targeting.Parser{}.ParseMessageReference(trimmedMessageID, resolvedChannelID, resolvedChannelName)
 	if resolution.Status != targeting.StatusResolved || resolution.MessageRef == nil {
@@ -202,6 +233,28 @@ func resolveMessageDownloadReference(ctx context.Context, repository DownloadRep
 		)
 	}
 	return *resolution.MessageRef, channelSelector{ChannelID: resolvedChannelID, ChannelName: resolvedChannelName}, nil
+}
+
+func ensureResolvedDownloadChannel(selector channelSelector, channel discovery.Conversation) error {
+	if channel.Kind != discovery.ConversationKindChannel {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "file download requires an explicit channel message reference"),
+			map[string]any{"channelId": selector.ChannelID, "channel": selector.ChannelName, "kind": string(channel.Kind)},
+		)
+	}
+	if strings.TrimSpace(selector.ChannelID) != "" && strings.TrimSpace(channel.ChannelID) != strings.TrimSpace(selector.ChannelID) {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "file download requires an explicit channel message reference"),
+			map[string]any{"channelId": strings.TrimSpace(selector.ChannelID)},
+		)
+	}
+	if strings.TrimSpace(selector.ChannelName) != "" && strings.TrimSpace(channel.ChannelName) != strings.TrimSpace(selector.ChannelName) {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "file download requires an explicit channel message reference"),
+			map[string]any{"channel": strings.TrimSpace(selector.ChannelName)},
+		)
+	}
+	return nil
 }
 
 func selectVisibleFile(files []Reference, request DownloadRequest) (Reference, error) {

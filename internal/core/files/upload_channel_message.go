@@ -166,6 +166,9 @@ func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, r
 		if err != nil {
 			return discovery.Conversation{}, err
 		}
+		if err := ensureExactChannelUploadSelector(channelID, channelName, channel); err != nil {
+			return discovery.Conversation{}, err
+		}
 		return channel, nil
 	}
 	return discovery.Conversation{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid")
@@ -189,6 +192,28 @@ func resolveChannelTargetInput(ctx context.Context, resolver ChannelUploadTarget
 		return targeting.ResolutionResult{}, err
 	}
 	return resolution, nil
+}
+
+func ensureExactChannelUploadSelector(channelID, channelName string, channel discovery.Conversation) error {
+	if channel.Kind != discovery.ConversationKindChannel {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+			map[string]any{"channelId": strings.TrimSpace(channelID), "channel": strings.TrimSpace(channelName), "kind": string(channel.Kind)},
+		)
+	}
+	if strings.TrimSpace(channelID) != "" && strings.TrimSpace(channel.ChannelID) != strings.TrimSpace(channelID) {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+			map[string]any{"input": strings.TrimSpace(channelID)},
+		)
+	}
+	if strings.TrimSpace(channelName) != "" && strings.TrimSpace(channel.ChannelName) != strings.TrimSpace(channelName) {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+			map[string]any{"input": strings.TrimSpace(channelName)},
+		)
+	}
+	return nil
 }
 
 type channelConversationRepository struct {

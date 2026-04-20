@@ -20,6 +20,18 @@ type stubDirectMessageRepository struct {
 	listErr    error
 }
 
+type stubResolvedDMTarget struct {
+	result targeting.ResolutionResult
+	err    error
+}
+
+func (resolver stubResolvedDMTarget) ResolveTargetInput(context.Context, string) (targeting.ResolutionResult, error) {
+	if resolver.err != nil {
+		return targeting.ResolutionResult{}, resolver.err
+	}
+	return resolver.result, nil
+}
+
 func (repository *stubDirectMessageRepository) ListUsers(context.Context) ([]discovery.User, error) {
 	if repository.listErr != nil {
 		return nil, repository.listErr
@@ -113,6 +125,44 @@ func TestDirectMessageServiceUsesLookupResolvedRecipientForLiveSend(t *testing.T
 	}
 	if result.Target.DisplayLabel != "Ann Morrison <ann@example.com>" {
 		t.Fatalf("displayLabel = %q, want enriched user label", result.Target.DisplayLabel)
+	}
+}
+
+func TestDirectMessageServiceRevalidatesAliasResolvedRecipientAgainstVisibleUsers(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubDirectMessageRepository{
+		users: []discovery.User{
+			{ID: "u_new", Email: "ann@example.com", Name: "Ann Morrison"},
+		},
+	}
+	service := messaging.DirectMessageService{
+		Repository: repository,
+		Targets: stubResolvedDMTarget{result: targeting.ResolutionResult{
+			Status:           targeting.StatusResolved,
+			ResolutionSource: targeting.SourceAlias,
+			Input:            "ann",
+			Selected: targeting.ResolvedTarget{
+				Kind:         targeting.TargetUser,
+				UserID:       "u_stale",
+				Email:        "ann@example.com",
+				DisplayLabel: "Ann Morrison",
+			},
+		}},
+	}
+
+	_, err := service.Send(context.Background(), messaging.DirectMessageRequest{
+		Recipient: messaging.DirectMessageSelector{Target: "ann"},
+		Text:      "hello",
+	})
+	if err != nil {
+		t.Fatalf("Send() error = %v", err)
+	}
+	if repository.sendCalls != 1 {
+		t.Fatalf("SendDirectMessage() calls = %d, want 1", repository.sendCalls)
+	}
+	if repository.lastTarget.UserID != "u_new" || repository.lastTarget.Email != "ann@example.com" {
+		t.Fatalf("lastTarget = %#v, want visible canonical recipient", repository.lastTarget)
 	}
 }
 
