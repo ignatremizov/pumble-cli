@@ -244,6 +244,46 @@ func TestDesktopResolverDoesNotGuessWorkspacePayloadWithoutRootWorkspaceIdentity
 	}
 }
 
+func TestDesktopResolverPreservesRootTokenWhenWorkspacePayloadAlsoHasToken(t *testing.T) {
+	t.Parallel()
+
+	tempDir := t.TempDir()
+	leveldbDir := filepath.Join(tempDir, "leveldb")
+	cookieDB := filepath.Join(tempDir, "Cookies")
+	if err := os.MkdirAll(leveldbDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll(leveldbDir) error = %v", err)
+	}
+	db, err := leveldb.OpenFile(leveldbDir, nil)
+	if err != nil {
+		t.Fatalf("leveldb.OpenFile() error = %v", err)
+	}
+	rootToken := fakeJWT(map[string]any{
+		"workspace":     "ws_good",
+		"workspaceUser": "wu_root",
+	})
+	if err := db.Put([]byte("_https://app-desktop.pumble.com\x00\x01persist:pmbl-root"), append([]byte{1}, encodeUTF16LE(`{"token":"`+rootToken+`"}`)...), nil); err != nil {
+		t.Fatalf("db.Put(root) error = %v", err)
+	}
+	if err := db.Put([]byte("_https://app-desktop.pumble.com\x00\x01wspace_ws_good"), append([]byte{1}, encodeUTF16LE(`{"id":"ws_good","workspaceUserId":"wu_workspace","token":"stale-token"}`)...), nil); err != nil {
+		t.Fatalf("db.Put(workspace) error = %v", err)
+	}
+	_ = db.Close()
+	createCookieDB(t, cookieDB, "cookies", "host_key", []cookieRow{{name: "AuthToken", value: "cookie-token", host: "files.pumble.com"}})
+
+	source, err := (DesktopResolver{PathProvider: func() (paths.LinuxSessionPaths, error) {
+		return paths.LinuxSessionPaths{DesktopLevelDBDir: leveldbDir, DesktopCookieDB: cookieDB}, nil
+	}}).Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if source.AuthToken != rootToken {
+		t.Fatalf("source.AuthToken = %q, want root token preserved", source.AuthToken)
+	}
+	if source.WorkspaceUserID != "wu_root" {
+		t.Fatalf("source.WorkspaceUserID = %q, want root claim preserved", source.WorkspaceUserID)
+	}
+}
+
 type cookieRow struct {
 	name       string
 	value      string

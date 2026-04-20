@@ -509,7 +509,16 @@ func newAliasCommandService(commandContext *CommandContext) (*alias.CommandServi
 
 func prepareDirectMessageAliasResolver(commandContext *CommandContext, target string) (*alias.CommandService, error) {
 	target = strings.TrimSpace(target)
-	if target == "" || (targeting.Parser{}).ParseTarget(target).Status == targeting.StatusResolved {
+	if target == "" {
+		return nil, nil
+	}
+	if parsed := (targeting.Parser{}).ParseTarget(target); parsed.Status == targeting.StatusResolved {
+		if parsed.Selected.Kind != targeting.TargetUser {
+			return nil, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target must resolve to a user"),
+				map[string]any{"input": target, "kind": string(parsed.Selected.Kind)},
+			)
+		}
 		return nil, nil
 	}
 
@@ -545,7 +554,16 @@ func prepareDirectMessageAliasResolver(commandContext *CommandContext, target st
 
 func prepareChannelAliasResolver(commandContext *CommandContext, target string) (*alias.CommandService, error) {
 	target = strings.TrimSpace(target)
-	if target == "" || (targeting.Parser{}).ParseTarget(target).Status == targeting.StatusResolved {
+	if target == "" {
+		return nil, nil
+	}
+	if parsed := (targeting.Parser{}).ParseTarget(target); parsed.Status == targeting.StatusResolved {
+		if parsed.Selected.Kind != targeting.TargetChannel {
+			return nil, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target must resolve to a channel"),
+				map[string]any{"input": target, "kind": string(parsed.Selected.Kind)},
+			)
+		}
 		return nil, nil
 	}
 

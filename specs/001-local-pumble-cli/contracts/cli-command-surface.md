@@ -442,7 +442,7 @@ Uploads one local file and sends it into one supported target.
 | `0` | Success, including successful preview-only execution and successful help output in text or JSON mode |
 | `2` | Local validation or configuration failure |
 | `3` | Authentication or session-source failure, including missing compatible local session state for file transfer |
-| `4` | Resolution failure, ambiguity, not found, or inaccessible target/reference |
+| `4` | Resolution failure, preview-only rejection, ambiguity, not found, or inaccessible target/reference |
 | `5` | Remote API failure or remote file-transfer stage failure |
 | `6` | Local filesystem failure |
 

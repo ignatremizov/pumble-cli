@@ -328,6 +328,28 @@ func TestViewRenderHumanMarksEmptyRepliesExplicitly(t *testing.T) {
 	}
 }
 
+func TestViewRenderHumanSanitizesHeadingFields(t *testing.T) {
+	t.Parallel()
+
+	var output bytes.Buffer
+	err := (threads.View{
+		Root: messaging.InspectedMessage{
+			Ref: targeting.MessageReference{
+				MessageID:   "m_root\x1b[31m",
+				ChannelName: "bot\rname",
+			},
+			Text: "root",
+		},
+		VisibilityScope: "visible\x1b[31m replies only",
+	}).RenderHuman(&output)
+	if err != nil {
+		t.Fatalf("RenderHuman() error = %v", err)
+	}
+	if strings.Contains(output.String(), "\x1b") || strings.Contains(output.String(), "\r") {
+		t.Fatalf("output = %q, want control characters stripped", output.String())
+	}
+}
+
 func TestServiceGetRejectsNonPositiveExplicitLimit(t *testing.T) {
 	t.Parallel()
 

@@ -244,6 +244,34 @@ func TestDownloadServiceRejectsFetchedMessageIDMismatch(t *testing.T) {
 	}
 }
 
+func TestValidateDownloadRequestRejectsSymlinkedParentDirectories(t *testing.T) {
+	t.Parallel()
+
+	baseDir := t.TempDir()
+	realDir := filepath.Join(baseDir, "real")
+	if err := os.MkdirAll(realDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll(realDir) error = %v", err)
+	}
+	linkDir := filepath.Join(baseDir, "link")
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Fatalf("Symlink() error = %v", err)
+	}
+
+	err := files.ValidateDownloadRequest(files.DownloadRequest{
+		ChannelName: "bot",
+		MessageID:   "m_123",
+		FileID:      "f_123",
+		OutputPath:  filepath.Join(linkDir, "design.pdf"),
+	})
+	if err == nil {
+		t.Fatal("ValidateDownloadRequest() error = nil, want symlinked-parent rejection")
+	}
+	appErr := assertAppError(t, err, coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS)
+	if appErr.Message != "download destination must not use symlinked parent directories" {
+		t.Fatalf("message = %q, want symlink-parent rejection", appErr.Message)
+	}
+}
+
 func TestDownloadServiceRejectsMismatchedResolvedChannelSelector(t *testing.T) {
 	t.Parallel()
 

@@ -223,6 +223,48 @@ func TestRenderInspectedMessageSanitizesControlCharacters(t *testing.T) {
 	}
 }
 
+func TestRenderInspectedMessageSanitizesThreadAndThumbnailMetadata(t *testing.T) {
+	t.Parallel()
+
+	var output bytes.Buffer
+	err := messaging.RenderInspectedMessage(&output, messaging.InspectedMessage{
+		Ref: targeting.MessageReference{
+			MessageID:           "m_123",
+			ConversationKind:    "thread_reply",
+			ChannelID:           "c_123",
+			ChannelName:         "bot",
+			ThreadRootMessageID: "m_root\x1b[31m",
+		},
+		Text: "ok",
+		Files: []files.Reference{
+			{Name: "design.pdf", Thumbnails: []string{"https://files/pic\x1b[2J"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("RenderInspectedMessage() error = %v", err)
+	}
+	rendered := output.String()
+	if strings.Contains(rendered, "\x1b") || strings.Contains(rendered, "\r") {
+		t.Fatalf("output = %q, want control characters stripped", rendered)
+	}
+}
+
+func TestHistoryResultRenderHumanSanitizesHeadingFields(t *testing.T) {
+	t.Parallel()
+
+	var output bytes.Buffer
+	err := (messaging.HistoryResult{
+		Channel:         messaging.ChannelContext{ChannelName: "bot\rname"},
+		VisibilityScope: "visible\x1b[31m only",
+	}).RenderHuman(&output)
+	if err != nil {
+		t.Fatalf("RenderHuman() error = %v", err)
+	}
+	if strings.Contains(output.String(), "\x1b") || strings.Contains(output.String(), "\r") {
+		t.Fatalf("RenderHuman() output = %q, want control characters stripped", output.String())
+	}
+}
+
 func TestSearchServiceRequiresScopedQuery(t *testing.T) {
 	t.Parallel()
 

@@ -145,6 +145,25 @@ func TestDeleteResultRenderHumanStaysTruthfulAboutDeletionOnly(t *testing.T) {
 	}
 }
 
+func TestDeleteResultRenderHumanSanitizesControlCharacters(t *testing.T) {
+	t.Parallel()
+
+	result := messaging.DeleteResult{
+		Message: targeting.MessageReference{
+			MessageID:   "m_\x1b[31m123",
+			ChannelName: "bot\rname",
+		},
+	}
+
+	var output bytes.Buffer
+	if err := result.RenderHuman(&output); err != nil {
+		t.Fatalf("RenderHuman() error = %v", err)
+	}
+	if strings.Contains(output.String(), "\x1b") || strings.Contains(output.String(), "\r") {
+		t.Fatalf("RenderHuman() output = %q, want control characters stripped", output.String())
+	}
+}
+
 func TestDeleteServiceSurfacesRepositoryFailure(t *testing.T) {
 	t.Parallel()
 

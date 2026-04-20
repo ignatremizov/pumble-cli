@@ -30,7 +30,7 @@ func (result SearchResult) RenderHuman(w io.Writer) error {
 	if channelLabel == "" {
 		channelLabel = result.Channel.ChannelID
 	}
-	if _, err := fmt.Fprintf(w, "Channel search in %s for %q:\n", channelLabel, result.Query); err != nil {
+	if _, err := fmt.Fprintf(w, "Channel search in %s for %q:\n", sanitizeHumanLine(channelLabel), sanitizeHumanLine(result.Query)); err != nil {
 		return err
 	}
 	for _, message := range result.Messages {
@@ -38,7 +38,7 @@ func (result SearchResult) RenderHuman(w io.Writer) error {
 			return err
 		}
 	}
-	_, err := fmt.Fprintf(w, "Visibility scope: %s\n", result.VisibilityScope)
+	_, err := fmt.Fprintf(w, "Visibility scope: %s\n", sanitizeHumanLine(result.VisibilityScope))
 	return err
 }
 

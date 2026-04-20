@@ -247,9 +247,9 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 	root.PersistentFlags().BoolVarP(&options.Help, "help", "h", false, "Help for any command")
 	root.PersistentFlags().StringVar(&options.ConfigDir, "config-dir", "", "Override the default XDG config directory")
 	root.PersistentFlags().StringVar(&options.APIKey, "api-key", "", "Override the active API key for this invocation")
+	root.SetHelpCommand(newHelpCommand(root, commandContext))
 
 	root.AddCommand(
-		newHelpCommand(root, commandContext),
 		newConfigCommand(commandContext),
 		newAliasCommand(commandContext),
 		newUserCommand(commandContext),
@@ -358,7 +358,7 @@ func validateGlobalFlagSupport(commandID string, options *GlobalOptions) error {
 	}
 	commandID = strings.TrimSpace(commandID)
 	if options.Preview && !previewSupportedCommand(commandID) {
-		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "--preview is not supported for this command")
+		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StagePreview, "--preview is not supported for this command")
 	}
 	if options.APIKeyProvided && !apiKeySupportedCommand(commandID) {
 		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "--api-key is not supported for this command")
@@ -385,7 +385,7 @@ func validationCommandID(root, cmd *cobra.Command, args []string) string {
 
 func previewSupportedCommand(commandID string) bool {
 	switch commandID {
-	case "message send-dm", "message send-dm-group", "message send-channel", "message reply", "message edit", "message delete", "reaction add", "reaction remove", "file upload":
+	case "message send-dm", "message send-dm-group", "message send-channel", "message reply", "message edit", "message delete", "reaction add", "reaction remove":
 		return true
 	default:
 		return false
@@ -445,6 +445,8 @@ func helpFlagTargetArgs(root *cobra.Command, args []string) []string {
 				return normalizeHelpTopicArgs(root, remaining)
 			}
 			if known && consumesValue && index+1 < len(args) {
+				index++
+			} else if !known && !hasInlineValue && flagName != "" && index+1 < len(args) && descendantFlagConsumesValue(current, flagName) {
 				index++
 			}
 			continue
@@ -571,15 +573,13 @@ func requestedCommandID(root *cobra.Command, args []string) string {
 		}
 		return helpCommandID(targetCommandID)
 	}
+	if helpID, ok := inferExplicitHelpCommandID(root, args); ok {
+		return helpID
+	}
 	command, commandID := inferRequestedCommand(root, args)
-	if command != nil && command.Name() == "help" {
+	if command != nil && (command.Name() == "help" || command.Name() == "__help") {
 		_, targetCommandID := inferRequestedCommand(root, helpTargetArgs(root, args))
 		return helpCommandID(targetCommandID)
-	}
-	if commandID == root.Name() {
-		if helpID, ok := inferExplicitHelpCommandID(root, args); ok {
-			return helpID
-		}
 	}
 	return commandID
 }
@@ -649,8 +649,8 @@ func inferFallbackCommand(current *cobra.Command, args []string, commandPath []s
 			break
 		}
 		if strings.HasPrefix(arg, "-") {
-			_, hasInlineValue := parseFlagName(arg)
-			if !hasInlineValue && index+1 < len(args) && childCommand(cursor, args[index+1]) == nil && !strings.HasPrefix(args[index+1], "-") {
+			flagName, hasInlineValue := parseFlagName(arg)
+			if !hasInlineValue && flagName != "" && index+1 < len(args) && descendantFlagConsumesValue(cursor, flagName) {
 				index++
 			}
 			continue
@@ -826,6 +826,24 @@ func lookupFlag(command *cobra.Command, name string) *pflag.Flag {
 		return flag
 	}
 	return nil
+}
+
+func descendantFlagConsumesValue(command *cobra.Command, name string) bool {
+	if command == nil || strings.TrimSpace(name) == "" {
+		return false
+	}
+	for _, child := range command.Commands() {
+		if child.Hidden {
+			continue
+		}
+		if flag := lookupFlag(child, name); flag != nil && flag.Value.Type() != "bool" {
+			return true
+		}
+		if descendantFlagConsumesValue(child, name) {
+			return true
+		}
+	}
+	return false
 }
 
 func newAddonClient(commandContext *CommandContext) (*addonapi.Client, auth.ActiveCredentials, error) {

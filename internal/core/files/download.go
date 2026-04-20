@@ -326,6 +326,9 @@ func validateDownloadDestination(path string) (string, error) {
 		return "", coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to normalize download output path", err)
 	}
 	parent := filepath.Dir(absPath)
+	if err := rejectSymlinkedAncestors(parent); err != nil {
+		return "", err
+	}
 	info, err := os.Stat(parent)
 	if err != nil || !info.IsDir() {
 		return "", coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "download destination parent directory must exist")
@@ -336,6 +339,22 @@ func validateDownloadDestination(path string) (string, error) {
 		return "", coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to inspect download output path", err)
 	}
 	return absPath, nil
+}
+
+func rejectSymlinkedAncestors(path string) error {
+	for current := filepath.Clean(path); ; current = filepath.Dir(current) {
+		info, err := os.Lstat(current)
+		if err != nil {
+			return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to inspect download destination path", err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "download destination must not use symlinked parent directories")
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return nil
+		}
+	}
 }
 
 func renderOptional(value, fallback string) string {

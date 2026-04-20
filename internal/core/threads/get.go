@@ -29,7 +29,12 @@ func (view View) RenderHuman(w io.Writer) error {
 	if channelLabel == "" {
 		channelLabel = view.Root.Ref.ChannelID
 	}
-	if _, err := fmt.Fprintf(w, "Thread for message=%s channel=%s:\n", view.Root.Ref.MessageID, channelLabel); err != nil {
+	if _, err := fmt.Fprintf(
+		w,
+		"Thread for message=%s channel=%s:\n",
+		messagingSanitizeHumanLine(view.Root.Ref.MessageID),
+		messagingSanitizeHumanLine(channelLabel),
+	); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintln(w, "Root:"); err != nil {
@@ -52,8 +57,24 @@ func (view View) RenderHuman(w io.Writer) error {
 			}
 		}
 	}
-	_, err := fmt.Fprintf(w, "Visibility scope: %s\n", view.VisibilityScope)
+	_, err := fmt.Fprintf(w, "Visibility scope: %s\n", messagingSanitizeHumanLine(view.VisibilityScope))
 	return err
+}
+
+func messagingSanitizeHumanLine(value string) string {
+	var builder strings.Builder
+	builder.Grow(len(value))
+	for _, r := range value {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t':
+			builder.WriteByte(' ')
+		case r < 0x20 || r == 0x7f:
+			builder.WriteByte(' ')
+		default:
+			builder.WriteRune(r)
+		}
+	}
+	return builder.String()
 }
 
 // Repository resolves one channel and fetches thread root/replies.

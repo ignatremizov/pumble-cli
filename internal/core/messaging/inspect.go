@@ -78,7 +78,7 @@ func RenderInspectedMessage(w io.Writer, message InspectedMessage) error {
 		return err
 	}
 	if message.Ref.ConversationKind == "thread_reply" && strings.TrimSpace(message.Ref.ThreadRootMessageID) != "" {
-		if _, err := fmt.Fprintf(w, "  thread: reply to message=%s\n", message.Ref.ThreadRootMessageID); err != nil {
+		if _, err := fmt.Fprintf(w, "  thread: reply to message=%s\n", sanitizeHumanLine(message.Ref.ThreadRootMessageID)); err != nil {
 			return err
 		}
 	} else if message.IsThreadRoot {
@@ -201,7 +201,11 @@ func renderThumbnails(thumbnails []string) string {
 	if len(thumbnails) == 0 {
 		return "<none>"
 	}
-	return strings.Join(thumbnails, ",")
+	rendered := make([]string, 0, len(thumbnails))
+	for _, thumbnail := range thumbnails {
+		rendered = append(rendered, sanitizeHumanLine(thumbnail))
+	}
+	return strings.Join(rendered, ",")
 }
 
 func renderMultilineField(w io.Writer, label string, value string) error {

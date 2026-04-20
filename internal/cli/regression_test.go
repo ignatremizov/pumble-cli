@@ -599,6 +599,78 @@ func TestMessageSendChannelAliasTrustFailureIsSurfacedBeforeAddonAuth(t *testing
 	}
 }
 
+func TestMessageSendDMRejectsCanonicalWrongKindTargetBeforeCredentialLookup(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"message", "send-dm",
+		"--target", "c_123",
+		"--text", "hi",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode != 4 {
+		t.Fatalf("Execute() exitCode = %d, want 4", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code  string `json:"code"`
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "message send-dm" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "message send-dm")
+	}
+	if envelope.Error.Code != "cli_invalid" || envelope.Error.Stage != "resolution" {
+		t.Fatalf("error = %#v, want cli_invalid/resolution", envelope.Error)
+	}
+}
+
+func TestMessageSendChannelRejectsCanonicalWrongKindTargetBeforeCredentialLookup(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"message", "send-channel",
+		"--target", "u_123",
+		"--text", "hi",
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode != 4 {
+		t.Fatalf("Execute() exitCode = %d, want 4", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code  string `json:"code"`
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "message send-channel" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "message send-channel")
+	}
+	if envelope.Error.Code != "cli_invalid" || envelope.Error.Stage != "resolution" {
+		t.Fatalf("error = %#v, want cli_invalid/resolution", envelope.Error)
+	}
+}
+
 func writeSavedProfile(t *testing.T) string {
 	t.Helper()
 

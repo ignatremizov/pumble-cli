@@ -2,6 +2,7 @@ package messaging_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/ignat/pumble-cli/internal/core/discovery"
@@ -18,9 +19,13 @@ type stubDirectMessageGroupRepository struct {
 	lastTarget targeting.ResolvedTarget
 	lastText   string
 	sendErr    error
+	listErr    error
 }
 
 func (repository *stubDirectMessageGroupRepository) ListUsers(context.Context) ([]discovery.User, error) {
+	if repository.listErr != nil {
+		return nil, repository.listErr
+	}
 	return repository.users, nil
 }
 
@@ -208,6 +213,43 @@ func TestDirectMessageGroupServiceRejectsChannelShapedExplicitUserIDs(t *testing
 		t.Fatal("Send() error = nil, want invalid explicit user-id rejection")
 	}
 	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
+}
+
+func TestDirectMessageGroupServiceRejectsBlankRecipients(t *testing.T) {
+	t.Parallel()
+
+	service := messaging.DirectMessageGroupService{}
+
+	_, err := service.Send(context.Background(), messaging.DirectMessageGroupRequest{
+		Emails: []string{"ann@example.com", "   "},
+		Text:   "hello",
+	})
+	if err == nil {
+		t.Fatal("Send() error = nil, want blank-recipient rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageConfig)
+}
+
+func TestDirectMessageGroupServiceFailsClosedForEmailSelfProtectionWhenUserLookupFails(t *testing.T) {
+	t.Parallel()
+
+	service := messaging.DirectMessageGroupService{
+		Repository: &stubDirectMessageGroupRepository{
+			listErr: context.DeadlineExceeded,
+		},
+	}
+
+	_, err := service.Send(context.Background(), messaging.DirectMessageGroupRequest{
+		Emails: []string{"self@example.com", "other@example.com"},
+		Text:   "hello",
+		Actor:  targeting.ParticipantRef{UserID: "u_self"},
+	})
+	if err == nil {
+		t.Fatal("Send() error = nil, want user lookup failure to stop email self-protection path")
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want %v", err, context.DeadlineExceeded)
+	}
 }
 
 func assertAppError(t *testing.T, err error, wantCode coreerrors.Code, wantStage coreerrors.Stage) *coreerrors.Error {

@@ -330,7 +330,7 @@ func loadSQLiteCookies(dbPath, host string, table string) ([]files.SessionCookie
 	}
 	args = append(args, host)
 	query := fmt.Sprintf(
-		`select name, %s, %s, %s, %s from %s where %s in (`+placeholders+`) order by case when %s = ? then 0 else 1 end asc, length(%s) asc, length(%s) desc, %s desc, name asc`,
+		`select name, %s, %s, %s, %s from %s where %s in (`+placeholders+`) order by case when %s = ? then 0 else 1 end asc, length(%s) desc, length(%s) desc, %s desc, name asc`,
 		valueExpr,
 		hostColumn,
 		expiryExpr,
@@ -344,7 +344,7 @@ func loadSQLiteCookies(dbPath, host string, table string) ([]files.SessionCookie
 	)
 	if table == "moz_cookies" {
 		query = fmt.Sprintf(
-			`select name, value, '', %s, %s, %s from %s where %s in (`+placeholders+`) order by case when %s = ? then 0 else 1 end asc, length(%s) asc, length(%s) desc, %s desc, name asc`,
+			`select name, value, '', %s, %s, %s from %s where %s in (`+placeholders+`) order by case when %s = ? then 0 else 1 end asc, length(%s) desc, length(%s) desc, %s desc, name asc`,
 			hostColumn,
 			expiryExpr,
 			pathExpr,

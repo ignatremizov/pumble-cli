@@ -216,8 +216,10 @@ func selectSessionPayload(rootPayloads, workspacePayloads []map[string]any) map[
 	}
 	workspace := matchingWorkspacePayload(root, workspacePayloads)
 	merged := cloneMap(root)
-	for key, value := range workspace {
-		merged[key] = value
+	for _, key := range []string{"id", "workspaceUserId"} {
+		if value, ok := workspace[key]; ok {
+			merged[key] = value
+		}
 	}
 	return merged
 }

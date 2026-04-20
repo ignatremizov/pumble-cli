@@ -590,6 +590,47 @@ func TestBrowserResolverPreservesDomainDistinctDuplicateCookies(t *testing.T) {
 	}
 }
 
+func TestBrowserResolverPrefersMoreSpecificParentDomainCookies(t *testing.T) {
+	t.Parallel()
+
+	rootDir := t.TempDir()
+	profileDir := filepath.Join(rootDir, "firefox.default")
+	storageDir := filepath.Join(profileDir, "storage", "default", "https+++app.pumble.com", "ls")
+	if err := os.MkdirAll(storageDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll(storageDir) error = %v", err)
+	}
+	stateDB := filepath.Join(storageDir, "data.sqlite")
+	state, err := sql.Open("sqlite", stateDB)
+	if err != nil {
+		t.Fatalf("sql.Open(stateDB) error = %v", err)
+	}
+	if _, err := state.Exec("create table data (value blob)"); err != nil {
+		t.Fatalf("create table data error = %v", err)
+	}
+	token := fakeJWT(map[string]any{"workspace": "ws_123", "workspaceUser": "wu_456"})
+	payload := fixtureStatePayload(t, "browser_state.json", token)
+	if _, err := state.Exec("insert into data (value) values (?)", snappy.Encode(nil, []byte(payload))); err != nil {
+		t.Fatalf("insert state error = %v", err)
+	}
+	_ = state.Close()
+
+	cookieDB := filepath.Join(profileDir, "cookies.sqlite")
+	createFirefoxCookieDB(t, cookieDB, []cookieRow{
+		{name: "AuthToken", value: "files-token", host: ".files.pumble.com", expiresUTC: time.Now().Add(time.Hour).Unix(), path: "/"},
+		{name: "AuthToken", value: "parent-token", host: ".pumble.com", expiresUTC: time.Now().Add(time.Hour).Unix(), path: "/"},
+	})
+
+	source, err := (BrowserResolver{PathProvider: func() (paths.LinuxSessionPaths, error) {
+		return paths.LinuxSessionPaths{FirefoxProfilesRootDirCandidates: []string{rootDir}}, nil
+	}}).Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if got := source.CookieHeaderForURL("https://files.pumble.com/upload/files"); got != "AuthToken=files-token; AuthToken=parent-token" {
+		t.Fatalf("CookieHeaderForURL(upload) = %q, want specific parent-domain cookie before broader parent-domain cookie", got)
+	}
+}
+
 func TestBrowserResolverDoesNotUseBareParentHostCookiesForFilesSubdomain(t *testing.T) {
 	t.Parallel()
 

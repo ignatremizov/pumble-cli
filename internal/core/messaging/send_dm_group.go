@@ -89,7 +89,14 @@ func (service DirectMessageGroupService) Send(ctx context.Context, request Direc
 		return DirectMessageGroupResult{}, err
 	}
 
-	usersByEmail, usersByID := service.visibleUsers(ctx)
+	usersByEmail, usersByID, userErr := service.visibleUsers(ctx)
+	if userErr != nil {
+		if inputKind == "email" && (strings.TrimSpace(request.Actor.UserID) != "" || strings.TrimSpace(request.Actor.Email) != "") {
+			return DirectMessageGroupResult{}, userErr
+		}
+		usersByEmail = map[string]discovery.User{}
+		usersByID = map[string]discovery.User{}
+	}
 	participants := make([]targeting.ParticipantRef, 0, len(inputs))
 	for _, input := range inputs {
 		participant := participantFromInput(inputKind, input, usersByEmail, usersByID)
@@ -127,8 +134,11 @@ func (service DirectMessageGroupService) Send(ctx context.Context, request Direc
 }
 
 func validateGroupInputs(request DirectMessageGroupRequest) (string, []string, error) {
-	emails := normalizeNonEmpty(request.Emails, strings.ToLower)
-	userIDs := normalizeNonEmpty(request.UserIDs, func(value string) string { return value })
+	emails, blankEmail := normalizeNonEmpty(request.Emails, strings.ToLower)
+	userIDs, blankUserID := normalizeNonEmpty(request.UserIDs, func(value string) string { return value })
+	if blankEmail || blankUserID {
+		return "", nil, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "direct-message-group recipients must not be blank")
+	}
 
 	switch {
 	case len(emails) == 0 && len(userIDs) == 0:
@@ -185,14 +195,14 @@ func validateGroupInputs(request DirectMessageGroupRequest) (string, []string, e
 	return inputKind, inputs, nil
 }
 
-func (service DirectMessageGroupService) visibleUsers(ctx context.Context) (map[string]discovery.User, map[string]discovery.User) {
+func (service DirectMessageGroupService) visibleUsers(ctx context.Context) (map[string]discovery.User, map[string]discovery.User, error) {
 	if service.Repository == nil {
-		return map[string]discovery.User{}, map[string]discovery.User{}
+		return map[string]discovery.User{}, map[string]discovery.User{}, nil
 	}
 
 	users, err := service.Repository.ListUsers(ctx)
 	if err != nil {
-		return map[string]discovery.User{}, map[string]discovery.User{}
+		return nil, nil, err
 	}
 
 	usersByEmail := make(map[string]discovery.User, len(users))
@@ -205,7 +215,7 @@ func (service DirectMessageGroupService) visibleUsers(ctx context.Context) (map[
 			usersByID[userID] = user
 		}
 	}
-	return usersByEmail, usersByID
+	return usersByEmail, usersByID, nil
 }
 
 func participantFromInput(inputKind, input string, usersByEmail, usersByID map[string]discovery.User) targeting.ParticipantRef {
@@ -245,16 +255,18 @@ func validateSelfRecipient(actor, participant targeting.ParticipantRef, inputKin
 	)
 }
 
-func normalizeNonEmpty(values []string, transform func(string) string) []string {
+func normalizeNonEmpty(values []string, transform func(string) string) ([]string, bool) {
 	normalized := make([]string, 0, len(values))
+	hadBlank := false
 	for _, value := range values {
 		trimmed := strings.TrimSpace(value)
 		if trimmed == "" {
+			hadBlank = true
 			continue
 		}
 		normalized = append(normalized, transform(trimmed))
 	}
-	return normalized
+	return normalized, hadBlank
 }
 
 func renderParticipantSetLabel(participants []targeting.ParticipantRef) string {
