@@ -49,7 +49,7 @@ Thread-reply and direct-message upload final-send request shapes are still infer
 
 - Keep the CLI local-first and direct-to-upstream only.
 - Preserve explicit message and file references. Do not collapse follow-up actions into opaque tokens if explicit fields are available.
-- Preview is required for in-scope messaging mutations.
+- Preview is required for addon-backed messaging mutations that support preview. Session-backed `file upload` remains a staged live-only workflow in v1.
 - Session-backed file upload is a staged live workflow in v1; report stage-specific failures clearly.
 - Never imply attached files remain retrievable after message deletion.
 - Mention-like body text must be preserved as authored. No local alias expansion inside message bodies.

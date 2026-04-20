@@ -67,7 +67,7 @@ All commands that support `--json` return the same top-level envelope.
 {
   "status": "placeholder",
   "message": "Select a concrete subcommand.",
-  "availableSubcommands": ["help", "config", "alias", "user"]
+  "availableSubcommands": ["list", "lookup"]
 }
 ```
 
@@ -82,7 +82,7 @@ All commands that support `--json` return the same top-level envelope.
 ```json
 {
   "topic": "help message send-dm",
-  "usage": "pumble message send-dm",
+  "usage": "pumble message send-dm (--email <email> | --user-id <id> | --target <target>) --text <text>",
   "short": "Send one direct message",
   "availableSubcommands": []
 }
@@ -550,7 +550,33 @@ Direct message:
 }
 ```
 
-### History/search result payload
+### History result payload
+
+```json
+{
+  "channel": {
+    "channelId": "c_123",
+    "channelName": "bot"
+  },
+  "visibilityScope": "visible subset only",
+  "messages": [
+    {
+      "ref": {
+        "messageId": "m_123",
+        "conversationKind": "channel",
+        "channelId": "c_123",
+        "channelName": "bot"
+      },
+      "text": "hello",
+      "authorDisplay": "Ann Morrison",
+      "reactions": [],
+      "filesExposed": true
+    }
+  ]
+}
+```
+
+### Search result payload
 
 ```json
 {

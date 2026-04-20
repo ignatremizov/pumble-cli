@@ -46,6 +46,8 @@ The first mutation slice is now live for direct messages and channel sends:
 pumble message send-dm
 pumble message send-dm-group
 pumble message send-channel
+pumble message history
+pumble message search
 pumble message reply
 pumble thread get
 pumble reaction add
