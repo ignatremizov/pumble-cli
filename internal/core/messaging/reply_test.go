@@ -367,6 +367,54 @@ func TestReplyServiceAcceptsMissingThreadMetadataWhenReplyIDIsNew(t *testing.T) 
 	}
 }
 
+func TestReplyServiceRejectsMissingCreatedReplyID(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubReplyRepository{
+		sendResult: messaging.SourceMessage{ID: "", ChannelID: "c_123"},
+	}
+	service := messaging.ReplyService{Repository: repository}
+
+	_, err := service.Reply(context.Background(), messaging.ReplyRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_root",
+		Text:      "thread follow-up",
+	})
+	if err == nil {
+		t.Fatal("Reply() error = nil, want missing-created-reply-id rejection")
+	}
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageRemote)
+}
+
+func TestReplyServiceNormalizesResolutionToThreadRootMessageReference(t *testing.T) {
+	t.Parallel()
+
+	repository := &stubReplyRepository{
+		sendResult: messaging.SourceMessage{ID: "m_reply", ChannelID: "c_123", ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
+		fetchResults: map[string]messaging.SourceMessage{
+			"m_child": {ID: "m_child", ChannelID: "c_123", ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
+			"m_root":  {ID: "m_root", ChannelID: "c_123"},
+		},
+	}
+	service := messaging.ReplyService{Repository: repository}
+
+	result, err := service.Reply(context.Background(), messaging.ReplyRequest{
+		Channel:   messaging.ChannelSelector{ChannelID: "c_123"},
+		MessageID: "m_child",
+		Text:      "reply to reply",
+		Preview:   true,
+	})
+	if err != nil {
+		t.Fatalf("Reply() error = %v", err)
+	}
+	if result.Resolution.MessageRef == nil {
+		t.Fatal("result.Resolution.MessageRef = nil, want normalized root reference")
+	}
+	if result.Resolution.MessageRef.MessageID != "m_root" {
+		t.Fatalf("result.Resolution.MessageRef.MessageID = %q, want %q", result.Resolution.MessageRef.MessageID, "m_root")
+	}
+}
+
 func TestReplyServiceRejectsFetchedMessageFromDifferentChannel(t *testing.T) {
 	t.Parallel()
 

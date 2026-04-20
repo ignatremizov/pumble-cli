@@ -148,7 +148,7 @@ func newConversationLookupCommand(commandContext *CommandContext) *cobra.Command
 				return commandFailure(err, output.ModeInspect, output.CredentialSourceValue(string(credentials.Source.Kind)))
 			}
 			result.Query = originalQuery
-			result.Resolution = resolution
+			result.Resolution = finalConversationLookupResolution(originalQuery, trimmedQuery, resolution, result)
 
 			return renderCommandResult(commandContext, "conversation lookup", output.ModeInspect, string(credentials.Source.Kind), result)
 		},
@@ -157,4 +157,76 @@ func newConversationLookupCommand(commandContext *CommandContext) *cobra.Command
 	command.Flags().StringVar(&query, "query", "", "Conversation ID, channel name, or participant-text query")
 	_ = command.MarkFlagRequired("query")
 	return command
+}
+
+func finalConversationLookupResolution(
+	originalQuery, resolvedQuery string,
+	existing *targeting.ResolutionResult,
+	result discovery.ConversationLookupResult,
+) *targeting.ResolutionResult {
+	if existing != nil && existing.Status != targeting.StatusNotFound {
+		return existing
+	}
+	resolution := &targeting.ResolutionResult{
+		Input:            originalQuery,
+		InputKind:        "query",
+		SelectedInput:    strings.TrimSpace(resolvedQuery),
+		ResolutionSource: targeting.SourceLookup,
+		Status:           result.Status,
+	}
+	switch result.Status {
+	case targeting.StatusResolved:
+		if result.Selected != nil {
+			selected := targeting.ResolvedTarget{
+				WorkspaceID:    strings.TrimSpace(result.Selected.WorkspaceID),
+				ConversationID: strings.TrimSpace(result.Selected.ConversationID),
+				DisplayLabel:   strings.TrimSpace(result.Selected.DisplayLabel),
+				Participants:   append([]targeting.ParticipantRef(nil), result.Selected.Participants...),
+			}
+			switch result.Selected.Kind {
+			case discovery.ConversationKindChannel:
+				selected.Kind = targeting.TargetChannel
+				selected.ChannelID = strings.TrimSpace(result.Selected.ChannelID)
+				selected.ChannelName = strings.TrimSpace(result.Selected.ChannelName)
+				resolution.SelectedInput = firstNonEmptyString(selected.ChannelID, selected.ChannelName, strings.TrimSpace(resolvedQuery))
+			case discovery.ConversationKindDM:
+				selected.Kind = targeting.TargetDM
+			case discovery.ConversationKindDMGroup:
+				selected.Kind = targeting.TargetDMGroup
+			}
+			resolution.Selected = selected
+		}
+	case targeting.StatusAmbiguous:
+		matches := make([]targeting.ResolvedTarget, 0, len(result.Matches))
+		for _, match := range result.Matches {
+			target := targeting.ResolvedTarget{
+				WorkspaceID:    strings.TrimSpace(match.WorkspaceID),
+				ConversationID: strings.TrimSpace(match.ConversationID),
+				DisplayLabel:   strings.TrimSpace(match.DisplayLabel),
+				Participants:   append([]targeting.ParticipantRef(nil), match.Participants...),
+			}
+			switch match.Kind {
+			case discovery.ConversationKindChannel:
+				target.Kind = targeting.TargetChannel
+				target.ChannelID = strings.TrimSpace(match.ChannelID)
+				target.ChannelName = strings.TrimSpace(match.ChannelName)
+			case discovery.ConversationKindDM:
+				target.Kind = targeting.TargetDM
+			case discovery.ConversationKindDMGroup:
+				target.Kind = targeting.TargetDMGroup
+			}
+			matches = append(matches, target)
+		}
+		resolution.Matches = matches
+	}
+	return resolution
+}
+
+func firstNonEmptyString(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
 }

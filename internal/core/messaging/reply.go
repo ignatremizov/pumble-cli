@@ -113,6 +113,7 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 		if err != nil {
 			return ReplyResult{}, err
 		}
+		resolution.MessageRef = &actedOnMessageRef
 	}
 
 	result := ReplyResult{
@@ -161,34 +162,38 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 			map[string]any{"channelId": actedOnMessageRef.ChannelID, "returnedChannelId": replyChannelID, "messageId": replyMessageID},
 		)
 	}
-	if replyMessageID != "" {
-		expectedThreadRootID := sendRef.MessageID
-		if replyMessageID == strings.TrimSpace(messageRef.MessageID) || replyMessageID == expectedThreadRootID {
-			return ReplyResult{}, coreerrors.WithDetails(
-				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "reply send response did not return a new reply message"),
-				map[string]any{"messageId": replyMessageID, "threadRootMessageId": expectedThreadRootID},
-			)
-		}
-		threadRootID := firstNonEmpty(
-			mapString(replyMessage.ThreadReplyInfo, "threadRootId"),
-			mapString(replyMessage.ThreadReplyInfo, "threadRootMessageId"),
+	if replyMessageID == "" {
+		return ReplyResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "reply send response omitted reply message id"),
+			map[string]any{"threadRootMessageId": sendRef.MessageID},
 		)
-		if threadRootID == "" {
-			threadRootID = expectedThreadRootID
-		}
-		if threadRootID != expectedThreadRootID {
-			return ReplyResult{}, coreerrors.WithDetails(
-				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "reply send response referenced a different thread root"),
-				map[string]any{"messageId": replyMessageID, "threadRootMessageId": expectedThreadRootID, "fetchedThreadRootMessageId": threadRootID},
-			)
-		}
-		result.Reply = &targeting.MessageReference{
-			MessageID:           replyMessageID,
-			ConversationKind:    "thread_reply",
-			ChannelID:           firstNonEmpty(actedOnMessageRef.ChannelID, replyChannelID),
-			ChannelName:         actedOnMessageRef.ChannelName,
-			ThreadRootMessageID: threadRootID,
-		}
+	}
+	expectedThreadRootID := sendRef.MessageID
+	if replyMessageID == strings.TrimSpace(messageRef.MessageID) || replyMessageID == expectedThreadRootID {
+		return ReplyResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "reply send response did not return a new reply message"),
+			map[string]any{"messageId": replyMessageID, "threadRootMessageId": expectedThreadRootID},
+		)
+	}
+	threadRootID := firstNonEmpty(
+		mapString(replyMessage.ThreadReplyInfo, "threadRootId"),
+		mapString(replyMessage.ThreadReplyInfo, "threadRootMessageId"),
+	)
+	if threadRootID == "" {
+		threadRootID = expectedThreadRootID
+	}
+	if threadRootID != expectedThreadRootID {
+		return ReplyResult{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "reply send response referenced a different thread root"),
+			map[string]any{"messageId": replyMessageID, "threadRootMessageId": expectedThreadRootID, "fetchedThreadRootMessageId": threadRootID},
+		)
+	}
+	result.Reply = &targeting.MessageReference{
+		MessageID:           replyMessageID,
+		ConversationKind:    "thread_reply",
+		ChannelID:           firstNonEmpty(actedOnMessageRef.ChannelID, replyChannelID),
+		ChannelName:         actedOnMessageRef.ChannelName,
+		ThreadRootMessageID: threadRootID,
 	}
 
 	return result, nil

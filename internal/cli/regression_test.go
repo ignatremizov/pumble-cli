@@ -224,6 +224,7 @@ func TestFileUploadTargetEmailResolvesBeforeSessionFailure(t *testing.T) {
 
 	var envelope struct {
 		CredentialSource *string `json:"credentialSource"`
+		SessionSource    any     `json:"sessionSource"`
 		Error            struct {
 			Stage string `json:"stage"`
 		} `json:"error"`
@@ -236,6 +237,9 @@ func TestFileUploadTargetEmailResolvesBeforeSessionFailure(t *testing.T) {
 	}
 	if envelope.Error.Stage != "auth" {
 		t.Fatalf("error.stage = %q, want auth after visible-user lookup succeeds and session resolution fails", envelope.Error.Stage)
+	}
+	if envelope.SessionSource != nil {
+		t.Fatalf("sessionSource = %#v, want nil when no local session was resolved", envelope.SessionSource)
 	}
 }
 
@@ -293,6 +297,7 @@ func TestFileUploadTargetEmailAliasResolvesBeforeSessionFailure(t *testing.T) {
 
 	var envelope struct {
 		CredentialSource *string `json:"credentialSource"`
+		SessionSource    any     `json:"sessionSource"`
 		Error            struct {
 			Stage string `json:"stage"`
 		} `json:"error"`
@@ -305,6 +310,9 @@ func TestFileUploadTargetEmailAliasResolvesBeforeSessionFailure(t *testing.T) {
 	}
 	if envelope.Error.Stage != "auth" {
 		t.Fatalf("error.stage = %q, want auth after alias-backed visible-user lookup succeeds and session resolution fails", envelope.Error.Stage)
+	}
+	if envelope.SessionSource != nil {
+		t.Fatalf("sessionSource = %#v, want nil when no local session was resolved", envelope.SessionSource)
 	}
 }
 
@@ -354,6 +362,7 @@ func TestFileUploadTargetFallsThroughToVisibleUserLookupAfterAliasMiss(t *testin
 
 	var envelope struct {
 		CredentialSource *string `json:"credentialSource"`
+		SessionSource    any     `json:"sessionSource"`
 		Error            struct {
 			Stage string `json:"stage"`
 		} `json:"error"`
@@ -366,6 +375,72 @@ func TestFileUploadTargetFallsThroughToVisibleUserLookupAfterAliasMiss(t *testin
 	}
 	if envelope.Error.Stage != "auth" {
 		t.Fatalf("error.stage = %q, want auth after user lookup succeeds and session resolution fails", envelope.Error.Stage)
+	}
+	if envelope.SessionSource != nil {
+		t.Fatalf("sessionSource = %#v, want nil when no local session was resolved", envelope.SessionSource)
+	}
+}
+
+func TestFileDownloadJSONFailurePreservesSessionSourceEnvelopeField(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/getChannel":
+			_, _ = w.Write([]byte(`{"channel":{"id":"c_123","name":"bot","channelType":"PUBLIC"}}`))
+		case "/fetchMessage":
+			_, _ = w.Write([]byte(`{"id":"m_123","channelId":"c_123","files":[{"id":"f_123","name":"design.pdf","path":"https://files.pumble.com/file.pdf"}]}`))
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	configDir := t.TempDir()
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  server.URL,
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"file", "download",
+		"--channel-name", "bot",
+		"--message-id", "m_123",
+		"--file-id", "f_123",
+		"--output", filepath.Join(t.TempDir(), "missing", "design.pdf"),
+		"--json",
+	}, IOStreams{Out: &stdout, ErrOut: &stderr})
+	if exitCode != 6 {
+		t.Fatalf("Execute() exitCode = %d, want 6 for local filesystem failure", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		CredentialSource *string `json:"credentialSource"`
+		SessionSource    any     `json:"sessionSource"`
+		Error            struct {
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.CredentialSource != nil {
+		t.Fatalf("credentialSource = %#v, want nil when local output validation fails before credential resolution", envelope.CredentialSource)
+	}
+	if envelope.Error.Stage != "local_fs" {
+		t.Fatalf("error.stage = %q, want local_fs when output validation fails before session-backed transfer", envelope.Error.Stage)
+	}
+	if envelope.SessionSource != nil {
+		t.Fatalf("sessionSource = %#v, want explicit null field on pre-transfer local_fs failures", envelope.SessionSource)
 	}
 }
 

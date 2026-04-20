@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -133,7 +134,7 @@ func TestBrowserResolverFallsBackToChromiumStateAndCookies(t *testing.T) {
 	}
 }
 
-func TestBrowserResolverAcceptsParentDomainCookiesForFilesHost(t *testing.T) {
+func TestBrowserResolverAcceptsDottedParentDomainCookiesForFilesHost(t *testing.T) {
 	t.Parallel()
 
 	rootDir := t.TempDir()
@@ -175,6 +176,51 @@ func TestBrowserResolverAcceptsParentDomainCookiesForFilesHost(t *testing.T) {
 	}
 	if source.CookieHeader != "AuthToken=cookie-token" {
 		t.Fatalf("source.CookieHeader = %q, want parent-domain cookie auth", source.CookieHeader)
+	}
+}
+
+func TestBrowserResolverRejectsBareParentHostCookiesForFilesHost(t *testing.T) {
+	t.Parallel()
+
+	rootDir := t.TempDir()
+	profileDir := filepath.Join(rootDir, "chromium", "Default")
+	stateDir := filepath.Join(profileDir, "Local Storage", "leveldb")
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll(stateDir) error = %v", err)
+	}
+	db, err := leveldb.OpenFile(stateDir, nil)
+	if err != nil {
+		t.Fatalf("leveldb.OpenFile() error = %v", err)
+	}
+	payload := `{"id":"ws_123","token":"` + fakeJWT(map[string]any{
+		"workspace":     "ws_123",
+		"workspaceUser": "wu_456",
+	}) + `"}`
+	value := append([]byte{1}, encodeUTF16LEBrowser(payload)...)
+	if err := db.Put([]byte("_https://app.pumble.com\x00\x01persist:pmbl-root"), value, nil); err != nil {
+		t.Fatalf("db.Put() error = %v", err)
+	}
+	_ = db.Close()
+
+	cookieDB := filepath.Join(profileDir, "Cookies")
+	createCookieDB(t, cookieDB, "cookies", "host_key", []cookieRow{
+		{name: "AuthToken", value: "cookie-token", host: "pumble.com"},
+	})
+
+	resolver := BrowserResolver{
+		PathProvider: func() (paths.LinuxSessionPaths, error) {
+			return paths.LinuxSessionPaths{
+				ChromiumCookieDBCandidates: []string{cookieDB},
+			}, nil
+		},
+	}
+
+	source, err := resolver.Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if source.CookieHeader != "" {
+		t.Fatalf("source.CookieHeader = %q, want empty when only bare parent cookie is available", source.CookieHeader)
 	}
 }
 
@@ -549,6 +595,62 @@ func TestBrowserResolverPreservesCookiePathPrecedence(t *testing.T) {
 	}
 }
 
+func TestSQLiteCookieHostsExcludesBareParentHostCandidates(t *testing.T) {
+	t.Parallel()
+
+	hosts := sqliteCookieHosts("files.pumble.com")
+	for _, host := range hosts {
+		if host == "pumble.com" {
+			t.Fatalf("sqliteCookieHosts() = %#v, want no bare parent host candidate", hosts)
+		}
+	}
+}
+
+func TestLoadSQLiteCookiesRejectsEncryptedMatchingCookieRows(t *testing.T) {
+	t.Parallel()
+
+	dbPath := filepath.Join(t.TempDir(), "Cookies")
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("sql.Open(%s) error = %v", dbPath, err)
+	}
+	defer func() { _ = db.Close() }()
+
+	if _, err := db.Exec("create table cookies (name text, value text, encrypted_value text, host_key text, path text, expires_utc integer)"); err != nil {
+		t.Fatalf("create table cookies error = %v", err)
+	}
+	if _, err := db.Exec(
+		"insert into cookies (name, value, encrypted_value, host_key, path, expires_utc) values (?, ?, ?, ?, ?, ?)",
+		"AuthToken",
+		"",
+		"encrypted",
+		"files.pumble.com",
+		"/",
+		0,
+	); err != nil {
+		t.Fatalf("insert encrypted row error = %v", err)
+	}
+	if _, err := db.Exec(
+		"insert into cookies (name, value, encrypted_value, host_key, path, expires_utc) values (?, ?, ?, ?, ?, ?)",
+		"AuthToken",
+		"stale-parent",
+		"",
+		".pumble.com",
+		"/",
+		0,
+	); err != nil {
+		t.Fatalf("insert parent row error = %v", err)
+	}
+
+	_, _, err = loadSQLiteCookies(dbPath, "files.pumble.com", "cookies")
+	if err == nil {
+		t.Fatal("loadSQLiteCookies() error = nil, want encrypted-cookie rejection")
+	}
+	if !strings.Contains(err.Error(), "encrypted") {
+		t.Fatalf("loadSQLiteCookies() error = %q, want encrypted-cookie message", err.Error())
+	}
+}
+
 func TestBrowserResolverPreservesDomainDistinctDuplicateCookies(t *testing.T) {
 	t.Parallel()
 
@@ -667,8 +769,8 @@ func TestBrowserResolverIncludesBareParentHostCookiesForFilesSubdomain(t *testin
 	if err != nil {
 		t.Fatalf("Resolve() error = %v", err)
 	}
-	if source.CookieHeader != "AuthToken=dotted-parent; AuthToken=bare-parent" {
-		t.Fatalf("source.CookieHeader = %q, want dotted and bare parent-domain cookies in precedence order", source.CookieHeader)
+	if source.CookieHeader != "AuthToken=dotted-parent" {
+		t.Fatalf("source.CookieHeader = %q, want only dotted parent-domain cookies to match files host", source.CookieHeader)
 	}
 }
 

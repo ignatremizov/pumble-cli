@@ -424,10 +424,10 @@ func loadSQLiteCookies(dbPath, host string, table string) ([]files.SessionCookie
 	if err := rows.Err(); err != nil {
 		return nil, "", err
 	}
+	if len(encryptedNames) > 0 {
+		return nil, "", fmt.Errorf("matching browser cookies are encrypted and unsupported: %s", strings.Join(encryptedNames, ", "))
+	}
 	if len(pairs) == 0 {
-		if len(encryptedNames) > 0 {
-			return nil, "", fmt.Errorf("matching browser cookies are encrypted and unsupported: %s", strings.Join(encryptedNames, ", "))
-		}
 		return nil, "", errors.New("no matching cookies found")
 	}
 	return cookies, strings.Join(pairs, "; "), nil
@@ -472,7 +472,6 @@ func sqliteCookieHosts(host string) []string {
 	parts := strings.Split(trimmed, ".")
 	for index := 1; index < len(parts)-1; index++ {
 		parent := strings.Join(parts[index:], ".")
-		add(parent)
 		add("." + parent)
 	}
 	return result

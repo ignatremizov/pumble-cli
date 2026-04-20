@@ -1723,6 +1723,44 @@ func TestHelpRejectsPreviewForFileUpload(t *testing.T) {
 	}
 }
 
+func TestExplicitHelpPreservesInvalidInlineBoolFlagError(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "config", "show", "--json=abc"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code    string `json:"code"`
+			Stage   string `json:"stage"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help config show" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help config show")
+	}
+	if envelope.Error.Code != "cli_invalid" || envelope.Error.Stage != "config" {
+		t.Fatalf("error = %#v, want cli_invalid/config", envelope.Error)
+	}
+	if !strings.Contains(envelope.Error.Message, "invalid syntax") {
+		t.Fatalf("error.message = %q, want parse-bool detail", envelope.Error.Message)
+	}
+}
+
 func TestHelpFlagTreatsLeafFlagValueNamedLikeSiblingAsOperand(t *testing.T) {
 	t.Parallel()
 

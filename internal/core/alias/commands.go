@@ -271,7 +271,7 @@ func buildEntry(aliasValue, _ string, kind Kind, userID, email, channelID, chann
 		CanonicalUserID:      strings.TrimSpace(userID),
 		CanonicalEmail:       strings.TrimSpace(email),
 		CanonicalChannelID:   strings.TrimSpace(channelID),
-		CanonicalChannelName: strings.TrimSpace(channelName),
+		CanonicalChannelName: normalizeChannelNameSelector(channelName),
 		DisplayName:          strings.TrimSpace(displayName),
 	}
 
@@ -356,9 +356,13 @@ func updatedChannelIdentifiers(existingEntry Entry, targetKind Kind, input Updat
 		return strings.TrimSpace(input.ChannelID), ""
 	}
 	if strings.TrimSpace(input.ChannelName) != "" {
-		return "", strings.TrimSpace(input.ChannelName)
+		return "", normalizeChannelNameSelector(input.ChannelName)
 	}
 	return existingEntry.CanonicalChannelID, existingEntry.CanonicalChannelName
+}
+
+func normalizeChannelNameSelector(value string) string {
+	return strings.TrimPrefix(strings.TrimSpace(value), "#")
 }
 
 func exactlyOneNonEmpty(left, right string) bool {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -237,6 +238,19 @@ func validateOptionalStoreDir(path string) error {
 	}
 	if lstatInfo.Mode()&os.ModeSymlink != 0 {
 		return coreerrors.New(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "config directory must not use symlinked paths")
+	}
+	for current := filepath.Clean(filepath.Dir(path)); ; current = filepath.Dir(current) {
+		info, err := os.Lstat(current)
+		if err != nil {
+			return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "failed to inspect config directory", err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return coreerrors.New(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "config directory must not use symlinked paths")
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			break
+		}
 	}
 	info, err := os.Stat(path)
 	if err != nil {

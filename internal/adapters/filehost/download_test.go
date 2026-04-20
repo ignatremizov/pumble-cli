@@ -55,7 +55,9 @@ func TestDownloaderAllowsConfiguredAuthenticatedHost(t *testing.T) {
 	var seenCookie string
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seenCookie = r.Header.Get("Cookie")
-		_, _ = w.Write([]byte("pdf"))
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", `attachment; filename="file.pdf"`)
+		_, _ = w.Write([]byte("%PDF-1.4\n"))
 	}))
 	defer server.Close()
 
@@ -105,5 +107,37 @@ func TestDownloaderRejectsRedirectToExternalHost(t *testing.T) {
 	}
 	if appErr.Code != coreerrors.CodeCLIInvalid || appErr.Stage != coreerrors.StageDownload {
 		t.Fatalf("appErr = %#v, want cli_invalid/download", appErr)
+	}
+}
+
+func TestDownloaderRejectsTextPlainErrorBody(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("permission denied"))
+	}))
+	defer server.Close()
+
+	parsed, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatalf("url.Parse(server.URL) error = %v", err)
+	}
+	downloader := Downloader{
+		AllowedHosts: []string{parsed.Hostname()},
+		HTTPClient:   server.Client(),
+	}
+	err = downloader.Download(context.Background(), server.URL+"/file.pdf", files.SessionSource{CookieHeader: "AuthToken=cookie"}, filepath.Join(t.TempDir(), "file.pdf"))
+	if err == nil {
+		t.Fatal("Download() error = nil, want text/plain rejection")
+	}
+
+	var appErr *coreerrors.Error
+	if !errors.As(err, &appErr) {
+		t.Fatalf("error = %T, want *errors.Error", err)
+	}
+	if appErr.Code != coreerrors.CodeRemoteFailure || appErr.Stage != coreerrors.StageDownload {
+		t.Fatalf("appErr = %#v, want remote_failure/download", appErr)
 	}
 }

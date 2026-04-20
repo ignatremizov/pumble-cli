@@ -338,7 +338,7 @@ func (service DirectMessageService) revalidateAliasResolvedRecipient(
 	if listedUsers, err := service.Repository.ListUsers(ctx); err == nil {
 		users = listedUsers
 	} else {
-		return resolution, nil
+		return targeting.ResolutionResult{}, coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "failed to refresh alias-resolved direct-message target", err)
 	}
 	var userByID *discovery.User
 	var userByEmail *discovery.User

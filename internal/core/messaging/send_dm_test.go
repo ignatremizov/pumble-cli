@@ -166,7 +166,7 @@ func TestDirectMessageServiceRevalidatesAliasResolvedRecipientAgainstVisibleUser
 	}
 }
 
-func TestDirectMessageServiceAllowsAliasResolvedRecipientWhenVisibleUserRefreshFails(t *testing.T) {
+func TestDirectMessageServiceRejectsAliasResolvedRecipientWhenVisibleUserRefreshFails(t *testing.T) {
 	t.Parallel()
 
 	repository := &stubDirectMessageRepository{listErr: context.DeadlineExceeded}
@@ -185,15 +185,16 @@ func TestDirectMessageServiceAllowsAliasResolvedRecipientWhenVisibleUserRefreshF
 		}},
 	}
 
-	result, err := service.Send(context.Background(), messaging.DirectMessageRequest{
+	_, err := service.Send(context.Background(), messaging.DirectMessageRequest{
 		Recipient: messaging.DirectMessageSelector{Target: "ann"},
 		Text:      "hello",
 	})
-	if err != nil {
-		t.Fatalf("Send() error = %v", err)
+	if err == nil {
+		t.Fatal("Send() error = nil, want visible-user refresh failure")
 	}
-	if result.Target.UserID != "u_alias" || result.Target.Email != "ann@example.com" {
-		t.Fatalf("result.Target = %#v, want alias-resolved recipient preserved", result.Target)
+	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
+	if repository.sendCalls != 0 {
+		t.Fatalf("SendDirectMessage() calls = %d, want 0 after refresh failure", repository.sendCalls)
 	}
 }
 

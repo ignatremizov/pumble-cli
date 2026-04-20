@@ -257,7 +257,7 @@ func validateSelfRecipient(actor, participant targeting.ParticipantRef, inputKin
 
 func validateSelfRecipientCoverage(actor targeting.ParticipantRef, participants []targeting.ParticipantRef, inputKind string) error {
 	if strings.TrimSpace(actor.UserID) == "" && strings.TrimSpace(actor.Email) == "" {
-		return nil
+		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message-group could not verify caller identity for self-recipient protection")
 	}
 	if inputKind != "email" {
 		return nil
@@ -266,11 +266,11 @@ func validateSelfRecipientCoverage(actor targeting.ParticipantRef, participants 
 		return nil
 	}
 	if strings.TrimSpace(actor.UserID) == "" {
-		return nil
+		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message-group could not verify caller identity for self-recipient protection")
 	}
 	for _, participant := range participants {
 		if strings.TrimSpace(participant.UserID) == "" {
-			return nil
+			return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message-group could not verify caller identity for self-recipient protection")
 		}
 	}
 	return nil

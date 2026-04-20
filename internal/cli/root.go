@@ -765,7 +765,7 @@ func validateExplicitHelpArgs(root *cobra.Command, args []string) error {
 				flag := lookupFlag(current, flagName)
 				if flag != nil && flag.Value.Type() == "bool" && hasInlineValue {
 					if _, err := strconv.ParseBool(strings.TrimSpace(strings.TrimPrefix(arg, "--"+flagName+"="))); err != nil {
-						return invalidExplicitHelpTopic(root, args)
+						return coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, err.Error(), err)
 					}
 				}
 				if consumesValue {
