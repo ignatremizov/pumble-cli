@@ -55,7 +55,7 @@ All commands that support `--json` return the same top-level envelope.
 | `code` | string | Stable machine-readable code. |
 | `message` | string | Human-actionable explanation. |
 | `stage` | string | `config`, `auth`, `resolution`, `preview`, `remote`, `download`, `upload`, or `local_fs`. |
-| `details` | object | Optional context safe for logs and scripts. File-upload failures include `uploadStage`, including pre-transfer local validation failures (`validate_local`) before any session or remote work. Stable `uploadStage` values are `validate_local`, `resolve_session`, `resolve_target`, `get_upload_token`, `upload_bytes`, `finalize_upload`, `send_channel_message`, `send_thread_reply`, and `send_direct_message`. File-transfer auth failures may also include `attempts` describing each probed local session source. |
+| `details` | object | Optional context safe for logs and scripts. Staged file-upload failures include `uploadStage`; this includes local-file validation once the request has entered the upload workflow (`validate_local`), but auth/config failures that occur before staged upload handling may omit it. Stable `uploadStage` values are `validate_local`, `resolve_session`, `resolve_target`, `get_upload_token`, `upload_bytes`, `finalize_upload`, `send_channel_message`, `send_thread_reply`, and `send_direct_message`. File-transfer auth failures may also include `attempts` describing each probed local session source. |
 
 ## Core success payload shapes
 

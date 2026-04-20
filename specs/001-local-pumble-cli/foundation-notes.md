@@ -85,7 +85,7 @@ This document records implementation-facing notes established by the dependency-
 ## Early live-fixture curation
 
 - `test/fixtures/addonapi/` is the in-tree home for addon-API endpoint payloads, whether they are redacted live captures or synthetic contract fixtures.
-- `test/fixtures/sessionapi/` is reserved for staged session-backed transfer payloads.
-- Both directories now contain redacted live captures and remain the authoritative in-tree source for the validated payload shapes they document.
+- `test/fixtures/sessionapi/` is reserved for staged session-backed transfer payloads and redacted capture references.
+- `test/fixtures/addonapi/` remains the authoritative in-tree source for the addon payload shapes exercised directly by tests; `test/fixtures/sessionapi/` is currently curated reference material until those transfer tests are wired to fixture-backed assertions.
 - Use the existing Python scripts only as capture aids and payload-shape references.
 - Redact secrets and workspace-private values while preserving request/response field structure.
