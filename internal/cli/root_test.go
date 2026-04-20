@@ -1869,6 +1869,49 @@ func TestJSONSuccessWriteFailureUsesGenericExitCode(t *testing.T) {
 	}
 }
 
+func TestHumanHelpWriteFailureUsesGenericExitCode(t *testing.T) {
+	t.Parallel()
+
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "config", "show"}, IOStreams{
+		Out:    errWriter{err: errors.New("broken pipe")},
+		ErrOut: &stderr,
+	})
+	if exitCode != 1 {
+		t.Fatalf("Execute() exitCode = %d, want 1 for help write failure", exitCode)
+	}
+	if !strings.Contains(stderr.String(), "broken pipe") {
+		t.Fatalf("stderr = %q, want write failure text", stderr.String())
+	}
+}
+
+func TestMalformedInlinePreviewFalseKeepsLiveFailureMode(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"message", "send-dm", "--email", "ann@example.com", "--text", "hi", "--preview=false", "--bogus-flag", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Mode string `json:"mode"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Mode != "live" {
+		t.Fatalf("mode = %q, want live when preview was explicitly disabled", envelope.Mode)
+	}
+}
+
 func TestHelpFlagTreatsLeafFlagValueNamedLikeSiblingAsOperand(t *testing.T) {
 	t.Parallel()
 

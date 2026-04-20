@@ -61,7 +61,7 @@ func TestChannelMessageUploaderTreatsAddonFetchVerificationAsBestEffort(t *testi
 	}
 }
 
-func TestChannelMessageUploaderIgnoresLaggingAddonFileMetadata(t *testing.T) {
+func TestChannelMessageUploaderRejectsFetchedMessageWithoutUploadedFile(t *testing.T) {
 	t.Parallel()
 
 	webServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -95,18 +95,14 @@ func TestChannelMessageUploaderIgnoresLaggingAddonFileMetadata(t *testing.T) {
 		}),
 	}
 
-	messageRef, err := uploader.SendChannelUploadedMessage(
+	if _, err := uploader.SendChannelUploadedMessage(
 		context.Background(),
 		files.SessionSource{WorkspaceID: "ws_123", WorkspaceUserID: "wu_456", AuthToken: "token"},
 		"c_123",
 		"bot",
 		"hello",
 		files.Reference{FileID: "f_123", Name: "design.pdf"},
-	)
-	if err != nil {
-		t.Fatalf("SendChannelUploadedMessage() error = %v", err)
-	}
-	if messageRef.MessageID != "m_123" {
-		t.Fatalf("messageRef.MessageID = %q, want %q", messageRef.MessageID, "m_123")
+	); err == nil {
+		t.Fatal("SendChannelUploadedMessage() error = nil, want missing-file verification failure")
 	}
 }

@@ -338,7 +338,7 @@ func (service DirectMessageService) revalidateAliasResolvedRecipient(
 	if listedUsers, err := service.Repository.ListUsers(ctx); err == nil {
 		users = listedUsers
 	} else {
-		return targeting.ResolutionResult{}, coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "failed to refresh alias-resolved direct-message target", err)
+		return resolution, nil
 	}
 	var userByID *discovery.User
 	var userByEmail *discovery.User
@@ -366,10 +366,7 @@ func (service DirectMessageService) revalidateAliasResolvedRecipient(
 		resolution.SelectedInput = firstNonEmpty(resolution.Selected.UserID, resolution.Selected.Email, strings.TrimSpace(input))
 		return resolution, nil
 	default:
-		return targeting.ResolutionResult{}, coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target did not match a visible user"),
-			map[string]any{"input": input},
-		)
+		return resolution, nil
 	}
 }
 

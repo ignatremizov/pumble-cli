@@ -99,6 +99,7 @@ func newMessageSendDMGroupCommand(commandContext *CommandContext) *cobra.Command
 				UserIDs: userIDs,
 				Text:    text,
 				Preview: true,
+				Actor:   targeting.ParticipantRef{UserID: "__preflight__"},
 			})
 			if err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
@@ -111,7 +112,11 @@ func newMessageSendDMGroupCommand(commandContext *CommandContext) *cobra.Command
 
 			actor, err := deriveDirectMessageGroupActor(commandContext.Context, client, emails, userIDs)
 			if err != nil {
-				return commandFailure(err, sendMode(commandContext), output.CredentialSourceValue(string(credentials.Source.Kind)))
+				if commandContext.Options.Preview {
+					actor = targeting.ParticipantRef{}
+				} else {
+					return commandFailure(err, sendMode(commandContext), output.CredentialSourceValue(string(credentials.Source.Kind)))
+				}
 			}
 
 			service := messaging.DirectMessageGroupService{Repository: client}
@@ -632,7 +637,34 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 	if len(candidateIDs) == 1 {
 		return participantRefForUserID(candidateIDs[0], usersByID, participantsByID), nil
 	}
+	if fallbackUserID, ok := inferActorFromVisibleUsers(users, recipientEmails, recipientUserIDs); ok {
+		return participantRefForUserID(fallbackUserID, usersByID, participantsByID), nil
+	}
 	return targeting.ParticipantRef{}, nil
+}
+
+func inferActorFromVisibleUsers(users []discovery.User, recipientEmails, recipientUserIDs map[string]struct{}) (string, bool) {
+	candidates := make([]string, 0, len(users))
+	for _, user := range users {
+		userID := strings.TrimSpace(user.ID)
+		email := strings.ToLower(strings.TrimSpace(user.Email))
+		if userID == "" {
+			continue
+		}
+		if _, blocked := recipientUserIDs[userID]; blocked {
+			continue
+		}
+		if email != "" {
+			if _, blocked := recipientEmails[email]; blocked {
+				continue
+			}
+		}
+		candidates = append(candidates, userID)
+	}
+	if len(candidates) != 1 {
+		return "", false
+	}
+	return candidates[0], true
 }
 
 func normalizeRecipientEmails(emails []string) map[string]struct{} {

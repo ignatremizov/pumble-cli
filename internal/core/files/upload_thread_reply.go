@@ -46,7 +46,7 @@ func (service ThreadReplyUploadService) Upload(ctx context.Context, request Thre
 
 	messageRef, targetWorkspaceID, err := resolveCanonicalThreadReplyTarget(ctx, service.Repository, request.MessageID, request.ChannelID, request.ChannelName)
 	if err != nil {
-		return UploadResult{}, nil, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
+		return UploadResult{}, nil, withUploadStage(classifyThreadReplyTargetError(err), UploadStageResolveTarget, "failed to resolve upload target")
 	}
 	if strings.TrimSpace(targetWorkspaceID) == "" {
 		return UploadResult{}, nil, withUploadStage(
@@ -76,6 +76,21 @@ func (service ThreadReplyUploadService) Upload(ctx context.Context, request Thre
 		File:       file,
 		Message:    replyRef,
 	}, sessionSource, nil
+}
+
+func classifyThreadReplyTargetError(err error) error {
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) || appErr == nil {
+		return err
+	}
+	status, _ := appErr.Details["status"].(int)
+	if appErr.Stage == coreerrors.StageRemote && status == 404 {
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "reply requires an explicit channel message reference"),
+			appErr.Details,
+		)
+	}
+	return err
 }
 
 func resolveCanonicalThreadReplyTarget(

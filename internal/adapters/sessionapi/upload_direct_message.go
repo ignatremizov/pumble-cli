@@ -119,7 +119,7 @@ func (uploader DirectMessageUploader) SendDirectMessageUploaded(
 			map[string]any{"messageId": strings.TrimSpace(response.ID), "fileId": file.FileID},
 		)
 	}
-	if !destinationIncludesUser(response.Destination, userID) {
+	if !destinationIncludesOnlyUser(response.Destination, userID) {
 		return targeting.MessageReference{}, coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "direct-message upload send response did not target the selected user"),
 			map[string]any{"messageId": strings.TrimSpace(response.ID), "userId": userID},
@@ -150,20 +150,15 @@ func messageIncludesUploadedAttachment(filesPayload []map[string]any, attachment
 	return false
 }
 
-func destinationIncludesUser(destination map[string]any, userID string) bool {
+func destinationIncludesOnlyUser(destination map[string]any, userID string) bool {
 	userID = strings.TrimSpace(userID)
 	if userID == "" || destination == nil {
 		return false
 	}
 	rawUsers, ok := destination["users"].([]any)
-	if !ok {
+	if !ok || len(rawUsers) != 1 {
 		return false
 	}
-	for _, rawUser := range rawUsers {
-		value, _ := rawUser.(string)
-		if strings.TrimSpace(value) == userID {
-			return true
-		}
-	}
-	return false
+	value, _ := rawUsers[0].(string)
+	return strings.TrimSpace(value) == userID
 }

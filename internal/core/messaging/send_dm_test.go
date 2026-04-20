@@ -166,7 +166,7 @@ func TestDirectMessageServiceRevalidatesAliasResolvedRecipientAgainstVisibleUser
 	}
 }
 
-func TestDirectMessageServiceRejectsAliasResolvedRecipientWhenVisibleUserRefreshFails(t *testing.T) {
+func TestDirectMessageServicePreservesAliasResolvedRecipientWhenVisibleUserRefreshFails(t *testing.T) {
 	t.Parallel()
 
 	repository := &stubDirectMessageRepository{listErr: context.DeadlineExceeded}
@@ -185,20 +185,25 @@ func TestDirectMessageServiceRejectsAliasResolvedRecipientWhenVisibleUserRefresh
 		}},
 	}
 
-	_, err := service.Send(context.Background(), messaging.DirectMessageRequest{
+	result, err := service.Send(context.Background(), messaging.DirectMessageRequest{
 		Recipient: messaging.DirectMessageSelector{Target: "ann"},
 		Text:      "hello",
 	})
-	if err == nil {
-		t.Fatal("Send() error = nil, want visible-user refresh failure")
+	if err != nil {
+		t.Fatalf("Send() error = %v", err)
 	}
-	_ = assertAppError(t, err, coreerrors.CodeRemoteFailure, coreerrors.StageResolution)
-	if repository.sendCalls != 0 {
-		t.Fatalf("SendDirectMessage() calls = %d, want 0 after refresh failure", repository.sendCalls)
+	if repository.sendCalls != 1 {
+		t.Fatalf("SendDirectMessage() calls = %d, want 1 with alias fallback", repository.sendCalls)
+	}
+	if repository.lastTarget.UserID != "u_alias" || repository.lastTarget.Email != "ann@example.com" {
+		t.Fatalf("lastTarget = %#v, want alias-resolved canonical recipient", repository.lastTarget)
+	}
+	if result.Target.UserID != "u_alias" || result.Target.Email != "ann@example.com" {
+		t.Fatalf("result.Target = %#v, want alias-resolved canonical recipient", result.Target)
 	}
 }
 
-func TestDirectMessageServiceRejectsAliasResolvedRecipientWhenVisibleUserRefreshOmitsMatch(t *testing.T) {
+func TestDirectMessageServicePreservesAliasResolvedRecipientWhenVisibleUserRefreshOmitsMatch(t *testing.T) {
 	t.Parallel()
 
 	repository := &stubDirectMessageRepository{
@@ -221,19 +226,21 @@ func TestDirectMessageServiceRejectsAliasResolvedRecipientWhenVisibleUserRefresh
 		}},
 	}
 
-	_, err := service.Send(context.Background(), messaging.DirectMessageRequest{
+	result, err := service.Send(context.Background(), messaging.DirectMessageRequest{
 		Recipient: messaging.DirectMessageSelector{Target: "ann"},
 		Text:      "hello",
 	})
-	if err == nil {
-		t.Fatal("Send() error = nil, want stale alias rejection")
+	if err != nil {
+		t.Fatalf("Send() error = %v", err)
 	}
-	appErr := assertAppError(t, err, coreerrors.CodeCLIInvalid, coreerrors.StageResolution)
-	if got := appErr.Details["input"]; got != "ann" {
-		t.Fatalf("details.input = %#v, want %q", got, "ann")
+	if repository.sendCalls != 1 {
+		t.Fatalf("SendDirectMessage() calls = %d, want 1 with alias fallback", repository.sendCalls)
 	}
-	if repository.sendCalls != 0 {
-		t.Fatalf("SendDirectMessage() calls = %d, want 0 after stale alias rejection", repository.sendCalls)
+	if repository.lastTarget.UserID != "u_alias" || repository.lastTarget.Email != "ann@example.com" {
+		t.Fatalf("lastTarget = %#v, want alias-resolved canonical recipient", repository.lastTarget)
+	}
+	if result.Target.UserID != "u_alias" || result.Target.Email != "ann@example.com" {
+		t.Fatalf("result.Target = %#v, want alias-resolved canonical recipient", result.Target)
 	}
 }
 

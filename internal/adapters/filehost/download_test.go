@@ -110,13 +110,13 @@ func TestDownloaderRejectsRedirectToExternalHost(t *testing.T) {
 	}
 }
 
-func TestDownloaderRejectsTextPlainErrorBody(t *testing.T) {
+func TestDownloaderRejectsJSONErrorBody(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("permission denied"))
+		_, _ = w.Write([]byte(`{"error":"permission denied"}`))
 	}))
 	defer server.Close()
 
@@ -130,7 +130,7 @@ func TestDownloaderRejectsTextPlainErrorBody(t *testing.T) {
 	}
 	err = downloader.Download(context.Background(), server.URL+"/file.pdf", files.SessionSource{CookieHeader: "AuthToken=cookie"}, filepath.Join(t.TempDir(), "file.pdf"))
 	if err == nil {
-		t.Fatal("Download() error = nil, want text/plain rejection")
+		t.Fatal("Download() error = nil, want JSON rejection")
 	}
 
 	var appErr *coreerrors.Error

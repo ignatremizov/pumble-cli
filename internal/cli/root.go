@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -178,7 +179,7 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 			if options.JSON {
 				return writePlaceholderEnvelope(streams.Out, "pumble", output.ModeInspect, cmd.Commands())
 			}
-			return cmd.Help()
+			return writeHumanHelp(streams.Out, cmd)
 		},
 	}
 
@@ -245,7 +246,7 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 			); err != nil {
 				return err
 			}
-		} else if err := targetCommand.Help(); err != nil {
+		} else if err := writeHumanHelp(streams.Out, targetCommand); err != nil {
 			return err
 		}
 		return handledCommandError{}
@@ -324,7 +325,7 @@ func newNamespaceCommand(use, short string, commandContext *CommandContext, chil
 			if commandContext.Options.JSON {
 				return writePlaceholderEnvelope(commandContext.Streams.Out, use, output.ModeInspect, command.Commands())
 			}
-			return command.Help()
+			return writeHumanHelp(commandContext.Streams.Out, command)
 		},
 	}
 	cmd.AddCommand(children...)
@@ -372,9 +373,20 @@ func newHelpCommand(root *cobra.Command, commandContext *CommandContext) *cobra.
 					targetCommand,
 				)
 			}
-			return targetCommand.Help()
+			return writeHumanHelp(commandContext.Streams.Out, targetCommand)
 		},
 	}
+}
+
+func writeHumanHelp(w interface{ Write([]byte) (int, error) }, command *cobra.Command) error {
+	if command == nil {
+		return outputWriteError{err: io.ErrClosedPipe}
+	}
+	_, err := w.Write([]byte(command.UsageString()))
+	if err != nil {
+		return outputWriteError{err: err}
+	}
+	return nil
 }
 
 func validateGlobalFlagSupport(commandID string, options *GlobalOptions) error {
@@ -1054,18 +1066,35 @@ func inferCommandMode(root *cobra.Command, args []string) output.Mode {
 }
 
 func hasPreviewModeIntent(root *cobra.Command, args []string) bool {
-	if present, value := boolFlagIntent(root, args, "preview"); present && value {
-		return true
-	}
 	current := root
-	for _, arg := range args {
+	present := false
+	value := false
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
 		if arg == "--" {
 			break
 		}
 		if strings.HasPrefix(arg, "-") {
 			flagName, hasInlineValue := parseFlagName(arg)
-			if flagName == "preview" && hasInlineValue && lookupFlag(current, flagName) != nil {
-				return true
+			flag := lookupFlag(current, flagName)
+			if flagName == "preview" && flag != nil {
+				if hasInlineValue {
+					rawValue := strings.TrimSpace(strings.TrimPrefix(arg, "--"+flagName+"="))
+					if parsed, err := strconv.ParseBool(rawValue); err == nil {
+						present = true
+						value = parsed
+						continue
+					}
+					present = true
+					value = true
+					continue
+				}
+				present = true
+				value = true
+				continue
+			}
+			if known, consumesValue := classifyFlagForCommand(current, arg); known && consumesValue && index+1 < len(args) {
+				index++
 			}
 			continue
 		}
@@ -1073,7 +1102,7 @@ func hasPreviewModeIntent(root *cobra.Command, args []string) bool {
 			current = next
 		}
 	}
-	return false
+	return present && value
 }
 
 func isMutationCommand(commandID string) bool {

@@ -156,8 +156,7 @@ func validateDownloadResponse(response *http.Response) error {
 	case strings.Contains(contentType, "json"),
 		strings.Contains(contentType, "javascript"),
 		strings.Contains(contentType, "html"),
-		strings.Contains(contentType, "xml"),
-		strings.HasPrefix(contentType, "text/"):
+		strings.Contains(contentType, "xml"):
 		return coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "file-host response was not a downloadable file"),
 			map[string]any{"contentType": contentType},
