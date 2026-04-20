@@ -16,6 +16,8 @@ Current discovery/history calls use:
 
 The grounded `/listMessages` payload is a top-level object with a `messages` field. The adapter currently tolerates the older synthetic bare-array shape in tests for compatibility while fixtures transition.
 
+The grounded `/getChannel` payload is a wrapped live response, but the adapter still tolerates the older flat synthetic channel object used by existing tests while fixture migration remains incomplete.
+
 ## Visibility scope
 
 - All discovery, history, and search results are visibility-scoped.

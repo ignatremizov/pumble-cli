@@ -22,7 +22,7 @@ The design keeps one saved local profile, deterministic alias resolution, explic
 - `github.com/golang/snappy` for Firefox local-storage payload decoding
 - Go standard library (`net/http`, `encoding/json`, `os`, `path/filepath`, `testing`, `httptest`, `mime`, `io`)
 **Storage**: Local JSON files under the XDG config directory, plus local filesystem reads for upload inputs and download destinations  
-**Testing**: `go test`, table-driven unit tests, `httptest` adapter tests, fixture-driven contract tests, and opt-in live integration tests gated by local credentials/session presence  
+**Testing**: `go test`, table-driven unit tests, `httptest` adapter tests, fixture-driven contract tests, and separately documented manual live-validation checks outside the in-tree automated suite  
 **Target Platform**: Linux desktop environments first, intentionally aligned with the current validated user environment; session-source discovery remains structured so macOS/Windows support can be added later without changing the CLI contract  
 **Project Type**: Single Go CLI binary  
 **Performance Goals**:
@@ -205,7 +205,7 @@ test/
 ### Phase 5 - Alias management and hardening
 
 - Implement alias CRUD, shorthand resolution, and collision/ambiguity behavior.
-- Add live integration checks and polish help text, examples, and diagnostics.
+- Reconcile manual live-validation notes and polish help text, examples, and diagnostics.
 
 ## Validation Strategy
 
@@ -213,7 +213,7 @@ test/
 - Adapter contract tests using `httptest` for addon API and session-backed web/file-transfer clients.
 - Filesystem tests for permission enforcement and local file validation.
 - Fixture-based tests for session-store parsing from desktop/browser sources.
-- Opt-in live integration tests that require a real API key and a compatible local Pumble session.
+- Manual live-validation runs that require a real API key and a compatible local Pumble session, documented separately from the automated in-tree test suite.
 
 ## Risks and Mitigations
 

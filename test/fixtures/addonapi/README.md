@@ -1,6 +1,6 @@
 # Addon API fixture curation
 
-This directory contains the addon-API payloads used to ground `httptest` and integration contract coverage.
+This directory contains addon-API payloads curated for `httptest` and integration contract coverage, plus redacted live captures kept as reference material.
 
 ## Fixture policy
 
@@ -14,10 +14,10 @@ This directory contains the addon-API payloads used to ground `httptest` and int
 
 This directory now contains a mixed set of:
 
-- redacted live captures for validated addon flows
-- synthetic contract fixtures for narrower `httptest` coverage
+- redacted live captures for validated addon flows, curated as reference material
+- synthetic contract fixtures for the currently wired `httptest` and integration coverage
 
-When additional live captures land, add them here only after redaction and update `manifest.json` in the same change. Keep synthetic fixtures clearly distinguishable in manifest notes when no live capture exists yet for a narrower case.
+When additional live captures land, add them here only after redaction and update `manifest.json` in the same change. Keep synthetic fixtures clearly distinguishable in manifest notes when no live capture exists yet for a narrower case, and do not imply that a stored live capture is automatically replayed by tests unless the relevant suite is wired to consume it.
 
 ## Capture notes
 

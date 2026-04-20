@@ -234,11 +234,11 @@ Exit codes follow distinct buckets so scripts can distinguish configuration/CLI 
 - `go test ./...` passes on the current tree.
 - `golangci-lint run` passes on the current tree.
 - Addon fixture curation now includes redacted live captures for validated discovery/message payloads.
-- Session-backed fixture curation now includes redacted live captures for the validated channel-upload flow.
+- Session-backed fixture curation now includes redacted live captures for the validated channel-upload flow, stored as curated references rather than replayed test inputs.
 - Remaining live-validation gap: channel-message upload is grounded end-to-end, but the thread-reply and direct-message final-send request shapes are still inferred from the web app flow and isolated behind dedicated adapters.
 
 ## Fixture readiness note
 
-The fixture directories under `test/fixtures/addonapi/` and `test/fixtures/sessionapi/` now include redacted live captures for the validated addon and session-backed channel-upload flows. Synthetic fixtures are still used alongside them for narrower contract cases, and the thread-reply/direct-message upload final-send shapes still need broader live capture.
+The fixture directories under `test/fixtures/addonapi/` and `test/fixtures/sessionapi/` now include redacted live captures for the validated addon and session-backed channel-upload flows as curated reference material. Synthetic fixtures and `httptest` responses still drive the current automated contract suites, and the thread-reply/direct-message upload final-send shapes still need broader live capture.
 
 See `specs/001-local-pumble-cli/contracts/cli-command-surface.md` for the authoritative planned subcommand contract and `specs/001-local-pumble-cli/contracts/json-output-contract.md` for the shared JSON envelope contract.
