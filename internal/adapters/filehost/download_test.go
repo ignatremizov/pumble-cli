@@ -10,13 +10,14 @@ import (
 	"testing"
 
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+	"github.com/ignat/pumble-cli/internal/core/files"
 )
 
 func TestDownloaderRejectsExternalHostBeforeSendingCookies(t *testing.T) {
 	t.Parallel()
 
 	downloader := Downloader{}
-	err := downloader.Download(context.Background(), "https://example.com/file.pdf", "AuthToken=cookie", filepath.Join(t.TempDir(), "file.pdf"))
+	err := downloader.Download(context.Background(), "https://example.com/file.pdf", files.SessionSource{CookieHeader: "AuthToken=cookie"}, filepath.Join(t.TempDir(), "file.pdf"))
 	if err == nil {
 		t.Fatal("Download() error = nil, want external-host rejection")
 	}
@@ -34,7 +35,7 @@ func TestDownloaderRejectsInsecureHTTPFileHostURL(t *testing.T) {
 	t.Parallel()
 
 	downloader := Downloader{}
-	err := downloader.Download(context.Background(), "http://files.pumble.com/file.pdf", "AuthToken=cookie", filepath.Join(t.TempDir(), "file.pdf"))
+	err := downloader.Download(context.Background(), "http://files.pumble.com/file.pdf", files.SessionSource{CookieHeader: "AuthToken=cookie"}, filepath.Join(t.TempDir(), "file.pdf"))
 	if err == nil {
 		t.Fatal("Download() error = nil, want insecure-url rejection")
 	}
@@ -63,7 +64,7 @@ func TestDownloaderAllowsConfiguredAuthenticatedHost(t *testing.T) {
 		HTTPClient:   server.Client(),
 	}
 	outputPath := filepath.Join(t.TempDir(), "file.pdf")
-	if err := downloader.Download(context.Background(), server.URL+"/file.pdf", "AuthToken=cookie", outputPath); err != nil {
+	if err := downloader.Download(context.Background(), server.URL+"/file.pdf", files.SessionSource{CookieHeader: "AuthToken=cookie"}, outputPath); err != nil {
 		t.Fatalf("Download() error = %v", err)
 	}
 	if seenCookie != "AuthToken=cookie" {
@@ -90,7 +91,7 @@ func TestDownloaderRejectsRedirectToExternalHost(t *testing.T) {
 		AllowedHosts: []string{parsed.Hostname()},
 		HTTPClient:   server.Client(),
 	}
-	err = downloader.Download(context.Background(), server.URL+"/file.pdf", "AuthToken=cookie", filepath.Join(t.TempDir(), "file.pdf"))
+	err = downloader.Download(context.Background(), server.URL+"/file.pdf", files.SessionSource{CookieHeader: "AuthToken=cookie"}, filepath.Join(t.TempDir(), "file.pdf"))
 	if err == nil {
 		t.Fatal("Download() error = nil, want redirected-host rejection")
 	}

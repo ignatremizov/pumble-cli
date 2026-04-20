@@ -3,6 +3,7 @@ package filehost
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
+	"github.com/ignat/pumble-cli/internal/core/files"
 )
 
 // Downloader retrieves one file-host URL with an authenticated cookie header.
@@ -23,7 +25,7 @@ type Downloader struct {
 }
 
 // Download writes one authenticated file-host response to outputPath.
-func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader, outputPath string) error {
+func (downloader Downloader) Download(ctx context.Context, fileURL string, sessionSource files.SessionSource, outputPath string) error {
 	if err := downloader.validateDownloadURL(fileURL); err != nil {
 		return err
 	}
@@ -34,48 +36,70 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 	}
 	parentHandle := os.NewFile(uintptr(parentFD), parentDir)
 	defer func() { _ = parentHandle.Close() }()
-	reservationFD, err := unix.Openat(int(parentHandle.Fd()), fileName, unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY|unix.O_NOFOLLOW, 0o600)
+	tempName := ".pumble-download-" + fileName + "-" + fmt.Sprintf("%d", time.Now().UnixNano())
+	reservationFD, err := unix.Openat(int(parentHandle.Fd()), tempName, unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY|unix.O_NOFOLLOW, 0o600)
 	if err != nil {
-		if errors.Is(err, unix.EEXIST) {
-			return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageLocalFS, "download output path already exists")
-		}
 		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to reserve download destination", err)
 	}
-	reservation := os.NewFile(uintptr(reservationFD), outputPath)
-	reservedInfo, err := reservation.Stat()
+	reservation := os.NewFile(uintptr(reservationFD), filepath.Join(parentDir, tempName))
+	_, err = reservation.Stat()
 	if err != nil {
 		_ = reservation.Close()
-		_ = os.Remove(outputPath)
+		_ = unix.Unlinkat(int(parentHandle.Fd()), tempName, 0)
 		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to inspect reserved download destination", err)
 	}
 	success := false
 	defer func() {
 		if !success {
 			_ = reservation.Close()
-			_ = os.Remove(outputPath)
+			_ = unix.Unlinkat(int(parentHandle.Fd()), tempName, 0)
 		}
 	}()
-
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, fileURL, nil)
-	if err != nil {
-		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to create file-host request", err)
-	}
-	request.Header.Set("Cookie", strings.TrimSpace(cookieHeader))
 
 	client := downloader.HTTPClient
 	if client == nil {
 		client = &http.Client{Timeout: 60 * time.Second}
 	}
 	client = downloader.redirectValidatingClient(client)
-	response, err := client.Do(request)
-	if err != nil {
-		var urlErr *url.Error
-		if errors.As(err, &urlErr) && urlErr != nil {
-			var appErr *coreerrors.Error
-			if coreerrors.As(urlErr.Err, &appErr) && appErr != nil {
-				return appErr
-			}
+	currentURL := strings.TrimSpace(fileURL)
+	var response *http.Response
+	for redirects := 0; redirects <= 10; redirects++ {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, currentURL, nil)
+		if err != nil {
+			return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to create file-host request", err)
 		}
+		request.Header.Set("Cookie", strings.TrimSpace(sessionSource.CookieHeaderForURL(currentURL)))
+		response, err = client.Do(request)
+		if err == nil {
+			break
+		}
+		var urlErr *url.Error
+		if !errors.As(err, &urlErr) || urlErr == nil {
+			return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "file-host request failed", err)
+		}
+		var appErr *coreerrors.Error
+		if coreerrors.As(urlErr.Err, &appErr) && appErr != nil {
+			return appErr
+		}
+		if !errors.Is(urlErr.Err, http.ErrUseLastResponse) {
+			return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "file-host request failed", err)
+		}
+		if urlErr.URL == "" {
+			return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "file-host redirect handling failed", err)
+		}
+		if response != nil {
+			_ = response.Body.Close()
+		}
+		nextURL, resolveErr := resolveRedirectURL(currentURL, urlErr.URL)
+		if resolveErr != nil {
+			return resolveErr
+		}
+		currentURL = nextURL
+		if redirects == 10 {
+			return coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "file-host redirected too many times")
+		}
+	}
+	if err != nil {
 		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "file-host request failed", err)
 	}
 	defer func() { _ = response.Body.Close() }()
@@ -94,13 +118,14 @@ func (downloader Downloader) Download(ctx context.Context, fileURL, cookieHeader
 	if err := reservation.Sync(); err != nil {
 		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to finalize downloaded file", err)
 	}
-	if currentInfo, err := os.Stat(outputPath); err != nil {
-		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "download destination became unavailable before final placement", err)
-	} else if !os.SameFile(reservedInfo, currentInfo) {
-		return coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "download destination became unsafe before final placement")
-	}
 	if err := reservation.Close(); err != nil {
 		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to finalize downloaded file", err)
+	}
+	if err := unix.Renameat2(int(parentHandle.Fd()), tempName, int(parentHandle.Fd()), fileName, unix.RENAME_NOREPLACE); err != nil {
+		if errors.Is(err, unix.EEXIST) {
+			return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageLocalFS, "download output path already exists")
+		}
+		return coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to finalize download destination", err)
 	}
 	success = true
 	return nil
@@ -139,15 +164,23 @@ func (downloader Downloader) validateDownloadURL(rawURL string) error {
 
 func (downloader Downloader) redirectValidatingClient(client *http.Client) *http.Client {
 	cloned := *client
-	previousCheckRedirect := client.CheckRedirect
-	cloned.CheckRedirect = func(request *http.Request, via []*http.Request) error {
+	cloned.CheckRedirect = func(request *http.Request, _ []*http.Request) error {
 		if err := downloader.validateDownloadURL(request.URL.String()); err != nil {
 			return err
 		}
-		if previousCheckRedirect != nil {
-			return previousCheckRedirect(request, via)
-		}
-		return nil
+		return http.ErrUseLastResponse
 	}
 	return &cloned
+}
+
+func resolveRedirectURL(currentURL, nextURL string) (string, error) {
+	base, err := url.Parse(strings.TrimSpace(currentURL))
+	if err != nil {
+		return "", coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to resolve file-host redirect", err)
+	}
+	target, err := url.Parse(strings.TrimSpace(nextURL))
+	if err != nil {
+		return "", coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "failed to resolve file-host redirect", err)
+	}
+	return base.ResolveReference(target).String(), nil
 }

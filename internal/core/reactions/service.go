@@ -189,8 +189,8 @@ func resolveCanonicalMessageReference(
 	}
 	resolvedChannelID := strings.TrimSpace(channel.ChannelID)
 	resolvedChannelName := strings.TrimSpace(channel.ChannelName)
-	if resolvedChannelID == "" && resolvedChannelName == "" {
-		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a canonical selector")
+	if resolvedChannelID == "" {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a stable channel ID")
 	}
 	if channel.Kind != discovery.ConversationKindChannel {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
@@ -224,7 +224,7 @@ func resolveCanonicalMessageReference(
 	}
 	sourceMessage, err := repository.FetchMessage(ctx, selector, trimmedMessageID)
 	if err != nil {
-		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, messaging.MapMissingMessageReferenceError(err, trimmedMessageID)
 	}
 	messageRef, err := messaging.ShapeResolvedMessageReference(trimmedMessageID, sourceMessage, channel)
 	if err != nil {

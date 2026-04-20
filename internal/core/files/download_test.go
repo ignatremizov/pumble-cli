@@ -74,9 +74,9 @@ type stubDownloader struct {
 	err          error
 }
 
-func (downloader *stubDownloader) Download(_ context.Context, fileURL, cookieHeader, outputPath string) error {
+func (downloader *stubDownloader) Download(_ context.Context, fileURL string, sessionSource files.SessionSource, outputPath string) error {
 	downloader.fileURL = fileURL
-	downloader.cookieHeader = cookieHeader
+	downloader.cookieHeader = sessionSource.CookieHeaderForURL(fileURL)
 	downloader.outputPath = outputPath
 	return downloader.err
 }

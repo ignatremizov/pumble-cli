@@ -140,6 +140,19 @@ func (uploader ThreadReplyUploader) SendThreadReplyUploadedMessage(
 			map[string]any{"channelId": channelID, "returnedChannelId": returnedChannelID, "messageId": strings.TrimSpace(response.ID)},
 		)
 	}
+	if uploader.Addon != nil {
+		created, err := uploader.Addon.FetchMessage(ctx, messaging.ChannelSelector{ChannelID: channelID}, strings.TrimSpace(response.ID))
+		if err != nil {
+			return targeting.MessageReference{}, err
+		}
+		createdRootID := firstNonEmpty(mapStringValue(created.ThreadReplyInfo, "threadRootId"), mapStringValue(created.ThreadReplyInfo, "threadRootMessageId"))
+		if strings.TrimSpace(createdRootID) != rootMessageID {
+			return targeting.MessageReference{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "thread-reply upload send response is not threaded under the selected root"),
+				map[string]any{"messageId": strings.TrimSpace(response.ID), "threadRootMessageId": rootMessageID, "fetchedThreadRootMessageId": strings.TrimSpace(createdRootID)},
+			)
+		}
+	}
 
 	return targeting.MessageReference{
 		MessageID:           strings.TrimSpace(response.ID),

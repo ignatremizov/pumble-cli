@@ -101,7 +101,7 @@ func TestSendChannelServiceUsesAliasResolvedTargetForLiveSend(t *testing.T) {
 		conversations: []discovery.Conversation{
 			{Kind: discovery.ConversationKindChannel, ConversationID: "c_123", ChannelID: "c_123", ChannelName: "bot", DisplayLabel: "#bot"},
 		},
-		sendResult: messaging.SourceMessage{ID: "m_123"},
+		sendResult: messaging.SourceMessage{ID: "m_123", ChannelID: "c_123"},
 	}
 	service := messaging.SendChannelService{
 		Repository: repository,
@@ -156,7 +156,7 @@ func TestSendChannelServicePrefersAliasChannelIDWhenAliasNameIsStale(t *testing.
 			ChannelName:  "bot-renamed",
 			DisplayLabel: "#bot-renamed",
 		},
-		sendResult: messaging.SourceMessage{ID: "m_123"},
+		sendResult: messaging.SourceMessage{ID: "m_123", ChannelID: "c_123"},
 	}
 	service := messaging.SendChannelService{
 		Repository: repository,

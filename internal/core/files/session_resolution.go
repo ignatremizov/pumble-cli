@@ -54,7 +54,7 @@ func (service SessionResolutionService) ResolveDownloadSource(ctx context.Contex
 // ResolveDownloadSourceForURL resolves one source with a usable cookie header for the requested file-host URL.
 func (service SessionResolutionService) ResolveDownloadSourceForURL(ctx context.Context, rawURL string) (SessionSource, error) {
 	return service.resolve(ctx, func(source SessionSource) bool {
-		return strings.TrimSpace(source.CookieHeaderForURL(rawURL)) != ""
+		return source.HasDownloadAuthForURL(rawURL)
 	}, downloadSessionSourceScore, "compatible local session for file download is required")
 }
 
@@ -162,10 +162,45 @@ func uploadSessionSourceScore(source SessionSource, workspaceID string) int {
 
 func downloadSessionSourceScore(source SessionSource) int {
 	score := uploadSessionSourceScore(source, "")
-	if strings.TrimSpace(source.CookieHeader) != "" || len(source.Cookies) > 0 {
+	if source.hasAnyDownloadAuthCookie() {
 		score += 3
 	}
 	return score
+}
+
+// HasDownloadAuthForURL reports whether this source can authenticate a file-host request for the given URL.
+func (source SessionSource) HasDownloadAuthForURL(rawURL string) bool {
+	if len(source.Cookies) > 0 {
+		requestPath := normalizedCookieRequestPath(rawURL)
+		for _, cookie := range source.Cookies {
+			if !cookieMatchesPath(cookie.Path, requestPath) {
+				continue
+			}
+			if strings.TrimSpace(cookie.Value) == "" {
+				continue
+			}
+			if isDownloadAuthCookieName(cookie.Name) {
+				return true
+			}
+		}
+		return false
+	}
+	return headerContainsDownloadAuth(strings.TrimSpace(source.CookieHeader))
+}
+
+func (source SessionSource) hasAnyDownloadAuthCookie() bool {
+	if len(source.Cookies) > 0 {
+		for _, cookie := range source.Cookies {
+			if strings.TrimSpace(cookie.Value) == "" {
+				continue
+			}
+			if isDownloadAuthCookieName(cookie.Name) {
+				return true
+			}
+		}
+		return false
+	}
+	return headerContainsDownloadAuth(strings.TrimSpace(source.CookieHeader))
 }
 
 // CookieHeaderForURL rebuilds the Cookie header for one request URL, preserving
@@ -174,6 +209,22 @@ func (source SessionSource) CookieHeaderForURL(rawURL string) string {
 	if len(source.Cookies) == 0 {
 		return strings.TrimSpace(source.CookieHeader)
 	}
+	requestPath := normalizedCookieRequestPath(rawURL)
+
+	pairs := make([]string, 0, len(source.Cookies))
+	for _, cookie := range source.Cookies {
+		if !cookieMatchesPath(cookie.Path, requestPath) {
+			continue
+		}
+		if strings.TrimSpace(cookie.Name) == "" || strings.TrimSpace(cookie.Value) == "" {
+			continue
+		}
+		pairs = append(pairs, strings.TrimSpace(cookie.Name)+"="+strings.TrimSpace(cookie.Value))
+	}
+	return strings.Join(pairs, "; ")
+}
+
+func normalizedCookieRequestPath(rawURL string) string {
 	requestPath := "/"
 	if trimmed := strings.TrimSpace(rawURL); trimmed != "" {
 		if parsed, err := url.Parse(trimmed); err == nil {
@@ -192,20 +243,24 @@ func (source SessionSource) CookieHeaderForURL(rawURL string) string {
 	}
 	requestPath = strings.TrimSpace(requestPath)
 	if requestPath == "" || !strings.HasPrefix(requestPath, "/") {
-		requestPath = "/"
+		return "/"
 	}
+	return requestPath
+}
 
-	pairs := make([]string, 0, len(source.Cookies))
-	for _, cookie := range source.Cookies {
-		if !cookieMatchesPath(cookie.Path, requestPath) {
-			continue
+func isDownloadAuthCookieName(name string) bool {
+	name = strings.TrimSpace(name)
+	return name == "AuthToken" || strings.HasPrefix(name, "AuthToken-")
+}
+
+func headerContainsDownloadAuth(header string) bool {
+	for _, part := range strings.Split(header, ";") {
+		name, _, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if ok && isDownloadAuthCookieName(name) {
+			return true
 		}
-		if strings.TrimSpace(cookie.Name) == "" || strings.TrimSpace(cookie.Value) == "" {
-			continue
-		}
-		pairs = append(pairs, strings.TrimSpace(cookie.Name)+"="+strings.TrimSpace(cookie.Value))
 	}
-	return strings.Join(pairs, "; ")
+	return false
 }
 
 func cookieMatchesPath(cookiePath, requestPath string) bool {

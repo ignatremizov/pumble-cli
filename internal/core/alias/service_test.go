@@ -13,7 +13,7 @@ func TestServiceResolveDirectAlias(t *testing.T) {
 
 	service := alias.Service{}
 	entries, err := service.Prepare([]alias.Entry{
-		{Alias: " Ann ", Kind: alias.KindUser, CanonicalUserID: "u_1", CanonicalEmail: "ann@example.com", DisplayName: "Ann Morrison"},
+		{Alias: " Ann ", Kind: alias.KindUser, CanonicalUserID: "u_1", DisplayName: "Ann Morrison"},
 	})
 	if err != nil {
 		t.Fatalf("Prepare() error = %v", err)
@@ -33,7 +33,7 @@ func TestServiceResolveUniqueShorthand(t *testing.T) {
 
 	service := alias.Service{}
 	entries, err := service.Prepare([]alias.Entry{
-		{Alias: "ann-m", Kind: alias.KindUser, CanonicalUserID: "u_1", CanonicalEmail: "ann.m@example.com", DisplayName: "Ann Morrison"},
+		{Alias: "ann-m", Kind: alias.KindUser, CanonicalUserID: "u_1", DisplayName: "Ann Morrison"},
 	})
 	if err != nil {
 		t.Fatalf("Prepare() error = %v", err)
@@ -53,8 +53,8 @@ func TestServicePrepareRejectsNormalizedCollision(t *testing.T) {
 
 	service := alias.Service{}
 	_, err := service.Prepare([]alias.Entry{
-		{Alias: "Bot", Kind: alias.KindChannel, CanonicalChannelID: "c_1", CanonicalChannelName: "bot"},
-		{Alias: " bot ", Kind: alias.KindChannel, CanonicalChannelID: "c_2", CanonicalChannelName: "bot-2"},
+		{Alias: "Bot", Kind: alias.KindChannel, CanonicalChannelID: "c_1"},
+		{Alias: " bot ", Kind: alias.KindChannel, CanonicalChannelID: "c_2"},
 	})
 	if err == nil {
 		t.Fatal("Prepare() error = nil, want collision error")
@@ -66,8 +66,8 @@ func TestServicePrepareRejectsShorthandToShorthandCollision(t *testing.T) {
 
 	service := alias.Service{}
 	_, err := service.Prepare([]alias.Entry{
-		{Alias: "ann-m", Kind: alias.KindUser, CanonicalUserID: "u_1", CanonicalEmail: "ann.m@example.com", DisplayName: "Ann Morrison"},
-		{Alias: "ann-t", Kind: alias.KindUser, CanonicalUserID: "u_2", CanonicalEmail: "ann.t@example.com", DisplayName: "Ann Taylor"},
+		{Alias: "ann-m", Kind: alias.KindUser, CanonicalUserID: "u_1", DisplayName: "Ann Morrison"},
+		{Alias: "ann-t", Kind: alias.KindUser, CanonicalUserID: "u_2", DisplayName: "Ann Taylor"},
 	})
 	if err == nil {
 		t.Fatal("Prepare() error = nil, want shorthand collision error")
@@ -79,8 +79,8 @@ func TestServicePrepareRejectsShorthandToAliasCollision(t *testing.T) {
 
 	service := alias.Service{}
 	_, err := service.Prepare([]alias.Entry{
-		{Alias: "ann", Kind: alias.KindUser, CanonicalUserID: "u_1", CanonicalEmail: "ann@example.com", DisplayName: "Ann Primary"},
-		{Alias: "ann-m", Kind: alias.KindUser, CanonicalUserID: "u_2", CanonicalEmail: "ann.m@example.com", DisplayName: "Ann Morrison"},
+		{Alias: "ann", Kind: alias.KindUser, CanonicalUserID: "u_1", DisplayName: "Ann Primary"},
+		{Alias: "ann-m", Kind: alias.KindUser, CanonicalUserID: "u_2", DisplayName: "Ann Morrison"},
 	})
 	if err == nil {
 		t.Fatal("Prepare() error = nil, want shorthand-vs-alias collision error")

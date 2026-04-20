@@ -108,7 +108,7 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 	var target string
 
 	command := &cobra.Command{
-		Use:     "upload ((--channel-id <id> | --channel-name <name> | --channel-target <target>) [--message-id <id>] | --email <email> | --user-id <id> | --target <target>) --file <path> [--text <text>]",
+		Use:     "upload (((--channel-id <id> | --channel-name <name>) [--message-id <id>]) | --channel-target <target> | --email <email> | --user-id <id> | --target <target>) --file <path> [--text <text>]",
 		Short:   "Upload one file to one supported target",
 		Args:    cobra.NoArgs,
 		Example: "pumble file upload --channel-name bot --file ./design.pdf --text 'latest draft'",
@@ -156,19 +156,19 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 				}
 				return renderCommandResultWithSession(commandContext, "file upload", output.ModeLive, credentialSourceValue, sessionSource, result)
 			case files.UploadTargetDirectMessage:
-				addon, credentials, err := newAddonClient(commandContext)
-				if err != nil {
-					return commandFailure(err, output.ModeLive, nil)
-				}
 				var aliasResolver files.DirectMessageUploadTargetResolver
 				if strings.TrimSpace(target) != "" {
 					aliasService, err := prepareDirectMessageAliasResolver(commandContext, target)
 					if err != nil {
-						return commandFailure(err, output.ModeLive, output.CredentialSourceValue(string(credentials.Source.Kind)))
+						return commandFailure(err, output.ModeLive, nil)
 					}
 					if aliasService != nil {
 						aliasResolver = aliasService
 					}
+				}
+				addon, credentials, err := newAddonClient(commandContext)
+				if err != nil {
+					return commandFailure(err, output.ModeLive, nil)
 				}
 				result, sessionSource, err := (files.DirectMessageUploadService{
 					Repository: sessionapi.DirectMessageUploader{

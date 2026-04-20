@@ -296,12 +296,30 @@ func buildEntry(aliasValue, _ string, kind Kind, userID, email, channelID, chann
 		if !exactlyOneNonEmpty(entry.CanonicalUserID, entry.CanonicalEmail) {
 			return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "user aliases require exactly one of --user-id or --email")
 		}
+		if entry.CanonicalUserID != "" {
+			parsed := (targeting.Parser{}).ParseTarget(entry.CanonicalUserID)
+			if parsed.Status != targeting.StatusResolved || parsed.Selected.Kind != targeting.TargetUser || parsed.InputKind != "userId" {
+				return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "user aliases require a canonical user ID")
+			}
+		}
+		if entry.CanonicalEmail != "" {
+			parsed := (targeting.Parser{}).ParseTarget(entry.CanonicalEmail)
+			if parsed.Status != targeting.StatusResolved || parsed.Selected.Kind != targeting.TargetUser || parsed.InputKind != "email" {
+				return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "user aliases require a canonical email")
+			}
+		}
 	case KindChannel:
 		if entry.CanonicalUserID != "" || entry.CanonicalEmail != "" {
 			return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "channel aliases do not accept user selectors")
 		}
 		if !exactlyOneNonEmpty(entry.CanonicalChannelID, entry.CanonicalChannelName) {
 			return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "channel aliases require exactly one of --channel-id or --channel-name")
+		}
+		if entry.CanonicalChannelID != "" {
+			parsed := (targeting.Parser{}).ParseTarget(entry.CanonicalChannelID)
+			if parsed.Status != targeting.StatusResolved || parsed.Selected.Kind != targeting.TargetChannel || parsed.InputKind != "channelId" {
+				return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "channel aliases require a canonical channel ID")
+			}
 		}
 	default:
 		return Entry{}, coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageConfig, "alias kind must be user or channel")

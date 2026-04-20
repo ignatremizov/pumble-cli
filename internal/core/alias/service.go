@@ -82,20 +82,42 @@ func rejectCanonicalAliasKey(key string) error {
 func validateEntry(entry Entry) error {
 	switch entry.Kind {
 	case KindUser:
-		if strings.TrimSpace(entry.CanonicalUserID) == "" && strings.TrimSpace(entry.CanonicalEmail) == "" {
+		userID := strings.TrimSpace(entry.CanonicalUserID)
+		email := strings.TrimSpace(entry.CanonicalEmail)
+		if (userID == "") == (email == "") {
 			return coreerrors.New(
 				coreerrors.CodeAliasInvalid,
 				coreerrors.StageResolution,
-				"user aliases must include a canonical user ID or email",
+				"user aliases must include exactly one canonical user ID or email",
 			)
 		}
+		if userID != "" {
+			parsed := (targeting.Parser{}).ParseTarget(userID)
+			if parsed.Status != targeting.StatusResolved || parsed.Selected.Kind != targeting.TargetUser || parsed.InputKind != "userId" {
+				return coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageResolution, "user aliases must use a canonical user ID")
+			}
+		}
+		if email != "" {
+			parsed := (targeting.Parser{}).ParseTarget(email)
+			if parsed.Status != targeting.StatusResolved || parsed.Selected.Kind != targeting.TargetUser || parsed.InputKind != "email" {
+				return coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageResolution, "user aliases must use a canonical email")
+			}
+		}
 	case KindChannel:
-		if strings.TrimSpace(entry.CanonicalChannelID) == "" && strings.TrimSpace(entry.CanonicalChannelName) == "" {
+		channelID := strings.TrimSpace(entry.CanonicalChannelID)
+		channelName := strings.TrimSpace(entry.CanonicalChannelName)
+		if (channelID == "") == (channelName == "") {
 			return coreerrors.New(
 				coreerrors.CodeAliasInvalid,
 				coreerrors.StageResolution,
-				"channel aliases must include a canonical channel ID or channel name",
+				"channel aliases must include exactly one canonical channel ID or channel name",
 			)
+		}
+		if channelID != "" {
+			parsed := (targeting.Parser{}).ParseTarget(channelID)
+			if parsed.Status != targeting.StatusResolved || parsed.Selected.Kind != targeting.TargetChannel || parsed.InputKind != "channelId" {
+				return coreerrors.New(coreerrors.CodeAliasInvalid, coreerrors.StageResolution, "channel aliases must use a canonical channel ID")
+			}
 		}
 	default:
 		return coreerrors.New(

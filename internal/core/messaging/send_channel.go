@@ -128,6 +128,9 @@ func (service SendChannelService) Send(ctx context.Context, request SendChannelR
 	if request.Preview {
 		return result, nil
 	}
+	if strings.TrimSpace(target.ChannelID) == "" {
+		return SendChannelResult{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a stable channel ID")
+	}
 
 	sentMessage, err := service.Repository.SendChannelMessage(ctx, canonicalResolvedChannelSelector(channel), text)
 	if err != nil {
@@ -137,7 +140,13 @@ func (service SendChannelService) Send(ctx context.Context, request SendChannelR
 	messageID := strings.TrimSpace(sentMessage.ID)
 	if messageID != "" {
 		sentChannelID := strings.TrimSpace(sentMessage.ChannelID)
-		if sentChannelID != "" && target.ChannelID != "" && sentChannelID != target.ChannelID {
+		if sentChannelID == "" {
+			return SendChannelResult{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "sent message is missing channel context"),
+				map[string]any{"channelId": target.ChannelID, "messageId": messageID},
+			)
+		}
+		if sentChannelID != target.ChannelID {
 			return SendChannelResult{}, coreerrors.WithDetails(
 				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "sent message belongs to a different channel than the selected channel"),
 				map[string]any{"channelId": target.ChannelID, "fetchedChannelId": sentChannelID, "messageId": messageID},

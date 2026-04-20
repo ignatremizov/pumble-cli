@@ -37,6 +37,13 @@ func TestDesktopResolverReadsElectronStateAndCookies(t *testing.T) {
 	})
 	payload := fixtureStatePayload(t, "desktop_state.json", token)
 	if err := db.Put(
+		[]byte("_https://app-desktop.pumble.com\x00\x01persist:pmbl-root"),
+		append([]byte{1}, encodeUTF16LE(`{"token":"`+token+`"}`)...),
+		nil,
+	); err != nil {
+		t.Fatalf("db.Put(root) error = %v", err)
+	}
+	if err := db.Put(
 		[]byte("_https://app-desktop.pumble.com\x00\x01wspace_ws_123"),
 		append([]byte{1}, encodeUTF16LE(payload)...),
 		nil,

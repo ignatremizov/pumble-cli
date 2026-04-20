@@ -128,11 +128,15 @@ func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, r
 					map[string]any{"input": target, "resolvedKind": string(resolution.Selected.Kind)},
 				)
 			}
-			channel, err := service.Repository.GetChannel(ctx, resolution.Selected.ChannelID, resolution.Selected.ChannelName)
+			channelID, channelName := resolution.Selected.ChannelID, resolution.Selected.ChannelName
+			if strings.TrimSpace(channelID) != "" {
+				channelName = ""
+			}
+			channel, err := service.Repository.GetChannel(ctx, channelID, channelName)
 			if err != nil {
 				return discovery.Conversation{}, mapExactChannelLookupError(err, target)
 			}
-			if err := ensureExactChannelUploadSelector(resolution.Selected.ChannelID, resolution.Selected.ChannelName, channel); err != nil {
+			if err := ensureExactChannelUploadSelector(channelID, channelName, channel); err != nil {
 				return discovery.Conversation{}, err
 			}
 			return channel, nil

@@ -55,7 +55,7 @@ type DownloadRepository interface {
 
 // FileDownloader retrieves file-host URLs to local disk.
 type FileDownloader interface {
-	Download(ctx context.Context, fileURL, cookieHeader, outputPath string) error
+	Download(ctx context.Context, fileURL string, sessionSource SessionSource, outputPath string) error
 }
 
 // SourceMessageSnapshot captures only the upstream message fields needed for file selection.
@@ -152,12 +152,11 @@ func (service DownloadService) Download(ctx context.Context, request DownloadReq
 	if err != nil {
 		return DownloadResult{}, nil, err
 	}
-	cookieHeader := sessionSource.CookieHeaderForURL(fileRef.Path)
-	if strings.TrimSpace(cookieHeader) == "" {
+	if !sessionSource.HasDownloadAuthForURL(fileRef.Path) {
 		return DownloadResult{}, nil, coreerrors.New(coreerrors.CodeCredentialMissing, coreerrors.StageAuth, "compatible local session for file download is required")
 	}
 
-	if err := service.Downloader.Download(ctx, fileRef.Path, cookieHeader, outputPath); err != nil {
+	if err := service.Downloader.Download(ctx, fileRef.Path, sessionSource, outputPath); err != nil {
 		return DownloadResult{}, &output.SessionSource{Kind: sessionSource.Kind, StoreType: sessionSource.StoreType}, err
 	}
 	result := DownloadResult{

@@ -207,6 +207,13 @@ func (service DirectMessageUploadService) resolveRecipient(ctx context.Context, 
 					}
 					return resolvedTargetFromVisibleUser(user), nil
 				}
+				if selectedEmail := strings.TrimSpace(resolution.Selected.Email); selectedEmail != "" {
+					user, err := exactVisibleUserByEmail(ctx, service.Repository, selectedEmail)
+					if err != nil {
+						return targeting.ResolvedTarget{}, err
+					}
+					return resolvedTargetFromVisibleUser(user), nil
+				}
 				return resolvedTarget, nil
 			}
 			query = firstNonEmpty(resolution.Selected.Email, target)

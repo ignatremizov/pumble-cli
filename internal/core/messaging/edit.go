@@ -120,8 +120,8 @@ func ResolveCanonicalMessageReference(ctx context.Context, repository interface 
 	}
 	resolvedChannelID := strings.TrimSpace(resolvedChannel.ChannelID)
 	resolvedChannelName := strings.TrimSpace(resolvedChannel.ChannelName)
-	if resolvedChannelID == "" && resolvedChannelName == "" {
-		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a canonical selector")
+	if resolvedChannelID == "" {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a stable channel ID")
 	}
 	if resolvedChannel.Kind != discovery.ConversationKindChannel {
 		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
@@ -157,7 +157,7 @@ func ResolveCanonicalMessageReference(ctx context.Context, repository interface 
 	}
 	sourceMessage, err := repository.FetchMessage(ctx, canonicalResolvedChannelSelector(resolvedChannel), trimmedMessageID)
 	if err != nil {
-		return targeting.ResolutionResult{}, targeting.MessageReference{}, mapMissingMessageReferenceError(err, trimmedMessageID)
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, MapMissingMessageReferenceError(err, trimmedMessageID)
 	}
 	messageRef, err := ShapeResolvedMessageReference(trimmedMessageID, sourceMessage, resolvedChannel)
 	if err != nil {
@@ -167,7 +167,8 @@ func ResolveCanonicalMessageReference(ctx context.Context, repository interface 
 	return resolution, messageRef, nil
 }
 
-func mapMissingMessageReferenceError(err error, messageID string) error {
+// MapMissingMessageReferenceError normalizes fetch-message 404s into actionable resolution failures.
+func MapMissingMessageReferenceError(err error, messageID string) error {
 	var appErr *coreerrors.Error
 	if !coreerrors.As(err, &appErr) || appErr == nil {
 		return err

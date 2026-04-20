@@ -125,7 +125,7 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 
 	root, err := service.Repository.FetchMessage(ctx, resolvedSelector, messageID)
 	if err != nil {
-		return View{}, err
+		return View{}, messaging.MapMissingMessageReferenceError(err, messageID)
 	}
 	switch fetchedRootID := strings.TrimSpace(root.ID); {
 	case fetchedRootID == "":
@@ -197,6 +197,8 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 			)
 		}
 		replyView.Ref.ConversationKind = "thread_reply"
+		replyView.IsThreadRoot = false
+		replyView.ReplyCount = nil
 		replyViews = append(replyViews, replyView)
 	}
 
@@ -243,11 +245,8 @@ func resolveChannelSelector(channel discovery.Conversation) (messaging.ChannelSe
 	if channelID := strings.TrimSpace(channel.ChannelID); channelID != "" {
 		return messaging.ChannelSelector{ChannelID: channelID}, nil
 	}
-	if channelName := strings.TrimSpace(channel.ChannelName); channelName != "" {
-		return messaging.ChannelSelector{ChannelName: channelName}, nil
-	}
 	return messaging.ChannelSelector{}, coreerrors.WithDetails(
-		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a stable canonical selector"),
+		coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "resolved channel is missing a stable channel ID"),
 		map[string]any{
 			"kind":           string(channel.Kind),
 			"conversationId": strings.TrimSpace(channel.ConversationID),

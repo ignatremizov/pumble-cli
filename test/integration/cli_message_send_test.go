@@ -45,11 +45,10 @@ func TestCLIMessageSendChannelUsesAliasResolvedCanonicalChannelSelector(t *testi
 	if err := store.SaveAliases(context.Background(), alias.Catalog{
 		Entries: []alias.Entry{
 			{
-				Alias:                "bot",
-				Kind:                 alias.KindChannel,
-				CanonicalChannelID:   "c_123",
-				CanonicalChannelName: "bot",
-				DisplayName:          "#bot",
+				Alias:              "bot",
+				Kind:               alias.KindChannel,
+				CanonicalChannelID: "c_123",
+				DisplayName:        "#bot",
 			},
 		},
 	}); err != nil {
@@ -263,11 +262,10 @@ func TestCLIMessageSendDMAliasWrongKindFailsBeforeCredentialLookup(t *testing.T)
 	if err := store.SaveAliases(context.Background(), alias.Catalog{
 		Entries: []alias.Entry{
 			{
-				Alias:                "ops",
-				Kind:                 alias.KindChannel,
-				CanonicalChannelID:   "c_123",
-				CanonicalChannelName: "ops",
-				DisplayName:          "#ops",
+				Alias:              "ops",
+				Kind:               alias.KindChannel,
+				CanonicalChannelID: "c_123",
+				DisplayName:        "#ops",
 			},
 		},
 	}); err != nil {
@@ -345,11 +343,10 @@ func TestCLIMessageSendChannelAliasDoesNotFallbackToFuzzyVisibleLookup(t *testin
 	if err := store.SaveAliases(context.Background(), alias.Catalog{
 		Entries: []alias.Entry{
 			{
-				Alias:                "bot",
-				Kind:                 alias.KindChannel,
-				CanonicalChannelID:   "c_123",
-				CanonicalChannelName: "bot",
-				DisplayName:          "#bot",
+				Alias:              "bot",
+				Kind:               alias.KindChannel,
+				CanonicalChannelID: "c_123",
+				DisplayName:        "#bot",
 			},
 		},
 	}); err != nil {

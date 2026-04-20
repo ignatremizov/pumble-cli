@@ -387,7 +387,6 @@ func TestSaveAndLoadAliasesPreservesResolutionFields(t *testing.T) {
 				Alias:           " Ann ",
 				Kind:            alias.KindUser,
 				CanonicalUserID: "u_1",
-				CanonicalEmail:  "ann@example.com",
 				DisplayName:     "Ann Morrison",
 			},
 		},
@@ -607,8 +606,8 @@ func TestSaveAliasesRejectsNormalizedCollisions(t *testing.T) {
 
 	err := store.SaveAliases(context.Background(), alias.Catalog{
 		Entries: []alias.Entry{
-			{Alias: "Bot", Kind: alias.KindChannel, CanonicalChannelID: "c_1", CanonicalChannelName: "bot"},
-			{Alias: " bot ", Kind: alias.KindChannel, CanonicalChannelID: "c_2", CanonicalChannelName: "bot-2"},
+			{Alias: "Bot", Kind: alias.KindChannel, CanonicalChannelID: "c_1"},
+			{Alias: " bot ", Kind: alias.KindChannel, CanonicalChannelID: "c_2"},
 		},
 	})
 	if err == nil {

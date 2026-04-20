@@ -579,8 +579,48 @@ func visibleCommandNames(subcommands []*cobra.Command) []string {
 }
 
 func hasJSONIntent(root *cobra.Command, args []string) bool {
-	present, value := boolFlagIntent(root, args, "json")
-	return present && value
+	current := root
+	present := false
+	value := false
+	invalid := false
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "-") {
+			flagName, hasInlineValue := parseFlagName(arg)
+			if flagName == "" {
+				continue
+			}
+			flag := lookupFlag(current, flagName)
+			if flagName == "json" && flag != nil {
+				present = true
+				invalid = false
+				if hasInlineValue {
+					rawValue := strings.TrimSpace(strings.TrimPrefix(arg, "--"+flagName+"="))
+					parsed, err := strconv.ParseBool(rawValue)
+					if err != nil {
+						invalid = true
+						value = false
+						continue
+					}
+					value = parsed
+					continue
+				}
+				value = true
+				continue
+			}
+			if known, consumesValue := classifyFlagForCommand(current, arg); consumesValue && known && index+1 < len(args) {
+				index++
+			}
+			continue
+		}
+		if next := childCommand(current, arg); next != nil {
+			current = next
+		}
+	}
+	return present && (value || invalid)
 }
 
 func requestedCommandID(root *cobra.Command, args []string) string {
@@ -736,7 +776,7 @@ func validateExplicitHelpArgs(root *cobra.Command, args []string) error {
 				}
 				continue
 			}
-			if flagName != "" && descendantFlagConsumesValue(current, flagName) {
+			if current != root && flagName != "" && descendantFlagConsumesValue(current, flagName) {
 				if hasInlineValue {
 					continue
 				}
