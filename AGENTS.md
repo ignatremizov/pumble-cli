@@ -75,7 +75,7 @@ When implementing any task slice:
   - `internal/core/targeting/` for canonical parsing and shared resolution results
   - `internal/core/output/` and `internal/core/errors/` for stable JSON/human output and exit/error contracts
   - `internal/adapters/configstore/` for local JSON persistence with permission enforcement
-  - `internal/adapters/addonapi/` for addon `ApiKey` HTTP scaffolding only
+  - `internal/adapters/addonapi/` for the implemented addon `ApiKey` adapter surface used by discovery, messaging, thread inspection, reactions, and message mutation flows
 - Session-backed file transfer remains intentionally separate from addon API work. Early live-fixture curation is split between:
 - Session-backed file transfer is no longer placeholder-only. The active implementation now lives in:
   - `internal/core/files/{session_resolution,download,local_input,upload*}.go`

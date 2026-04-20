@@ -71,6 +71,7 @@ Returns human help text by default and the shared JSON help envelope in `--json`
 - `pumble <command path> --help --json` and `pumble <command path> -h --json` must return the same shared help envelope as the explicit `help` command path.
 - JSON help must report stable `usage` for the same help topic regardless of whether `--json` is supplied before or after the command path.
 - The `help` command is a supported command path and should appear in CLI help output.
+- Built-in help text may still display inherited persistent globals that are not actually supported for the resolved command. Validation still applies when those flags are supplied.
 
 ## Command contracts
 

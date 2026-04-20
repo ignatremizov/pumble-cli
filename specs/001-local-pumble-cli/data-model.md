@@ -127,13 +127,13 @@ Explicit reference to one actionable message.
 
 | Field | Type | Notes |
 |---|---|---|
-| `messageID` | string | Required. |
+| `messageId` | string | Required. |
 | `conversationKind` | enum(`channel`,`thread_reply`,`dm`,`dm_group`) | DM references exist only when returned by upstream, but inspection/search is channel-scoped in v1. |
-| `channelID` | string | Required for channel and thread follow-up actions. |
+| `channelId` | string | Required for channel and thread follow-up actions. |
 | `channelName` | string | Optional but preferred for diagnostics. |
-| `threadRootMessageID` | string | Set for replies when known. |
-| `authorUserID` | string | Visibility-scoped author context. |
-| `sentAt` | RFC3339 timestamp or epoch ms | Preserved when upstream exposes timing. |
+| `threadRootMessageId` | string | Set for replies when known. |
+| `authorUserId` | string | Visibility-scoped author context. |
+| `sentAt` | RFC3339 timestamp string | Preserved when upstream exposes timing. |
 
 ### 9. Reaction Summary
 
@@ -151,7 +151,7 @@ Visible file metadata associated with an inspectable message or reply.
 
 | Field | Type | Notes |
 |---|---|---|
-| `fileID` | string | Optional upstream identifier. |
+| `fileId` | string | Optional upstream identifier. |
 | `name` | string | Displayed file name. |
 | `mimeType` | string | Visible MIME type when exposed. |
 | `path` | string | Download locator when exposed; may still require session auth. |

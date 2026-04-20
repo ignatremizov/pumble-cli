@@ -11,7 +11,7 @@ This document records implementation-facing notes established by the dependency-
 - `internal/core/output/` owns the shared JSON envelope and human-rendering interfaces.
 - `internal/core/errors/` owns the stable machine-readable error code and stage taxonomy.
 - `internal/adapters/configstore/` owns local JSON persistence and permission enforcement.
-- `internal/adapters/addonapi/` owns addon `ApiKey` request scaffolding only at this stage.
+- `internal/adapters/addonapi/` owns the implemented addon `ApiKey` request/response adapters for discovery, messaging, thread inspection, reactions, and message mutation flows.
 - `internal/platform/paths/` owns XDG config resolution and Linux-first session path discovery.
 
 ## Credential and session boundaries
