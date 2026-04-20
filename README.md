@@ -5,7 +5,7 @@
 The codebase is intentionally split between:
 
 - `internal/core/` for pure use-case and domain logic
-- `internal/adapters/` for upstream HTTP, local config, and future session-store I/O
+- `internal/adapters/` for upstream HTTP, local config, and session-store/file-transfer I/O
 - `internal/platform/paths/` for Linux-first path discovery
 - `internal/cli/` for Cobra command wiring and shared execution behavior
 

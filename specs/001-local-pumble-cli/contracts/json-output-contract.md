@@ -511,11 +511,13 @@ For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only
       "text": "hello",
       "authorDisplay": "Ann Morrison",
       "reactions": [],
-      "files": []
+      "filesExposed": true
     }
   ]
 }
 ```
+
+When upstream message payloads explicitly expose file metadata arrays but those arrays contain no visible file references, inspected message objects set `filesExposed: true` and omit `files`.
 
 ### Thread payload
 

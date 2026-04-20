@@ -1,6 +1,6 @@
 # Quickstart: Local Pumble API CLI
 
-This quickstart describes the intended verification flow for the planned Go implementation.
+This quickstart describes the implemented verification flow for the current Go CLI.
 
 ## Prerequisites
 

@@ -46,7 +46,7 @@ This document records implementation-facing notes established by the dependency-
 - JSON help for implemented commands is not placeholder data; it returns a concrete help payload with topic, usage, and visible subcommands while preserving the shared envelope.
 - The help payload must use stable command grammar in `usage`; moving `--json` between the root command and the help target must not change the reported usage string.
 - The reserved command tree now registers the documented concrete leaf command identifiers so placeholder JSON responses can report stable command IDs like `config validate` or `message send-dm`.
-- The config and alias command slice now emits live JSON/human output for `config init|show|validate` and `alias add|update|list|remove`; the remaining reserved leaves still use placeholder output.
+- The implemented command surface now emits live JSON/human output for config, alias, discovery, messaging, thread, reaction, and file-transfer workflows; placeholder output is only for the root command and namespace probes.
 - Central CLI failures that happen before command execution, including Cobra flag parsing errors, also emit the shared failure envelope in JSON mode.
 - Those central CLI/parser failures are classified as local config/CLI failures for scripts, not as remote upstream failures.
 - When a concrete command path can be inferred before the parser fails, JSON failure envelopes preserve the same stable command identifier used by success envelopes instead of collapsing to the root.
@@ -84,7 +84,7 @@ This document records implementation-facing notes established by the dependency-
 
 ## Early live-fixture curation
 
-- `test/fixtures/addonapi/` is reserved for addon-API endpoint payloads.
+- `test/fixtures/addonapi/` is the in-tree home for addon-API endpoint payloads, whether they are redacted live captures or synthetic contract fixtures.
 - `test/fixtures/sessionapi/` is reserved for staged session-backed transfer payloads.
 - Both directories now contain redacted live captures and remain the authoritative in-tree source for the validated payload shapes they document.
 - Use the existing Python scripts only as capture aids and payload-shape references.
