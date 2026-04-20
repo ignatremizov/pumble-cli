@@ -301,8 +301,8 @@ func TestRootHelpFlagPreservesInvalidTopicOperand(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
 		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
 	}
-	if envelope.Command != "help foo" {
-		t.Fatalf("command = %q, want %q", envelope.Command, "help foo")
+	if envelope.Command != "help" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help")
 	}
 	if envelope.Error.Code != "cli_invalid" {
 		t.Fatalf("error.code = %q, want cli_invalid", envelope.Error.Code)
@@ -764,18 +764,18 @@ func TestConfigValidatePreviewFalseKeepsValidateMode(t *testing.T) {
 	}
 }
 
-func TestConfigInitJSONRequiresSavedAPIKeyInsteadOfPrompting(t *testing.T) {
+func TestConfigInitJSONReadsSavedAPIKeyFromStdin(t *testing.T) {
 	t.Parallel()
 
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
-	exitCode := Execute(context.Background(), []string{"config", "init", "--json"}, IOStreams{
+	exitCode := Execute(context.Background(), []string{"--config-dir", t.TempDir(), "config", "init", "--json"}, IOStreams{
 		In:     strings.NewReader("saved-key\n"),
 		Out:    &stdout,
 		ErrOut: &stderr,
 	})
-	if exitCode != 2 {
-		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d, want 0", exitCode)
 	}
 	if stderr.Len() != 0 {
 		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
@@ -783,9 +783,89 @@ func TestConfigInitJSONRequiresSavedAPIKeyInsteadOfPrompting(t *testing.T) {
 
 	var envelope struct {
 		Command string `json:"command"`
+		Data    struct {
+			SavedCredentialPresent bool `json:"savedCredentialPresent"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "config init" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "config init")
+	}
+	if !envelope.Data.SavedCredentialPresent {
+		t.Fatal("savedCredentialPresent = false, want true")
+	}
+}
+
+func TestUnsupportedInternalCompletionHelperReturnsStructuredFailure(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"__complete", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
 		Error   struct {
-			Code  string `json:"code"`
-			Stage string `json:"stage"`
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "__complete" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "__complete")
+	}
+	if envelope.Error.Code != "cli_invalid" {
+		t.Fatalf("error.code = %q, want cli_invalid", envelope.Error.Code)
+	}
+}
+
+func TestRootHelpFlagInvalidTopicUsesHelpCommandIdentifier(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--help", "foo", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help")
+	}
+}
+
+func TestConfigInitRejectsUnsupportedGlobalFlags(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"config", "init", "--preview", "--api-key", "junk", "--saved-api-key", "saved", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Code string `json:"code"`
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
@@ -794,8 +874,8 @@ func TestConfigInitJSONRequiresSavedAPIKeyInsteadOfPrompting(t *testing.T) {
 	if envelope.Command != "config init" {
 		t.Fatalf("command = %q, want %q", envelope.Command, "config init")
 	}
-	if envelope.Error.Code != "config_invalid" || envelope.Error.Stage != "config" {
-		t.Fatalf("error = %#v, want config_invalid/config", envelope.Error)
+	if envelope.Error.Code != "cli_invalid" {
+		t.Fatalf("error.code = %q, want cli_invalid", envelope.Error.Code)
 	}
 }
 

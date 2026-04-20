@@ -158,6 +158,33 @@ func TestConversationServiceLookupResolvesExactChannelName(t *testing.T) {
 	}
 }
 
+func TestConversationServiceLookupResolvesExactDisplayLabelBeforeSubstringFallback(t *testing.T) {
+	t.Parallel()
+
+	service := discovery.ConversationService{
+		Repository: stubConversationRepository{
+			conversations: []discovery.Conversation{
+				{Kind: discovery.ConversationKindChannel, ChannelID: "c_1", ChannelName: "bot", DisplayLabel: "#bot"},
+				{Kind: discovery.ConversationKindChannel, ChannelID: "c_2", ChannelName: "bot-ops", DisplayLabel: "#bot-ops"},
+			},
+		},
+	}
+
+	result, err := service.LookupConversation(context.Background(), discovery.ConversationLookupRequest{
+		Kind:  discovery.ConversationKindChannel,
+		Query: "#bot",
+	})
+	if err != nil {
+		t.Fatalf("LookupConversation() error = %v", err)
+	}
+	if result.Status != targeting.StatusResolved {
+		t.Fatalf("LookupConversation() status = %q, want %q", result.Status, targeting.StatusResolved)
+	}
+	if result.Selected == nil || result.Selected.ChannelID != "c_1" {
+		t.Fatalf("LookupConversation() selected = %#v, want channel c_1", result.Selected)
+	}
+}
+
 func TestConversationServiceLookupMatchesParticipantEmailAndDisplayName(t *testing.T) {
 	t.Parallel()
 

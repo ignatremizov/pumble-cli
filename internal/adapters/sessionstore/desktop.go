@@ -32,13 +32,14 @@ func (resolver DesktopResolver) Resolve(context.Context) (files.SessionSource, e
 	}
 
 	state, stateErr := loadElectronState(sessionPaths.DesktopLevelDBDir)
-	cookieHeader, cookieErr := loadSQLiteCookieHeader(sessionPaths.DesktopCookieDB, "files.pumble.com", "cookies")
+	cookies, cookieHeader, cookieErr := loadSQLiteCookies(sessionPaths.DesktopCookieDB, "files.pumble.com", "cookies")
 
 	source := files.SessionSource{
 		Kind:         "desktop",
 		StoreType:    "electron-leveldb",
 		AuthToken:    strings.TrimSpace(mapString(state, "token")),
 		CookieHeader: strings.TrimSpace(cookieHeader),
+		Cookies:      cookies,
 		WorkspaceID:  strings.TrimSpace(mapString(state, "id")),
 	}
 	claims := parseJWTClaims(source.AuthToken)

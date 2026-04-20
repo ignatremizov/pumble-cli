@@ -499,6 +499,12 @@ func TestBrowserResolverPreservesCookiePathPrecedence(t *testing.T) {
 	if source.CookieHeader != "AuthToken=deep-token; AuthToken=root-token" {
 		t.Fatalf("source.CookieHeader = %q, want path-preferred duplicate cookies", source.CookieHeader)
 	}
+	if got := source.CookieHeaderForURL("https://files.pumble.com/upload/files"); got != "AuthToken=root-token" {
+		t.Fatalf("CookieHeaderForURL(upload) = %q, want root-path cookie only", got)
+	}
+	if got := source.CookieHeaderForURL("https://files.pumble.com/workspace/files/doc.pdf"); got != "AuthToken=deep-token; AuthToken=root-token" {
+		t.Fatalf("CookieHeaderForURL(workspace file) = %q, want deep+root cookies", got)
+	}
 }
 
 func TestBrowserResolverDoesNotUseBareParentHostCookiesForFilesSubdomain(t *testing.T) {

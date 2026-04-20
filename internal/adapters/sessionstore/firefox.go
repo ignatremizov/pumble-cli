@@ -14,7 +14,7 @@ func resolveFirefoxProfile(profile string) (files.SessionSource, error) {
 	cookiePath := filepath.Join(profile, "cookies.sqlite")
 
 	state, stateErr := loadFirefoxState(statePath)
-	cookieHeader, cookieErr := loadSQLiteCookieHeader(cookiePath, "files.pumble.com", "moz_cookies")
+	cookies, cookieHeader, cookieErr := loadSQLiteCookies(cookiePath, "files.pumble.com", "moz_cookies")
 
 	authToken := strings.TrimSpace(mapString(state, "token"))
 	claims := parseJWTClaims(authToken)
@@ -23,6 +23,7 @@ func resolveFirefoxProfile(profile string) (files.SessionSource, error) {
 		StoreType:       "firefox-local-storage",
 		AuthToken:       authToken,
 		CookieHeader:    strings.TrimSpace(cookieHeader),
+		Cookies:         cookies,
 		WorkspaceID:     firstNonEmpty(mapString(state, "id"), mapString(claims, "workspace")),
 		WorkspaceUserID: strings.TrimSpace(mapString(claims, "workspaceUser")),
 	}, "firefox browser profile did not contain auth token or cookies", stateErr, cookieErr)

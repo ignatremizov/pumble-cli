@@ -153,7 +153,7 @@ func (service DownloadService) Download(ctx context.Context, request DownloadReq
 		return DownloadResult{}, nil, err
 	}
 
-	if err := service.Downloader.Download(ctx, fileRef.Path, sessionSource.CookieHeader, outputPath); err != nil {
+	if err := service.Downloader.Download(ctx, fileRef.Path, sessionSource.CookieHeaderForURL(fileRef.Path), outputPath); err != nil {
 		return DownloadResult{}, &output.SessionSource{Kind: sessionSource.Kind, StoreType: sessionSource.StoreType}, err
 	}
 	result := DownloadResult{

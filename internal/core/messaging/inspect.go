@@ -110,10 +110,11 @@ func RenderInspectedMessage(w io.Writer, message InspectedMessage) error {
 		if _, err := fmt.Fprintln(w, "  files:"); err != nil {
 			return err
 		}
-		for _, file := range message.Files {
+		for index, file := range message.Files {
 			if _, err := fmt.Fprintf(
 				w,
-				"  - %s [fileId=%s mimeType=%s locator=%s path=%s thumbnails=%s createdAt=%s updatedAt=%s]\n",
+				"  %d. %s [fileId=%s mimeType=%s locator=%s path=%s thumbnails=%s createdAt=%s updatedAt=%s]\n",
+				index+1,
 				renderOptionalString(file.Name, "<unnamed>"),
 				renderOptionalString(file.FileID, "<none>"),
 				renderOptionalString(file.MIMEType, "<none>"),

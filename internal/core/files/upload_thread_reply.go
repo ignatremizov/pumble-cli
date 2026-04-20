@@ -48,6 +48,13 @@ func (service ThreadReplyUploadService) Upload(ctx context.Context, request Thre
 	if err != nil {
 		return UploadResult{}, nil, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
 	}
+	if strings.TrimSpace(targetWorkspaceID) == "" {
+		return UploadResult{}, nil, withUploadStage(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "thread-reply upload requires a channel workspace visible to the current addon credentials"),
+			UploadStageResolveTarget,
+			"failed to resolve upload target",
+		)
+	}
 	source, sessionSource, err := resolveUploadSourceForWorkspace(ctx, service.SessionResolver, targetWorkspaceID)
 	if err != nil {
 		return UploadResult{}, nil, err

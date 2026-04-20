@@ -54,7 +54,15 @@ func (service ChannelMessageUploadService) Upload(ctx context.Context, request C
 	if err != nil {
 		return UploadResult{}, nil, withUploadStage(err, UploadStageResolveTarget, "failed to resolve upload target")
 	}
-	source, sessionSource, err := resolveUploadSourceForWorkspace(ctx, service.SessionResolver, strings.TrimSpace(channel.WorkspaceID))
+	workspaceID := strings.TrimSpace(channel.WorkspaceID)
+	if workspaceID == "" {
+		return UploadResult{}, nil, withUploadStage(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel upload requires a channel workspace visible to the current addon credentials"),
+			UploadStageResolveTarget,
+			"failed to resolve upload target",
+		)
+	}
+	source, sessionSource, err := resolveUploadSourceForWorkspace(ctx, service.SessionResolver, workspaceID)
 	if err != nil {
 		return UploadResult{}, nil, err
 	}

@@ -85,6 +85,7 @@ func (repository *stubChannelUploadRepository) ListConversations(context.Context
 		Kind:        discovery.ConversationKindChannel,
 		ChannelID:   "c_123",
 		ChannelName: "bot",
+		WorkspaceID: "ws_123",
 	}}, nil
 }
 
@@ -107,7 +108,7 @@ func (repository *stubChannelUploadRepository) getChannel(channelID, channelName
 		}
 		return discovery.Conversation{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid")
 	}
-	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
+	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot", WorkspaceID: "ws_123"}, nil
 }
 
 func (repository *stubChannelUploadRepository) GetUploadToken(context.Context, files.SessionSource, files.LocalInput) (string, error) {
@@ -139,7 +140,7 @@ func (repository stubThreadUploadRepository) GetChannel(context.Context, string,
 	if repository.channel.ChannelID != "" || repository.channel.ChannelName != "" || repository.channel.WorkspaceID != "" || repository.channel.Kind != "" {
 		return repository.channel, nil
 	}
-	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
+	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot", WorkspaceID: "ws_123"}, nil
 }
 
 func (repository stubThreadUploadRepository) FetchMessage(context.Context, string, string, string) (files.SourceMessageSnapshot, error) {
@@ -1064,11 +1065,11 @@ type channelUploadRepositoryError struct {
 }
 
 func (channelUploadRepositoryError) ListConversations(context.Context) ([]discovery.Conversation, error) {
-	return []discovery.Conversation{{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}}, nil
+	return []discovery.Conversation{{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot", WorkspaceID: "ws_123"}}, nil
 }
 
 func (channelUploadRepositoryError) GetChannel(context.Context, string, string) (discovery.Conversation, error) {
-	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot"}, nil
+	return discovery.Conversation{Kind: discovery.ConversationKindChannel, ChannelID: "c_123", ChannelName: "bot", WorkspaceID: "ws_123"}, nil
 }
 
 func (repository channelUploadRepositoryError) GetUploadToken(context.Context, files.SessionSource, files.LocalInput) (string, error) {

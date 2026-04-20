@@ -9,12 +9,22 @@ import (
 
 // SessionSource describes one resolved local session source for file transfer.
 type SessionSource struct {
-	Kind            string `json:"kind"`
-	StoreType       string `json:"storeType"`
-	AuthToken       string `json:"-"`
-	CookieHeader    string `json:"-"`
-	WorkspaceID     string `json:"-"`
-	WorkspaceUserID string `json:"-"`
+	Kind            string          `json:"kind"`
+	StoreType       string          `json:"storeType"`
+	AuthToken       string          `json:"-"`
+	CookieHeader    string          `json:"-"`
+	Cookies         []SessionCookie `json:"-"`
+	WorkspaceID     string          `json:"-"`
+	WorkspaceUserID string          `json:"-"`
+}
+
+// SessionCookie preserves one browser/desktop cookie with enough metadata to
+// rebuild a request-path-aware Cookie header when needed.
+type SessionCookie struct {
+	Name   string
+	Value  string
+	Domain string
+	Path   string
 }
 
 // SessionStore resolves one concrete local session source.
@@ -36,7 +46,7 @@ type SessionResolutionService struct {
 // ResolveDownloadSource resolves one source with a usable cookie header.
 func (service SessionResolutionService) ResolveDownloadSource(ctx context.Context) (SessionSource, error) {
 	return service.resolve(ctx, func(source SessionSource) bool {
-		return strings.TrimSpace(source.CookieHeader) != ""
+		return strings.TrimSpace(source.CookieHeader) != "" || len(source.Cookies) > 0
 	}, downloadSessionSourceScore, "compatible local session for file download is required")
 }
 
@@ -144,8 +154,68 @@ func uploadSessionSourceScore(source SessionSource, workspaceID string) int {
 
 func downloadSessionSourceScore(source SessionSource) int {
 	score := uploadSessionSourceScore(source, "")
-	if strings.TrimSpace(source.CookieHeader) != "" {
+	if strings.TrimSpace(source.CookieHeader) != "" || len(source.Cookies) > 0 {
 		score += 3
 	}
 	return score
+}
+
+// CookieHeaderForURL rebuilds the Cookie header for one request URL, preserving
+// cookie path precedence when sessionstore captured path-scoped rows.
+func (source SessionSource) CookieHeaderForURL(rawURL string) string {
+	if len(source.Cookies) == 0 {
+		return strings.TrimSpace(source.CookieHeader)
+	}
+	requestPath := "/"
+	if trimmed := strings.TrimSpace(rawURL); trimmed != "" {
+		if index := strings.Index(trimmed, "://"); index >= 0 {
+			if slash := strings.Index(trimmed[index+3:], "/"); slash >= 0 {
+				requestPath = trimmed[index+3+slash:]
+			}
+		} else if strings.HasPrefix(trimmed, "/") {
+			requestPath = trimmed
+		}
+	}
+	requestPath = strings.TrimSpace(requestPath)
+	if requestPath == "" || !strings.HasPrefix(requestPath, "/") {
+		requestPath = "/"
+	}
+
+	pairs := make([]string, 0, len(source.Cookies))
+	for _, cookie := range source.Cookies {
+		if !cookieMatchesPath(cookie.Path, requestPath) {
+			continue
+		}
+		if strings.TrimSpace(cookie.Name) == "" || strings.TrimSpace(cookie.Value) == "" {
+			continue
+		}
+		pairs = append(pairs, strings.TrimSpace(cookie.Name)+"="+strings.TrimSpace(cookie.Value))
+	}
+	if len(pairs) == 0 {
+		return strings.TrimSpace(source.CookieHeader)
+	}
+	return strings.Join(pairs, "; ")
+}
+
+func cookieMatchesPath(cookiePath, requestPath string) bool {
+	cookiePath = strings.TrimSpace(cookiePath)
+	if cookiePath == "" || cookiePath == "/" {
+		return true
+	}
+	if !strings.HasPrefix(cookiePath, "/") {
+		cookiePath = "/" + cookiePath
+	}
+	if requestPath == cookiePath {
+		return true
+	}
+	if !strings.HasPrefix(requestPath, cookiePath) {
+		return false
+	}
+	if strings.HasSuffix(cookiePath, "/") {
+		return true
+	}
+	if len(requestPath) == len(cookiePath) {
+		return true
+	}
+	return requestPath[len(cookiePath)] == '/'
 }

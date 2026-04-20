@@ -26,14 +26,19 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 	jsonIntent := hasJSONIntent(root, args)
 	options.APIKeyProvided = hasAPIKeyIntent(root, args)
 	commandID := requestedCommandID(root, args)
+	if internalHelper := unsupportedInternalHelperCommand(args); internalHelper != "" {
+		err := coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "command is not supported"),
+			map[string]any{"command": internalHelper},
+		)
+		writeError(streams, internalHelper, output.ModeInspect, err, jsonIntent || options.JSON)
+		return coreerrors.ExitCode(err)
+	}
 	if _, ok := inferHelpFlagCommandID(root, args); ok {
 		if targetArgs := helpFlagTargetArgs(root, args); len(targetArgs) > 0 {
 			_, targetCommandID, exact := inferExactCommand(root, targetArgs)
 			if !exact {
 				failureCommandID := helpCommandID(targetCommandID)
-				if targetCommandID == root.Name() {
-					failureCommandID = helpCommandID(strings.Join(targetArgs, " "))
-				}
 				err := coreerrors.WithDetails(
 					coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "help topic is invalid", nil),
 					map[string]any{
@@ -184,7 +189,7 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 	})
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		if !options.Help {
-			return nil
+			return validateGlobalFlagSupport(commandIDForCommand(root, cmd), options)
 		}
 		if cmd != nil && (cmd.Name() == "help" || cmd.Name() == "__help" || cmd.CalledAs() == "help" || cmd.CommandPath() == "pumble help") {
 			return nil
@@ -228,11 +233,6 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 		return handledCommandError{}
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.SetHelpCommand(&cobra.Command{
-		Use:    "__help",
-		Short:  "Internal help placeholder",
-		Hidden: true,
-	})
 	root.PersistentFlags().BoolVar(&options.JSON, "json", false, "Return structured JSON output")
 	root.PersistentFlags().BoolVar(&options.Preview, "preview", false, "Resolve and validate but stop before remote mutation")
 	root.PersistentFlags().BoolVarP(&options.Help, "help", "h", false, "Help for any command")
@@ -252,6 +252,40 @@ func NewRootCommand(ctx context.Context, streams IOStreams) (*cobra.Command, *Gl
 	)
 
 	return root, options
+}
+
+func unsupportedInternalHelperCommand(args []string) string {
+	positionals := make([]string, 0, len(args))
+	afterDoubleDash := false
+	for _, arg := range args {
+		arg = strings.TrimSpace(arg)
+		if afterDoubleDash {
+			break
+		}
+		if arg == "--" {
+			afterDoubleDash = true
+			continue
+		}
+		if strings.HasPrefix(arg, "-") {
+			continue
+		}
+		positionals = append(positionals, arg)
+	}
+	if len(positionals) == 0 {
+		return ""
+	}
+	switch positionals[0] {
+	case "__complete", "__completeNoDesc", "__help":
+		return positionals[0]
+	case "help":
+		if len(positionals) > 1 {
+			switch positionals[1] {
+			case "__complete", "__completeNoDesc", "__help":
+				return positionals[1]
+			}
+		}
+	}
+	return ""
 }
 
 func newNamespaceCommand(use, short string, commandContext *CommandContext, children ...*cobra.Command) *cobra.Command {
@@ -298,6 +332,44 @@ func newHelpCommand(root *cobra.Command, commandContext *CommandContext) *cobra.
 			}
 			return targetCommand.Help()
 		},
+	}
+}
+
+func validateGlobalFlagSupport(commandID string, options *GlobalOptions) error {
+	if options == nil {
+		return nil
+	}
+	commandID = strings.TrimSpace(commandID)
+	if options.Preview && !previewSupportedCommand(commandID) {
+		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "--preview is not supported for this command")
+	}
+	if options.APIKeyProvided && !apiKeySupportedCommand(commandID) {
+		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "--api-key is not supported for this command")
+	}
+	return nil
+}
+
+func previewSupportedCommand(commandID string) bool {
+	switch commandID {
+	case "message send-dm", "message send-dm-group", "message send-channel", "message reply", "message edit", "message delete", "reaction add", "reaction remove":
+		return true
+	default:
+		return false
+	}
+}
+
+func apiKeySupportedCommand(commandID string) bool {
+	switch commandID {
+	case "config show", "config validate",
+		"user list", "user lookup",
+		"conversation list", "conversation lookup",
+		"message send-dm", "message send-dm-group", "message send-channel",
+		"message history", "message search", "message reply", "message edit", "message delete",
+		"thread get", "reaction add", "reaction remove",
+		"file download", "file upload":
+		return true
+	default:
+		return false
 	}
 }
 
@@ -430,11 +502,17 @@ func writePlaceholderEnvelope(w interface{ Write([]byte) (int, error) }, command
 
 func visibleCommandNames(subcommands []*cobra.Command) []string {
 	names := make([]string, 0, len(subcommands))
+	seen := make(map[string]struct{}, len(subcommands))
 	for _, command := range subcommands {
 		if command.Hidden {
 			continue
 		}
-		names = append(names, command.Name())
+		name := command.Name()
+		if _, ok := seen[name]; ok {
+			continue
+		}
+		seen[name] = struct{}{}
+		names = append(names, name)
 	}
 	return names
 }

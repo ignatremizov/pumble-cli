@@ -157,7 +157,7 @@ func resolveChromiumProfile(cookieDB string) (files.SessionSource, error) {
 	}
 	stateDir := filepath.Join(filepath.Dir(cookieDB), "Local Storage", "leveldb")
 	state, stateErr := loadChromiumState(stateDir)
-	cookieHeader, cookieErr := loadSQLiteCookieHeader(cookieDB, "files.pumble.com", "cookies")
+	cookies, cookieHeader, cookieErr := loadSQLiteCookies(cookieDB, "files.pumble.com", "cookies")
 
 	authToken := strings.TrimSpace(mapString(state, "token"))
 	claims := parseJWTClaims(authToken)
@@ -166,6 +166,7 @@ func resolveChromiumProfile(cookieDB string) (files.SessionSource, error) {
 		StoreType:       "chromium-leveldb",
 		AuthToken:       authToken,
 		CookieHeader:    strings.TrimSpace(cookieHeader),
+		Cookies:         cookies,
 		WorkspaceID:     firstNonEmpty(mapString(state, "id"), mapString(claims, "workspace")),
 		WorkspaceUserID: strings.TrimSpace(mapString(claims, "workspaceUser")),
 	}, "chromium browser profile did not contain auth token or cookies", stateErr, cookieErr)
@@ -262,16 +263,16 @@ func copyToTemp(path string) (string, func(), error) {
 	return tmpPath, func() { _ = os.RemoveAll(tmpDir) }, nil
 }
 
-func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
+func loadSQLiteCookies(dbPath, host string, table string) ([]files.SessionCookie, string, error) {
 	tmpDB, cleanup, err := copyToTemp(dbPath)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	defer cleanup()
 
 	db, err := sql.Open("sqlite", tmpDB)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	defer func() { _ = db.Close() }()
 
@@ -279,13 +280,13 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 	expiryExpr := "0"
 	hasExpiryColumn, err := sqliteTableHasColumn(db, table, "expires_utc")
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	if table == "moz_cookies" {
 		expiryColumn = "expiry"
 		hasExpiryColumn, err = sqliteTableHasColumn(db, table, "expiry")
 		if err != nil {
-			return "", err
+			return nil, "", err
 		}
 	}
 	if hasExpiryColumn {
@@ -294,7 +295,7 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 	valueExpr := "value, ''"
 	hasEncryptedValueColumn, err := sqliteTableHasColumn(db, table, "encrypted_value")
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	if hasEncryptedValueColumn {
 		valueExpr = "value, encrypted_value"
@@ -302,7 +303,7 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 	pathExpr := "''"
 	hasPathColumn, err := sqliteTableHasColumn(db, table, "path")
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	if hasPathColumn {
 		pathExpr = "path"
@@ -347,18 +348,19 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 	}
 	rows, err := db.Query(query, args...)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	defer func() { _ = rows.Close() }()
 
 	pairs := make([]string, 0)
+	cookies := make([]files.SessionCookie, 0)
 	seenNames := make(map[string]struct{})
 	encryptedNames := make([]string, 0)
 	for rows.Next() {
 		var name, value, encryptedValue, hostKey, path string
 		var expiresUTC sql.NullInt64
 		if err := rows.Scan(&name, &value, &encryptedValue, &hostKey, &expiresUTC, &path); err != nil {
-			return "", err
+			return nil, "", err
 		}
 		name = strings.TrimSpace(name)
 		if name == "" {
@@ -380,18 +382,24 @@ func loadSQLiteCookieHeader(dbPath, host string, table string) (string, error) {
 			continue
 		}
 		seenNames[dedupeKey] = struct{}{}
+		cookies = append(cookies, files.SessionCookie{
+			Name:   name,
+			Value:  value,
+			Domain: strings.TrimSpace(hostKey),
+			Path:   strings.TrimSpace(path),
+		})
 		pairs = append(pairs, name+"="+value)
 	}
 	if err := rows.Err(); err != nil {
-		return "", err
+		return nil, "", err
 	}
 	if len(pairs) == 0 {
 		if len(encryptedNames) > 0 {
-			return "", fmt.Errorf("matching browser cookies are encrypted and unsupported: %s", strings.Join(encryptedNames, ", "))
+			return nil, "", fmt.Errorf("matching browser cookies are encrypted and unsupported: %s", strings.Join(encryptedNames, ", "))
 		}
-		return "", errors.New("no matching cookies found")
+		return nil, "", errors.New("no matching cookies found")
 	}
-	return strings.Join(pairs, "; "), nil
+	return cookies, strings.Join(pairs, "; "), nil
 }
 
 func sqliteCookieHosts(host string) []string {

@@ -627,6 +627,7 @@ func TestHistoryResultRenderHumanShowsCompleteVisibleFileMetadata(t *testing.T) 
 	}
 	rendered := output.String()
 	for _, want := range []string{
+		"1. design.pdf",
 		"design.pdf",
 		"fileId=f_123",
 		"mimeType=application/pdf",

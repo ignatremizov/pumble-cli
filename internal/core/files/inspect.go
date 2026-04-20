@@ -56,7 +56,7 @@ func shapeReference(entry map[string]any) (Reference, bool) {
 		UpdatedAt:    parseFlexibleTimePtr(mapString(entry, "updatedAt")),
 		LocatorState: "missing",
 	}
-	if reference.Path != "" || strings.TrimSpace(reference.FileID) != "" {
+	if reference.Path != "" {
 		reference.LocatorState = "present"
 	}
 

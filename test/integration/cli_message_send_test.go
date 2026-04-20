@@ -199,6 +199,120 @@ func TestCLIMessageSendDMGroupRejectsDerivedSelfRecipientBeforeRemoteMutation(t 
 	}
 }
 
+func TestCLIMessageSendDMGroupPreviewRejectsDerivedSelfRecipientBeforeRemoteMutation(t *testing.T) {
+	t.Parallel()
+
+	dmGroupCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/listUsers":
+			_, _ = w.Write([]byte(`[
+				{"id":"u_self","email":"self@example.com","name":"Self User"},
+				{"id":"u_2","email":"ben@example.com","name":"Ben Carter"},
+				{"id":"u_3","email":"cam@example.com","name":"Cam Lee"}
+			]`))
+		case "/listChannels":
+			_, _ = w.Write([]byte(`[
+				{"channel":{"id":"dm_1","name":"","channelType":"DIRECT","isArchived":false},"users":["u_self","u_2"]},
+				{"channel":{"id":"group_1","name":"","channelType":"GROUP_DIRECT","isArchived":false},"users":["u_self","u_3"]}
+			]`))
+		case "/dmGroup":
+			dmGroupCalls++
+			_, _ = w.Write([]byte(`{}`))
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	configDir := t.TempDir()
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  server.URL,
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+
+	var stdout bytes.Buffer
+	exitCode := cli.Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"message", "send-dm-group",
+		"--user-id", "u_self",
+		"--user-id", "u_2",
+		"--text", "hello",
+		"--preview",
+		"--json",
+	}, cli.IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode != 4 {
+		t.Fatalf("Execute() exitCode = %d, want 4", exitCode)
+	}
+	if dmGroupCalls != 0 {
+		t.Fatalf("dmGroup calls = %d, want 0 after preview self-recipient rejection", dmGroupCalls)
+	}
+}
+
+func TestCLIMessageSendDMAliasWrongKindFailsBeforeCredentialLookup(t *testing.T) {
+	t.Parallel()
+
+	configDir := t.TempDir()
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveAliases(context.Background(), alias.Catalog{
+		Entries: []alias.Entry{
+			{
+				Alias:                "ops",
+				Kind:                 alias.KindChannel,
+				CanonicalChannelID:   "c_123",
+				CanonicalChannelName: "ops",
+				DisplayName:          "#ops",
+			},
+		},
+	}); err != nil {
+		t.Fatalf("SaveAliases() error = %v", err)
+	}
+
+	var stdout bytes.Buffer
+	exitCode := cli.Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"message", "send-dm",
+		"--target", "ops",
+		"--text", "hello",
+		"--preview",
+		"--json",
+	}, cli.IOStreams{
+		Out:    &stdout,
+		ErrOut: &bytes.Buffer{},
+	})
+	if exitCode == 0 {
+		t.Fatalf("Execute() exitCode = %d, want local failure", exitCode)
+	}
+
+	var envelope struct {
+		CredentialSource *string `json:"credentialSource"`
+		Error            struct {
+			Code  string `json:"code"`
+			Stage string `json:"stage"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.CredentialSource != nil {
+		t.Fatalf("credentialSource = %#v, want nil because alias validation should fail before credential lookup", envelope.CredentialSource)
+	}
+	if envelope.Error.Stage != "resolution" {
+		t.Fatalf("error.stage = %q, want resolution", envelope.Error.Stage)
+	}
+	switch envelope.Error.Code {
+	case "cli_invalid", "target_ambiguous":
+	default:
+		t.Fatalf("error.code = %q, want local target validation failure", envelope.Error.Code)
+	}
+}
+
 func TestCLIMessageSendChannelAliasDoesNotFallbackToFuzzyVisibleLookup(t *testing.T) {
 	t.Parallel()
 

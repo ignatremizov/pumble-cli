@@ -45,14 +45,26 @@ func newMessageSendDMCommand(commandContext *CommandContext) *cobra.Command {
 			if err := validateSendDMCommandInput(email, userID, target, text); err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
 			}
+			var aliasResolver *alias.CommandService
+			var err error
+			if strings.TrimSpace(target) != "" {
+				aliasResolver, err = newAliasCommandService(commandContext)
+				if err != nil {
+					return commandFailure(err, sendMode(commandContext), nil)
+				}
+				if err := validateLocalDirectMessageTarget(commandContext.Context, aliasResolver, target); err != nil {
+					return commandFailure(err, sendMode(commandContext), nil)
+				}
+			}
 			client, credentials, err := newAddonClient(commandContext)
 			if err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
 			}
-
-			aliasResolver, err := newAliasCommandService(commandContext)
-			if err != nil {
-				return commandFailure(err, sendMode(commandContext), output.CredentialSourceValue(string(credentials.Source.Kind)))
+			if aliasResolver == nil && strings.TrimSpace(target) != "" {
+				aliasResolver, err = newAliasCommandService(commandContext)
+				if err != nil {
+					return commandFailure(err, sendMode(commandContext), output.CredentialSourceValue(string(credentials.Source.Kind)))
+				}
 			}
 
 			service := messaging.DirectMessageService{
@@ -95,7 +107,7 @@ func newMessageSendDMGroupCommand(commandContext *CommandContext) *cobra.Command
 		Example: "pumble message send-dm-group --email ann@example.com --email ben@example.com " +
 			"--text 'team sync in 10'",
 		RunE: func(_ *cobra.Command, _ []string) error {
-			previewResult, err := (messaging.DirectMessageGroupService{}).Send(commandContext.Context, messaging.DirectMessageGroupRequest{
+			_, err := (messaging.DirectMessageGroupService{}).Send(commandContext.Context, messaging.DirectMessageGroupRequest{
 				Emails:  emails,
 				UserIDs: userIDs,
 				Text:    text,
@@ -103,9 +115,6 @@ func newMessageSendDMGroupCommand(commandContext *CommandContext) *cobra.Command
 			})
 			if err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
-			}
-			if commandContext.Options.Preview {
-				return renderCommandResult(commandContext, "message send-dm-group", sendMode(commandContext), "", previewResult)
 			}
 
 			client, credentials, err := newAddonClient(commandContext)
@@ -155,14 +164,26 @@ func newMessageSendChannelCommand(commandContext *CommandContext) *cobra.Command
 			if err := validateSendChannelCommandInput(channelID, channelName, target, text); err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
 			}
+			var aliasResolver *alias.CommandService
+			var err error
+			if strings.TrimSpace(target) != "" {
+				aliasResolver, err = newAliasCommandService(commandContext)
+				if err != nil {
+					return commandFailure(err, sendMode(commandContext), nil)
+				}
+				if err := validateLocalChannelTarget(commandContext.Context, aliasResolver, target); err != nil {
+					return commandFailure(err, sendMode(commandContext), nil)
+				}
+			}
 			client, credentials, err := newAddonClient(commandContext)
 			if err != nil {
 				return commandFailure(err, sendMode(commandContext), nil)
 			}
-
-			aliasResolver, err := newAliasCommandService(commandContext)
-			if err != nil {
-				return commandFailure(err, sendMode(commandContext), output.CredentialSourceValue(string(credentials.Source.Kind)))
+			if aliasResolver == nil && strings.TrimSpace(target) != "" {
+				aliasResolver, err = newAliasCommandService(commandContext)
+				if err != nil {
+					return commandFailure(err, sendMode(commandContext), output.CredentialSourceValue(string(credentials.Source.Kind)))
+				}
 			}
 
 			service := messaging.SendChannelService{
@@ -526,29 +547,28 @@ func deriveDirectMessageGroupActor(ctx context.Context, client *addonapi.Client,
 	}
 	users, err := client.ListUsers(ctx)
 	if err != nil {
-		return targeting.ParticipantRef{}, err
+		users = nil
 	}
 
 	usersByID := make(map[string]discovery.User, len(users))
 	for _, user := range users {
 		usersByID[strings.TrimSpace(user.ID)] = user
 	}
+	participantsByID := participantMetadataByID(conversations)
 
 	recipientEmails := normalizeRecipientEmails(emails)
 	recipientUserIDs := normalizeRecipientIDs(userIDs)
+	currentUserIDs := currentUserCandidateIDs(conversations)
+	if len(currentUserIDs) == 1 {
+		actor := participantRefForUserID(currentUserIDs[0], usersByID, participantsByID)
+		if requestedRecipientsContainParticipant(actor, recipientEmails, recipientUserIDs) {
+			return actor, nil
+		}
+	}
+
 	candidateIDs := actorCandidatesForRecipients(conversations, recipientEmails, recipientUserIDs)
 	if len(candidateIDs) == 1 {
-		if user, ok := usersByID[candidateIDs[0]]; ok {
-			return participantRefForUser(user), nil
-		}
-		return targeting.ParticipantRef{UserID: candidateIDs[0]}, nil
-	}
-	currentUserIDs := currentUserCandidateIDs(conversations)
-	if len(currentUserIDs) == 1 && requestedRecipientsContainUser(currentUserIDs[0], recipientEmails, recipientUserIDs, usersByID) {
-		if user, ok := usersByID[currentUserIDs[0]]; ok {
-			return participantRefForUser(user), nil
-		}
-		return targeting.ParticipantRef{UserID: currentUserIDs[0]}, nil
+		return participantRefForUserID(candidateIDs[0], usersByID, participantsByID), nil
 	}
 
 	return targeting.ParticipantRef{}, nil
@@ -583,7 +603,8 @@ func actorCandidatesForRecipients(
 	recipientEmails map[string]struct{},
 	recipientUserIDs map[string]struct{},
 ) []string {
-	candidates := make(map[string]struct{})
+	var intersection map[string]struct{}
+	matchedConversationCount := 0
 	for _, conversation := range conversations {
 		if conversation.Kind != discovery.ConversationKindDM || len(conversation.Participants) != 2 {
 			continue
@@ -607,10 +628,19 @@ func actorCandidatesForRecipients(
 			candidateID = strings.TrimSpace(conversation.ParticipantIDs[otherIndex])
 		}
 		if candidateID != "" {
-			candidates[candidateID] = struct{}{}
+			current := map[string]struct{}{candidateID: {}}
+			if intersection == nil {
+				intersection = current
+			} else {
+				intersection = intersectSet(intersection, current)
+			}
+			matchedConversationCount++
 		}
 	}
-	return sortedKeys(candidates)
+	if matchedConversationCount < 2 || len(intersection) == 0 {
+		return nil
+	}
+	return sortedKeys(intersection)
 }
 
 func participantMatchesRecipient(
@@ -646,26 +676,136 @@ func participantRefForUser(user discovery.User) targeting.ParticipantRef {
 	}
 }
 
-func requestedRecipientsContainUser(
-	userID string,
+func requestedRecipientsContainParticipant(
+	participant targeting.ParticipantRef,
 	recipientEmails map[string]struct{},
 	recipientUserIDs map[string]struct{},
-	usersByID map[string]discovery.User,
 ) bool {
-	userID = strings.TrimSpace(userID)
-	if userID == "" {
-		return false
+	userID := strings.TrimSpace(participant.UserID)
+	if userID != "" {
+		if _, ok := recipientUserIDs[userID]; ok {
+			return true
+		}
 	}
-	if _, ok := recipientUserIDs[userID]; ok {
-		return true
-	}
-	user := usersByID[userID]
-	email := strings.ToLower(strings.TrimSpace(user.Email))
+	email := strings.ToLower(strings.TrimSpace(participant.Email))
 	if email == "" {
 		return false
 	}
 	_, ok := recipientEmails[email]
 	return ok
+}
+
+func participantMetadataByID(conversations []discovery.Conversation) map[string]targeting.ParticipantRef {
+	participants := make(map[string]targeting.ParticipantRef)
+	for _, conversation := range conversations {
+		for _, participant := range conversation.Participants {
+			userID := strings.TrimSpace(participant.UserID)
+			if userID == "" {
+				continue
+			}
+			existing := participants[userID]
+			if strings.TrimSpace(existing.Email) == "" && strings.TrimSpace(participant.Email) != "" {
+				existing.Email = strings.TrimSpace(participant.Email)
+			}
+			if strings.TrimSpace(existing.DisplayName) == "" && strings.TrimSpace(participant.DisplayName) != "" {
+				existing.DisplayName = strings.TrimSpace(participant.DisplayName)
+			}
+			existing.UserID = userID
+			participants[userID] = existing
+		}
+	}
+	return participants
+}
+
+func participantRefForUserID(
+	userID string,
+	usersByID map[string]discovery.User,
+	participantsByID map[string]targeting.ParticipantRef,
+) targeting.ParticipantRef {
+	userID = strings.TrimSpace(userID)
+	if user, ok := usersByID[userID]; ok {
+		return participantRefForUser(user)
+	}
+	if participant, ok := participantsByID[userID]; ok {
+		return participant
+	}
+	return targeting.ParticipantRef{UserID: userID}
+}
+
+func intersectSet(left, right map[string]struct{}) map[string]struct{} {
+	if len(left) == 0 || len(right) == 0 {
+		return nil
+	}
+	intersection := make(map[string]struct{})
+	for key := range left {
+		if _, ok := right[key]; ok {
+			intersection[key] = struct{}{}
+		}
+	}
+	if len(intersection) == 0 {
+		return nil
+	}
+	return intersection
+}
+
+func validateLocalDirectMessageTarget(ctx context.Context, resolver *alias.CommandService, input string) error {
+	if resolver == nil || strings.TrimSpace(input) == "" {
+		return nil
+	}
+	resolution, err := resolver.ResolveTargetInput(ctx, input)
+	if err != nil {
+		return err
+	}
+	switch resolution.Status {
+	case targeting.StatusResolved:
+		if resolution.Selected.Kind != targeting.TargetUser {
+			return coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target must resolve to a user"),
+				map[string]any{"input": input, "resolvedKind": string(resolution.Selected.Kind)},
+			)
+		}
+	case targeting.StatusAmbiguous:
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "direct-message target matched multiple aliases"),
+			map[string]any{"input": input, "matches": resolution.Matches},
+		)
+	case targeting.StatusInvalid:
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message target is invalid"),
+			map[string]any{"input": input},
+		)
+	}
+	return nil
+}
+
+func validateLocalChannelTarget(ctx context.Context, resolver *alias.CommandService, input string) error {
+	if resolver == nil || strings.TrimSpace(input) == "" {
+		return nil
+	}
+	resolution, err := resolver.ResolveTargetInput(ctx, input)
+	if err != nil {
+		return err
+	}
+	switch resolution.Status {
+	case targeting.StatusResolved:
+		if resolution.Selected.Kind != targeting.TargetChannel {
+			return coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target must resolve to a channel"),
+				map[string]any{"input": input, "resolvedKind": string(resolution.Selected.Kind)},
+			)
+		}
+	case targeting.StatusAmbiguous:
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "channel target is ambiguous"),
+			map[string]any{"input": input, "matches": resolution.Matches},
+		)
+	case targeting.StatusInvalid:
+		return coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "channel target is invalid"),
+			map[string]any{"input": input},
+		)
+	}
+	return nil
 }
 
 func currentUserCandidateIDs(conversations []discovery.Conversation) []string {

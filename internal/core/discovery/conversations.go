@@ -297,6 +297,7 @@ func conversationMatchesExact(conversation Conversation, query string) bool {
 		conversation.ConversationID,
 		conversation.ChannelID,
 		conversation.ChannelName,
+		conversation.DisplayLabel,
 	}
 	for _, field := range fields {
 		if normalizeSearch(field) == needle {
