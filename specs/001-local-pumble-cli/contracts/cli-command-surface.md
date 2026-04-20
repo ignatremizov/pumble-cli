@@ -448,6 +448,6 @@ Uploads one local file and sends it into one supported target.
 ## Human-readable output contract
 
 - Preview output must say that no remote mutation was performed.
-- Mutation success output must identify the acted-on canonical target or message reference.
+- Mutation success output must identify the acted-on canonical target or message reference. `file upload` human output is the narrow exception: it confirms the uploaded filename, target kind, created message ID, and finalized file metadata, while JSON success payloads carry the full target/message reference.
 - Inspection output must show explicit message-reference fields and visible file/reaction summaries when available.
 - Diagnostic output may name the active credential source or session source, but never the secret/token value itself.

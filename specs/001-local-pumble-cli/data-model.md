@@ -191,12 +191,10 @@ Represents one local file chosen for upload.
 
 | Field | Type | Notes |
 |---|---|---|
-| `path` | string | Original file path. |
-| `absPath` | string | Normalized absolute path. |
+| `path` | string | Normalized absolute file path used for upload. |
 | `name` | string | Basename used for upload. |
 | `sizeBytes` | int64 | Used for validation and upload token request. |
 | `mimeType` | string | Derived locally; defaults to `application/octet-stream`. |
-| `readable` | bool | Must be true before any remote mutation. |
 
 ### 14. Message Action Request
 
@@ -271,7 +269,7 @@ Normalize request
 Inspect message output
   -> choose one visible file reference
   -> validate retrievable locator/path
-  -> resolve session source (desktop first, browser fallback)
+  -> resolve session source (desktop first, Firefox browser fallback, Chromium-family best-effort when readable cookie values exist)
   -> validate local destination
   -> download bytes
   -> persist file

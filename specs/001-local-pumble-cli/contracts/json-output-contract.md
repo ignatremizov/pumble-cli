@@ -24,7 +24,7 @@ All commands that support `--json` return the same top-level envelope.
 | `command` | string | Stable command identifier. Help responses use `help` for root help and `help <command path>` for targeted help. |
 | `mode` | string | `inspect`, `preview`, `live`, or `validate`. |
 | `credentialSource` | string or null | `env`, `saved`, or `null` if the command does not use addon auth. The field remains present even when the value is `null`. |
-| `sessionSource` | object or null | Present when session-backed file transfer is involved. |
+| `sessionSource` | object or null | Always present in the top-level envelope. Non-transfer commands return `null`; session-backed file transfer commands return the active session source when one was resolved. |
 | `data` | object or null | Success payload. |
 | `error` | object or null | Failure payload. |
 
@@ -285,11 +285,12 @@ For non-channel conversations such as `kind=dm` or `kind=dm_group`, channel-only
   "conversationKind": "channel",
   "channelId": "c_123",
   "channelName": "bot",
-  "threadRootMessageId": null,
   "authorUserId": "u_123",
   "sentAt": "2026-04-18T12:00:00Z"
 }
 ```
+
+`threadRootMessageId` is omitted for non-thread messages and present only when the reference points at, or was derived from, a visible thread reply/root relationship.
 
 ### File reference
 

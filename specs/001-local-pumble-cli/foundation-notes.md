@@ -27,7 +27,7 @@ This document records implementation-facing notes established by the dependency-
 - `config init` supports either interactive one-line API-key input or `--saved-api-key` for non-interactive setup.
 - Interactive input is only used when `--saved-api-key` is omitted entirely; an explicitly empty `--saved-api-key` fails locally.
 - Session-backed file transfer remains a distinct surface. The foundation layer only establishes Linux-first path helpers and fixture curation structure; it does not blur those flows into the addon API client.
-- Linux-first browser fallback helpers now provide ordered candidate paths for both Google Chrome and Chromium cookie stores, plus both distro Firefox and Snap Firefox profile roots.
+- Linux-first browser-session helpers now provide ordered candidate paths for both distro Firefox and Snap Firefox profiles, plus best-effort Google Chrome and Chromium cookie-store probing when readable local cookie values are available.
 
 ## Shared targeting notes
 

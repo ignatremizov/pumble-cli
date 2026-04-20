@@ -71,7 +71,7 @@ Highlights:
 - `reaction add` and `reaction remove` require one explicit channel message reference plus `--emoji` and preserve that explicit reference in preview and JSON output.
 - `message edit` resolves one visible channel to a canonical selector before sending the documented `/editMessage` request.
 - `message delete` uses the same explicit message-reference contract and does not claim anything about attached-file retention after deletion.
-- `file download` resolves one explicit visible file from inspected message metadata, uses desktop-session cookies first and browser fallback second, and reports the active `sessionSource` in JSON output.
+- `file download` resolves one explicit visible file from inspected message metadata, uses desktop-session cookies first, falls back to Firefox browser session state, and treats Chromium-family browser cookies as best-effort only when readable local cookie values are available. The active `sessionSource` is reported in JSON output.
 - `file upload` is a staged live-only workflow in v1. It validates the local file first, resolves the final target, resolves a compatible local session, uploads bytes, finalizes the file, and then sends through one of three final-send paths: channel message, thread reply, or direct message.
 - Channel-message upload is grounded against validated web-session traces; thread-reply and direct-message upload final-send shapes are isolated behind dedicated adapters and remain explicitly inferred pending broader live capture.
 - Message bodies are passed through exactly as authored in this slice; no local body rewriting, alias expansion, mention canonicalization, local mention validation, or notification guarantees occur.
@@ -83,7 +83,7 @@ The repository currently includes the dependency-critical setup and foundation l
 - Go module and Cobra entrypoint
 - shared root command flags for `--json`, `--preview`, `--config-dir`, and `--api-key`
 - XDG-aware config paths and Linux-first session path helpers
-- ordered Linux browser fallback candidates for Chrome/Chromium and distro/Snap Firefox installs
+- ordered Linux browser session candidates for distro/Snap Firefox and best-effort Chrome/Chromium profile probing
 - local profile, alias, credential, targeting, output, and error foundations
 - addon API client scaffolding plus live DM/channel-send, visible-user/conversation discovery, and channel history/search foundations
 - foundational unit tests and fixture curation structure
