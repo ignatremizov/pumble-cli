@@ -631,7 +631,7 @@ func TestBrowserResolverPrefersMoreSpecificParentDomainCookies(t *testing.T) {
 	}
 }
 
-func TestBrowserResolverDoesNotUseBareParentHostCookiesForFilesSubdomain(t *testing.T) {
+func TestBrowserResolverIncludesBareParentHostCookiesForFilesSubdomain(t *testing.T) {
 	t.Parallel()
 
 	rootDir := t.TempDir()
@@ -667,8 +667,8 @@ func TestBrowserResolverDoesNotUseBareParentHostCookiesForFilesSubdomain(t *test
 	if err != nil {
 		t.Fatalf("Resolve() error = %v", err)
 	}
-	if source.CookieHeader != "AuthToken=dotted-parent" {
-		t.Fatalf("source.CookieHeader = %q, want only dotted parent-domain cookie", source.CookieHeader)
+	if source.CookieHeader != "AuthToken=dotted-parent; AuthToken=bare-parent" {
+		t.Fatalf("source.CookieHeader = %q, want dotted and bare parent-domain cookies in precedence order", source.CookieHeader)
 	}
 }
 

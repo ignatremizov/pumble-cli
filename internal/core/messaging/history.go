@@ -184,6 +184,9 @@ func (service HistoryService) History(ctx context.Context, request HistoryReques
 	}
 	messages := make([]InspectedMessage, 0, len(rawMessages))
 	for _, rawMessage := range rawMessages {
+		if strings.TrimSpace(rawMessage.ID) == "" {
+			return HistoryResult{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message is missing a message ID")
+		}
 		if err := EnsureMessageBelongsToChannel(rawMessage.ChannelID, channel.ChannelID, rawMessage.ID); err != nil {
 			return HistoryResult{}, err
 		}

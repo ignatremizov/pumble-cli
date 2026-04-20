@@ -160,6 +160,7 @@ func (service Service) Resolve(input string, entries []Entry) targeting.Resoluti
 		result.ResolutionSource = targeting.SourceAlias
 		result.Status = targeting.StatusResolved
 		result.Selected = toResolvedTarget(direct[0])
+		result.SelectedInput = canonicalSelectedInput(result.Selected)
 		return result
 	}
 	if len(direct) > 1 {
@@ -173,6 +174,7 @@ func (service Service) Resolve(input string, entries []Entry) targeting.Resoluti
 		result.ResolutionSource = targeting.SourceAlias
 		result.Status = targeting.StatusResolved
 		result.Selected = toResolvedTarget(shorthand[0])
+		result.SelectedInput = canonicalSelectedInput(result.Selected)
 		return result
 	}
 	if len(shorthand) > 1 {
@@ -185,6 +187,17 @@ func (service Service) Resolve(input string, entries []Entry) targeting.Resoluti
 	result.ResolutionSource = targeting.SourceAlias
 	result.Status = targeting.StatusNotFound
 	return result
+}
+
+func canonicalSelectedInput(target targeting.ResolvedTarget) string {
+	switch target.Kind {
+	case targeting.TargetChannel:
+		return firstNonEmpty(target.ChannelID, target.ChannelName)
+	case targeting.TargetUser:
+		return firstNonEmpty(target.UserID, target.Email)
+	default:
+		return ""
+	}
 }
 
 func toResolvedTargets(entries []Entry) []targeting.ResolvedTarget {

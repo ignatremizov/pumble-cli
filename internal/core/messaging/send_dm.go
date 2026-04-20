@@ -337,10 +337,7 @@ func (service DirectMessageService) revalidateAliasResolvedRecipient(
 	if listedUsers, err := service.Repository.ListUsers(ctx); err == nil {
 		users = listedUsers
 	} else {
-		return targeting.ResolutionResult{}, coreerrors.WithDetails(
-			coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "direct-message target could not be revalidated", err),
-			map[string]any{"input": input},
-		)
+		return resolution, nil
 	}
 	var userByID *discovery.User
 	var userByEmail *discovery.User

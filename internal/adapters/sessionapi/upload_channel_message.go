@@ -10,6 +10,7 @@ import (
 	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/files"
+	"github.com/ignat/pumble-cli/internal/core/messaging"
 	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
@@ -117,6 +118,15 @@ func (uploader ChannelMessageUploader) SendChannelUploadedMessage(
 			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "channel upload send response referenced a different channel"),
 			map[string]any{"channelId": channelID, "returnedChannelId": returnedChannelID, "messageId": strings.TrimSpace(response.ID)},
 		)
+	}
+	if uploader.Addon != nil {
+		created, err := uploader.Addon.FetchMessage(ctx, messaging.ChannelSelector{ChannelID: channelID}, strings.TrimSpace(response.ID))
+		if err == nil && !messageIncludesUploadedFile(created, file.FileID) {
+			return targeting.MessageReference{}, coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "channel upload send response did not include the uploaded file"),
+				map[string]any{"messageId": strings.TrimSpace(response.ID), "fileId": file.FileID},
+			)
+		}
 	}
 
 	return targeting.MessageReference{

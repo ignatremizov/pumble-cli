@@ -77,6 +77,18 @@ func messagingSanitizeHumanLine(value string) string {
 	return builder.String()
 }
 
+func mapString(values map[string]any, key string) string {
+	if values == nil {
+		return ""
+	}
+	raw, ok := values[key]
+	if !ok {
+		return ""
+	}
+	value, _ := raw.(string)
+	return strings.TrimSpace(value)
+}
+
 // Repository resolves one channel and fetches thread root/replies.
 type Repository interface {
 	GetChannel(ctx context.Context, channelID, channelName string) (discovery.Conversation, error)
@@ -142,6 +154,18 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 	if err := messaging.EnsureMessageBelongsToChannel(root.ChannelID, channel.ChannelID, messageID); err != nil {
 		return View{}, err
 	}
+	if strings.TrimSpace(firstNonEmpty(mapString(root.ThreadReplyInfo, "threadRootId"), mapString(root.ThreadReplyInfo, "threadRootMessageId"))) != "" {
+		return View{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "thread inspection requires a thread root message"),
+			map[string]any{"messageId": messageID},
+		)
+	}
+	if len(root.ThreadRootInfo) == 0 && root.ReplyCount == nil {
+		return View{}, coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "thread inspection requires a thread root message"),
+			map[string]any{"messageId": messageID},
+		)
+	}
 	inspectedRoot := messaging.ShapeInspectedMessage(root, messaging.ChannelContext{
 		ChannelID:   firstNonEmpty(channel.ChannelID, request.Channel.ChannelID),
 		ChannelName: firstNonEmpty(channel.ChannelName, request.Channel.ChannelName),
@@ -154,7 +178,7 @@ func (service Service) Get(ctx context.Context, request GetRequest) (View, error
 	}
 	replies, err := service.Repository.FetchThreadReplies(ctx, resolvedSelector, messageID, request.Limit)
 	if err != nil {
-		return View{}, err
+		return View{}, messaging.MapMissingMessageReferenceError(err, messageID)
 	}
 
 	authorDisplays, err := service.authorDisplayIndex(ctx)

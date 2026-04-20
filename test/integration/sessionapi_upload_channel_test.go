@@ -45,6 +45,8 @@ func TestSessionAPIChannelUploadUsesValidatedRequestShapes(t *testing.T) {
 				t.Fatalf("Decode(send body) error = %v", err)
 			}
 			_, _ = w.Write([]byte(`{"id":"m_123","channelId":"c_123"}`))
+		case "/fetchMessage":
+			_, _ = w.Write([]byte(`{"id":"m_123","channelId":"c_123","files":[{"id":"f_123","name":"design.pdf","path":"https://files.example/design.pdf"}]}`))
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
@@ -120,6 +122,8 @@ func TestSessionAPIChannelUploadOmitsAuthoredTextWhenBlank(t *testing.T) {
 				t.Fatalf("Decode(send body) error = %v", err)
 			}
 			_, _ = w.Write([]byte(`{"id":"m_123","channelId":"c_123"}`))
+		case "/fetchMessage":
+			_, _ = w.Write([]byte(`{"id":"m_123","channelId":"c_123","files":[{"id":"f_123","name":"design.pdf","path":"https://files.example/design.pdf"}]}`))
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}

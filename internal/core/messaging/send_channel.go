@@ -118,6 +118,7 @@ func (service SendChannelService) Send(ctx context.Context, request SendChannelR
 	}
 	resolution.Status = targeting.StatusResolved
 	resolution.Selected = target
+	resolution.SelectedInput = firstNonEmpty(target.ChannelID, target.ChannelName, resolution.SelectedInput)
 
 	result := SendChannelResult{
 		Preview:    request.Preview,

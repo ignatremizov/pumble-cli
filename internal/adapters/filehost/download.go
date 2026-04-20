@@ -71,6 +71,25 @@ func (downloader Downloader) Download(ctx context.Context, fileURL string, sessi
 		request.Header.Set("Cookie", strings.TrimSpace(sessionSource.CookieHeaderForURL(currentURL)))
 		response, err = client.Do(request)
 		if err == nil {
+			if response.StatusCode >= 300 && response.StatusCode < 400 {
+				location := strings.TrimSpace(response.Header.Get("Location"))
+				_ = response.Body.Close()
+				if location == "" {
+					return coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "file-host redirect response omitted location")
+				}
+				nextURL, resolveErr := resolveRedirectURL(currentURL, location)
+				if resolveErr != nil {
+					return resolveErr
+				}
+				if err := downloader.validateDownloadURL(nextURL); err != nil {
+					return err
+				}
+				currentURL = nextURL
+				if redirects == 10 {
+					return coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "file-host redirected too many times")
+				}
+				continue
+			}
 			break
 		}
 		var urlErr *url.Error
@@ -87,17 +106,7 @@ func (downloader Downloader) Download(ctx context.Context, fileURL string, sessi
 		if urlErr.URL == "" {
 			return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "file-host redirect handling failed", err)
 		}
-		if response != nil {
-			_ = response.Body.Close()
-		}
-		nextURL, resolveErr := resolveRedirectURL(currentURL, urlErr.URL)
-		if resolveErr != nil {
-			return resolveErr
-		}
-		currentURL = nextURL
-		if redirects == 10 {
-			return coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "file-host redirected too many times")
-		}
+		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "file-host request failed", err)
 	}
 	if err != nil {
 		return coreerrors.Wrap(coreerrors.CodeRemoteFailure, coreerrors.StageDownload, "file-host request failed", err)

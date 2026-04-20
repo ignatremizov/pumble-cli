@@ -74,7 +74,7 @@ func TestCLIThreadGetReturnsConcreteCommandIdentifier(t *testing.T) {
 		case "/getChannel":
 			_, _ = w.Write([]byte(`{"channel":{"id":"c_123","name":"bot","channelType":"PUBLIC"}}`))
 		case "/fetchMessage":
-			_, _ = w.Write([]byte(`{"id":"m_root","channelId":"c_123","author":"u_1","text":"root","timestampMilli":20}`))
+			_, _ = w.Write([]byte(`{"id":"m_root","channelId":"c_123","author":"u_1","text":"root","timestampMilli":20,"threadRootInfo":{"repliesCount":1}}`))
 		case "/fetchThreadReplies":
 			_, _ = w.Write([]byte(`[{"id":"m_reply","channelId":"c_123","author":"u_1","text":"reply","timestampMilli":30,"threadReplyInfo":{"threadRootId":"m_root"}}]`))
 		case "/listUsers":

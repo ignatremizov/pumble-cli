@@ -168,6 +168,12 @@ func (client UploadClient) UploadBytes(ctx context.Context, uploadToken string, 
 	if err := <-copyErrCh; err != nil {
 		return files.UploadedBinary{}, err
 	}
+	if len(response.Original) == 0 {
+		return files.UploadedBinary{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "upload-bytes response omitted original file metadata")
+	}
+	if strings.TrimSpace(response.Signature) == "" {
+		return files.UploadedBinary{}, coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "upload-bytes response omitted upload signature")
+	}
 	return files.UploadedBinary{
 		Original:  response.Original,
 		Thumbs:    response.Thumbs,

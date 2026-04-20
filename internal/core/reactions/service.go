@@ -101,14 +101,9 @@ func (service Service) Remove(ctx context.Context, request MutationRequest) (Mut
 func (service Service) apply(ctx context.Context, request MutationRequest) (MutationResult, error) {
 	channelID := strings.TrimSpace(request.ChannelID)
 	channelName := strings.TrimSpace(request.ChannelName)
-	switch {
-	case channelID == "" && channelName == "":
-		return MutationResult{}, coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "exactly one channel selector is required"),
-			map[string]any{"selectors": []string{"channelId", "channelName"}},
-		)
-	case channelID != "" && channelName != "":
-		return MutationResult{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide only one of --channel-id or --channel-name")
+	selector := messaging.ChannelSelector{ChannelID: channelID, ChannelName: channelName}
+	if err := selector.Validate(); err != nil {
+		return MutationResult{}, err
 	}
 	if strings.TrimSpace(request.MessageID) == "" {
 		return MutationResult{}, coreerrors.WithDetails(
@@ -165,14 +160,8 @@ func resolveCanonicalMessageReference(
 ) (targeting.ResolutionResult, targeting.MessageReference, error) {
 	channelID = strings.TrimSpace(channelID)
 	channelName = strings.TrimSpace(channelName)
-	switch {
-	case channelID == "" && channelName == "":
-		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.WithDetails(
-			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "exactly one channel selector is required"),
-			map[string]any{"selectors": []string{"channelId", "channelName"}},
-		)
-	case channelID != "" && channelName != "":
-		return targeting.ResolutionResult{}, targeting.MessageReference{}, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "provide only one of --channel-id or --channel-name")
+	if err := (messaging.ChannelSelector{ChannelID: channelID, ChannelName: channelName}).Validate(); err != nil {
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
 	}
 
 	trimmedMessageID := strings.TrimSpace(messageID)

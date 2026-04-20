@@ -417,7 +417,7 @@ func TestDeriveDirectMessageGroupActorPreservesInferredCallerIDWhenListUsersOmit
 	}
 }
 
-func TestDeriveDirectMessageGroupActorFailsWhenCallerCannotBeDerived(t *testing.T) {
+func TestDeriveDirectMessageGroupActorReturnsEmptyWhenCallerCannotBeDerived(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -456,9 +456,12 @@ func TestDeriveDirectMessageGroupActorFailsWhenCallerCannotBeDerived(t *testing.
 		t.Fatalf("newAddonClient() error = %v", err)
 	}
 
-	_, err = deriveDirectMessageGroupActor(context.Background(), client, []string{"ann@example.com", "carol@example.com"}, nil)
-	if err == nil {
-		t.Fatal("deriveDirectMessageGroupActor() error = nil, want caller-identity failure")
+	actor, err := deriveDirectMessageGroupActor(context.Background(), client, []string{"ann@example.com", "carol@example.com"}, nil)
+	if err != nil {
+		t.Fatalf("deriveDirectMessageGroupActor() error = %v", err)
+	}
+	if actor.UserID != "" || actor.Email != "" || actor.DisplayName != "" {
+		t.Fatalf("actor = %#v, want empty actor when caller cannot be derived", actor)
 	}
 }
 

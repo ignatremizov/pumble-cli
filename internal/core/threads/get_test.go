@@ -78,6 +78,7 @@ func TestServiceGetPreservesUpstreamReplyOrder(t *testing.T) {
 			Author:         "u_1",
 			Text:           "root",
 			TimestampMilli: 20,
+			ThreadRootInfo: map[string]any{"repliesCount": 2},
 		},
 		replies: []messaging.SourceMessage{
 			{ID: "m_reply_2", ChannelID: "c_123", Author: "u_2", Text: "second", TimestampMilli: 40, ThreadReplyInfo: map[string]any{"threadRootId": "m_root"}},
@@ -131,9 +132,10 @@ func TestServiceGetRejectsReplyWithMismatchedRoot(t *testing.T) {
 				ChannelName: "bot",
 			},
 			root: messaging.SourceMessage{
-				ID:        "m_root",
-				ChannelID: "c_123",
-				Text:      "root",
+				ID:             "m_root",
+				ChannelID:      "c_123",
+				Text:           "root",
+				ThreadRootInfo: map[string]any{"repliesCount": 1},
 			},
 			replies: []messaging.SourceMessage{{
 				ID:              "m_reply_1",
@@ -164,8 +166,9 @@ func TestServiceGetRejectsExplicitZeroLimit(t *testing.T) {
 				ChannelID: "c_123",
 			},
 			root: messaging.SourceMessage{
-				ID:        "m_root",
-				ChannelID: "c_123",
+				ID:             "m_root",
+				ChannelID:      "c_123",
+				ThreadRootInfo: map[string]any{"repliesCount": 0},
 			},
 		},
 	}
@@ -193,9 +196,10 @@ func TestServiceGetRejectsFetchedRootIDMismatch(t *testing.T) {
 				ChannelName: "bot",
 			},
 			root: messaging.SourceMessage{
-				ID:        "m_other",
-				ChannelID: "c_123",
-				Text:      "root",
+				ID:             "m_other",
+				ChannelID:      "c_123",
+				Text:           "root",
+				ThreadRootInfo: map[string]any{"repliesCount": 1},
 			},
 		},
 	}
@@ -221,9 +225,10 @@ func TestServiceGetRejectsFetchedRootFromDifferentChannel(t *testing.T) {
 				ChannelName: "bot",
 			},
 			root: messaging.SourceMessage{
-				ID:        "m_root",
-				ChannelID: "c_other",
-				Text:      "root",
+				ID:             "m_root",
+				ChannelID:      "c_other",
+				Text:           "root",
+				ThreadRootInfo: map[string]any{"repliesCount": 1},
 			},
 		},
 	}
@@ -280,9 +285,10 @@ func TestServiceGetSupportsEmptyReplyThreads(t *testing.T) {
 				ChannelName: "bot",
 			},
 			root: messaging.SourceMessage{
-				ID:        "m_root",
-				ChannelID: "c_123",
-				Text:      "root",
+				ID:             "m_root",
+				ChannelID:      "c_123",
+				Text:           "root",
+				ThreadRootInfo: map[string]any{"repliesCount": 0},
 			},
 			replies: nil,
 		},

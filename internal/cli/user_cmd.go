@@ -8,6 +8,7 @@ import (
 	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
 	"github.com/ignat/pumble-cli/internal/core/output"
+	"github.com/ignat/pumble-cli/internal/core/targeting"
 )
 
 func newUserCommand(commandContext *CommandContext) *cobra.Command {
@@ -56,6 +57,36 @@ func newUserLookupCommand(commandContext *CommandContext) *cobra.Command {
 			trimmedQuery := strings.TrimSpace(query)
 			if trimmedQuery == "" {
 				return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "user lookup query is required")
+			}
+			aliasResolver, err := newAliasCommandService(commandContext)
+			if err != nil {
+				return err
+			}
+			if resolution, err := aliasResolver.ResolveTargetInput(commandContext.Context, trimmedQuery); err == nil {
+				switch resolution.Status {
+				case targeting.StatusResolved:
+					if resolution.Selected.Kind != targeting.TargetUser {
+						return coreerrors.WithDetails(
+							coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "user lookup query must resolve to a user"),
+							map[string]any{"query": trimmedQuery, "kind": string(resolution.Selected.Kind)},
+						)
+					}
+					if selectedUserID := strings.TrimSpace(resolution.Selected.UserID); selectedUserID != "" {
+						trimmedQuery = selectedUserID
+					} else if selectedEmail := strings.TrimSpace(resolution.Selected.Email); selectedEmail != "" {
+						trimmedQuery = selectedEmail
+					}
+				case targeting.StatusAmbiguous:
+					return coreerrors.WithDetails(
+						coreerrors.New(coreerrors.CodeTargetAmbiguous, coreerrors.StageResolution, "user lookup query matched multiple aliases"),
+						map[string]any{"query": trimmedQuery, "matches": resolution.Matches},
+					)
+				case targeting.StatusInvalid:
+					return coreerrors.WithDetails(
+						coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "user lookup query is invalid"),
+						map[string]any{"query": trimmedQuery},
+					)
+				}
 			}
 
 			client, credentials, err := newAddonClient(commandContext)

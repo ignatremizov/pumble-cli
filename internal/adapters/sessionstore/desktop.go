@@ -263,10 +263,10 @@ func matchingWorkspacePayload(root map[string]any, payloads []map[string]any) ma
 	if len(payloads) == 0 {
 		return nil
 	}
-	rootWorkspaceID := strings.TrimSpace(mapString(root, "id"))
 	rootClaims := parseJWTClaims(strings.TrimSpace(mapString(root, "token")))
+	rootWorkspaceID := strings.TrimSpace(mapString(rootClaims, "workspace"))
 	if rootWorkspaceID == "" {
-		rootWorkspaceID = strings.TrimSpace(mapString(rootClaims, "workspace"))
+		rootWorkspaceID = strings.TrimSpace(mapString(root, "id"))
 	}
 	if rootWorkspaceID != "" {
 		for _, payload := range payloads {

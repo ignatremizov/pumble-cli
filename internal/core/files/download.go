@@ -325,12 +325,12 @@ func validateDownloadDestination(path string) (string, error) {
 		return "", coreerrors.Wrap(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "failed to normalize download output path", err)
 	}
 	parent := filepath.Dir(absPath)
-	if err := rejectSymlinkedAncestors(parent); err != nil {
-		return "", err
-	}
 	info, err := os.Stat(parent)
 	if err != nil || !info.IsDir() {
 		return "", coreerrors.New(coreerrors.CodeConfigInvalid, coreerrors.StageLocalFS, "download destination parent directory must exist")
+	}
+	if err := rejectSymlinkedAncestors(parent); err != nil {
+		return "", err
 	}
 	if _, err := os.Stat(absPath); err == nil {
 		return "", coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageLocalFS, "download output path already exists")

@@ -122,7 +122,7 @@ func (service ReplyService) Reply(ctx context.Context, request ReplyRequest) (Re
 		ChannelName: messageRef.ChannelName,
 	}), messageRef.MessageID)
 	if err != nil {
-		return ReplyResult{}, err
+		return ReplyResult{}, MapMissingMessageReferenceError(err, messageRef.MessageID)
 	}
 	switch fetchedMessageID := strings.TrimSpace(targetMessage.ID); {
 	case fetchedMessageID == "":
