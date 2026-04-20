@@ -68,7 +68,11 @@ func (service DirectMessageUploadService) Upload(ctx context.Context, request Di
 		return UploadResult{}, nil, err
 	}
 	if strings.TrimSpace(target.UserID) == "" {
-		return UploadResult{}, sessionSource, coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message upload requires a resolved userId")
+		return UploadResult{}, sessionSource, withUploadStage(
+			coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message upload requires a resolved userId"),
+			UploadStageResolveTarget,
+			"failed to resolve upload target",
+		)
 	}
 
 	file, err := executeSharedUpload(ctx, service.Repository, source, localFile)
@@ -195,6 +199,12 @@ func (service DirectMessageUploadService) resolveRecipient(ctx context.Context, 
 				if user, ok, err := visibleUserByID(ctx, service.Repository, resolution.Selected.UserID); err != nil {
 					return targeting.ResolvedTarget{}, err
 				} else if ok {
+					if selectedEmail := strings.TrimSpace(resolution.Selected.Email); selectedEmail != "" && !strings.EqualFold(strings.TrimSpace(user.Email), selectedEmail) {
+						return targeting.ResolvedTarget{}, coreerrors.WithDetails(
+							coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message upload requires a consistent user target"),
+							map[string]any{"input": target, "userId": resolution.Selected.UserID, "email": selectedEmail},
+						)
+					}
 					return resolvedTargetFromVisibleUser(user), nil
 				}
 				return resolvedTarget, nil

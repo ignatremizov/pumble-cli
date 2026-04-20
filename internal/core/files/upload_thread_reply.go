@@ -153,7 +153,13 @@ func resolveCanonicalThreadReplyTarget(
 			map[string]any{"messageId": messageRef.MessageID, "fetchedMessageId": fetchedMessageID},
 		)
 	}
-	if strings.TrimSpace(targetMessage.ChannelID) != "" && strings.TrimSpace(targetMessage.ChannelID) != messageRef.ChannelID {
+	if strings.TrimSpace(targetMessage.ChannelID) == "" {
+		return targeting.MessageReference{}, "", coreerrors.WithDetails(
+			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message is missing channel context"),
+			map[string]any{"messageId": messageRef.MessageID, "channelId": messageRef.ChannelID},
+		)
+	}
+	if strings.TrimSpace(targetMessage.ChannelID) != messageRef.ChannelID {
 		return targeting.MessageReference{}, "", coreerrors.WithDetails(
 			coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageResolution, "fetched message belongs to a different channel than the selected channel"),
 			map[string]any{"messageId": messageRef.MessageID, "fetchedChannelId": strings.TrimSpace(targetMessage.ChannelID), "channelId": messageRef.ChannelID},

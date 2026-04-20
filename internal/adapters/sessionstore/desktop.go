@@ -11,6 +11,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/syndtr/goleveldb/leveldb"
+	"golang.org/x/sys/unix"
 
 	"github.com/ignat/pumble-cli/internal/core/files"
 )
@@ -148,10 +149,11 @@ func copyDir(src, dst string) error {
 		if !info.Mode().IsRegular() {
 			return errors.New("desktop session store must contain only regular files")
 		}
-		source, err := os.Open(sourcePath)
+		fd, err := unix.Open(sourcePath, unix.O_RDONLY|unix.O_NOFOLLOW, 0)
 		if err != nil {
 			return err
 		}
+		source := os.NewFile(uintptr(fd), sourcePath)
 		destination, err := os.OpenFile(targetPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 		if err != nil {
 			_ = source.Close()

@@ -157,7 +157,7 @@ func ResolveCanonicalMessageReference(ctx context.Context, repository interface 
 	}
 	sourceMessage, err := repository.FetchMessage(ctx, canonicalResolvedChannelSelector(resolvedChannel), trimmedMessageID)
 	if err != nil {
-		return targeting.ResolutionResult{}, targeting.MessageReference{}, err
+		return targeting.ResolutionResult{}, targeting.MessageReference{}, mapMissingMessageReferenceError(err, trimmedMessageID)
 	}
 	messageRef, err := ShapeResolvedMessageReference(trimmedMessageID, sourceMessage, resolvedChannel)
 	if err != nil {
@@ -165,6 +165,28 @@ func ResolveCanonicalMessageReference(ctx context.Context, repository interface 
 	}
 	resolution.MessageRef = &messageRef
 	return resolution, messageRef, nil
+}
+
+func mapMissingMessageReferenceError(err error, messageID string) error {
+	var appErr *coreerrors.Error
+	if !coreerrors.As(err, &appErr) || appErr == nil {
+		return err
+	}
+	if appErr.Code == coreerrors.CodeRemoteFailure {
+		if status, ok := appErr.Details["status"].(float64); ok && int(status) == 404 {
+			return coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "message reference is invalid"),
+				map[string]any{"messageId": strings.TrimSpace(messageID)},
+			)
+		}
+		if status, ok := appErr.Details["status"].(int); ok && status == 404 {
+			return coreerrors.WithDetails(
+				coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "message reference is invalid"),
+				map[string]any{"messageId": strings.TrimSpace(messageID)},
+			)
+		}
+	}
+	return err
 }
 
 // ShapeResolvedMessageReference builds one canonical message reference from the explicit message id plus fetched payload metadata.

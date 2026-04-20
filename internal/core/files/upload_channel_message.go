@@ -132,6 +132,9 @@ func (service ChannelMessageUploadService) resolveChannel(ctx context.Context, r
 			if err != nil {
 				return discovery.Conversation{}, mapExactChannelLookupError(err, target)
 			}
+			if err := ensureExactChannelUploadSelector(resolution.Selected.ChannelID, resolution.Selected.ChannelName, channel); err != nil {
+				return discovery.Conversation{}, err
+			}
 			return channel, nil
 		case targeting.StatusAmbiguous:
 			return discovery.Conversation{}, coreerrors.WithDetails(

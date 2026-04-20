@@ -110,9 +110,10 @@ func TestConfigShowCommandReportsEnvironmentOverrideAsActiveSource(t *testing.T)
 func TestConfigShowCommandReturnsEmptyStateWhenProfileIsMissing(t *testing.T) {
 	t.Parallel()
 
+	dir := filepath.Join(t.TempDir(), "pumble-cli")
 	store := stubProfileStore{
-		dir:         "/tmp/pumble-cli",
-		profilePath: "/tmp/pumble-cli/profile.json",
+		dir:         dir,
+		profilePath: filepath.Join(dir, "profile.json"),
 		loadProfile: func(context.Context) (*auth.Profile, error) {
 			return nil, coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "saved profile is missing", os.ErrNotExist)
 		},

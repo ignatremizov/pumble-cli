@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -157,21 +158,66 @@ func (store *Store) ValidateSavedCredentialPermissions() error {
 }
 
 func ensurePrivateDir(path string) error {
-	if err := rejectSymlink(path, "config directory"); err != nil {
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageLocalFS, "failed to normalize config directory", err)
+	}
+	if err := secureEnsureDirTree(absPath, 0o700); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(path, 0o700); err != nil {
-		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageLocalFS, "failed to create config directory", err)
+	if err := rejectSymlink(absPath, "config directory"); err != nil {
+		return err
 	}
-	if err := os.Chmod(path, 0o700); err != nil {
+	if err := os.Chmod(absPath, 0o700); err != nil {
 		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageLocalFS, "failed to set config directory permissions", err)
 	}
-	info, err := os.Stat(path)
+	info, err := os.Stat(absPath)
 	if err != nil {
 		return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "config directory is missing after creation", err)
 	}
-	if err := validateLocalOwnership(path, info); err != nil {
+	if err := validateLocalOwnership(absPath, info); err != nil {
 		return err
+	}
+	return nil
+}
+
+func secureEnsureDirTree(path string, mode os.FileMode) error {
+	path = filepath.Clean(path)
+	volume := filepath.VolumeName(path)
+	remainder := strings.TrimPrefix(path, volume)
+	current := volume
+	if strings.HasPrefix(remainder, string(os.PathSeparator)) {
+		current += string(os.PathSeparator)
+		remainder = strings.TrimPrefix(remainder, string(os.PathSeparator))
+	}
+	if current == "" {
+		current = "."
+	}
+	for _, part := range strings.Split(remainder, string(os.PathSeparator)) {
+		if strings.TrimSpace(part) == "" || part == "." {
+			continue
+		}
+		next := filepath.Join(current, part)
+		info, err := os.Lstat(next)
+		switch {
+		case err == nil:
+			if info.Mode()&os.ModeSymlink != 0 {
+				return coreerrors.New(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "config directory must not use symlinked paths")
+			}
+			if !info.IsDir() {
+				return coreerrors.New(coreerrors.CodeCredentialStorage, coreerrors.StageConfig, "config path is not a directory")
+			}
+		case os.IsNotExist(err):
+			if err := os.Mkdir(next, mode); err != nil && !os.IsExist(err) {
+				return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageLocalFS, "failed to create config directory", err)
+			}
+		default:
+			return coreerrors.Wrap(coreerrors.CodeCredentialStorage, coreerrors.StageLocalFS, "failed to inspect config directory", err)
+		}
+		if err := rejectSymlink(next, "config directory"); err != nil {
+			return err
+		}
+		current = next
 	}
 	return nil
 }

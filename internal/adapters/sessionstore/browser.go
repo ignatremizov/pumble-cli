@@ -17,6 +17,7 @@ import (
 
 	"github.com/golang/snappy"
 	"github.com/syndtr/goleveldb/leveldb"
+	"golang.org/x/sys/unix"
 	_ "modernc.org/sqlite" // Register the pure-Go SQLite driver for copied browser/session databases.
 
 	"github.com/ignat/pumble-cli/internal/core/files"
@@ -245,10 +246,11 @@ func copyToTemp(path string) (string, func(), error) {
 		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 			return errors.New("browser session database must be a regular file")
 		}
-		source, err := os.Open(sourcePath)
+		fd, err := unix.Open(sourcePath, unix.O_RDONLY|unix.O_NOFOLLOW, 0)
 		if err != nil {
 			return err
 		}
+		source := os.NewFile(uintptr(fd), sourcePath)
 		defer func() { _ = source.Close() }()
 
 		dest, err := os.Create(destPath)

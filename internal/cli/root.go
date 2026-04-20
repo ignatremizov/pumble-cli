@@ -27,6 +27,7 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 	previewIntentPresent, previewIntentValue := boolFlagIntent(root, args, "preview")
 	options.APIKeyProvided = hasAPIKeyIntent(root, args)
 	commandID := requestedCommandID(root, args)
+	_, explicitHelp := inferExplicitHelpCommandID(root, args)
 	if internalHelper := unsupportedInternalHelperCommand(root, args); internalHelper != "" {
 		failureCommandID := internalHelper
 		if strings.HasPrefix(commandID, "help") {
@@ -39,29 +40,31 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 		writeError(streams, failureCommandID, output.ModeInspect, err, jsonIntent || options.JSON)
 		return coreerrors.ExitCode(err)
 	}
-	if helpTargetCommandID, ok := inferHelpFlagCommandID(root, args); ok {
-		if targetArgs := helpFlagTargetArgs(root, args); len(targetArgs) > 0 {
-			_, targetCommandID, exact := inferExactCommand(root, targetArgs)
-			if !exact {
-				failureCommandID := helpCommandID(targetCommandID)
-				err := coreerrors.WithDetails(
-					coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "help topic is invalid", nil),
-					map[string]any{
-						"command": failureCommandID,
-						"topic":   strings.Join(targetArgs, " "),
-					},
-				)
-				writeError(streams, failureCommandID, output.ModeInspect, err, jsonIntent || options.JSON)
+	if !explicitHelp {
+		if helpTargetCommandID, ok := inferHelpFlagCommandID(root, args); ok {
+			if targetArgs := helpFlagTargetArgs(root, args); len(targetArgs) > 0 {
+				_, targetCommandID, exact := inferExactCommand(root, targetArgs)
+				if !exact {
+					failureCommandID := helpCommandID(targetCommandID)
+					err := coreerrors.WithDetails(
+						coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "help topic is invalid", nil),
+						map[string]any{
+							"command": failureCommandID,
+							"topic":   strings.Join(targetArgs, " "),
+						},
+					)
+					writeError(streams, failureCommandID, output.ModeInspect, err, jsonIntent || options.JSON)
+					return coreerrors.ExitCode(err)
+				}
+				helpTargetCommandID = targetCommandID
+			}
+			if err := validateGlobalFlagSupport(helpTargetCommandID, &GlobalOptions{
+				Preview:        previewIntentPresent && previewIntentValue,
+				APIKeyProvided: options.APIKeyProvided,
+			}); err != nil {
+				writeError(streams, helpCommandID(helpTargetCommandID), output.ModeInspect, err, jsonIntent || options.JSON)
 				return coreerrors.ExitCode(err)
 			}
-			helpTargetCommandID = targetCommandID
-		}
-		if err := validateGlobalFlagSupport(helpTargetCommandID, &GlobalOptions{
-			Preview:        previewIntentPresent && previewIntentValue,
-			APIKeyProvided: options.APIKeyProvided,
-		}); err != nil {
-			writeError(streams, helpCommandID(helpTargetCommandID), output.ModeInspect, err, jsonIntent || options.JSON)
-			return coreerrors.ExitCode(err)
 		}
 	}
 	root.SetArgs(args)
@@ -497,7 +500,7 @@ func normalizeHelpTopicArgs(root *cobra.Command, args []string) []string {
 				}
 				continue
 			}
-			if _, hasInlineValue := parseFlagName(arg); !hasInlineValue && index+1 < len(args) && !strings.HasPrefix(args[index+1], "-") {
+			if shouldConsumeUnknownHelpOperand(root, args[index:]) {
 				index++
 			}
 			continue
@@ -719,7 +722,16 @@ func validateExplicitHelpArgs(root *cobra.Command, args []string) error {
 			flagName, hasInlineValue := parseFlagName(arg)
 			known, consumesValue := classifyFlagForCommand(current, arg)
 			if known {
-				if consumesValue && index+1 < len(args) {
+				flag := lookupFlag(current, flagName)
+				if flag != nil && flag.Value.Type() == "bool" && hasInlineValue {
+					if _, err := strconv.ParseBool(strings.TrimSpace(strings.TrimPrefix(arg, "--"+flagName+"="))); err != nil {
+						return invalidExplicitHelpTopic(root, args)
+					}
+				}
+				if consumesValue {
+					if index+1 >= len(args) {
+						return invalidExplicitHelpTopic(root, args)
+					}
 					index++
 				}
 				continue
@@ -728,24 +740,37 @@ func validateExplicitHelpArgs(root *cobra.Command, args []string) error {
 				if hasInlineValue {
 					continue
 				}
-				if index+1 < len(args) && !strings.HasPrefix(args[index+1], "-") {
+				if index+1 < len(args) {
 					index++
 					continue
 				}
 			}
-			return coreerrors.WithDetails(
-				coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "help topic is invalid", nil),
-				map[string]any{
-					"command": helpCommandID(strings.Join(normalizeHelpTopicArgs(root, args), " ")),
-					"topic":   strings.Join(normalizeHelpTopicArgs(root, args), " "),
-				},
-			)
+			return invalidExplicitHelpTopic(root, args)
 		}
 		if next := childCommand(current, arg); next != nil {
 			current = next
 		}
 	}
 	return nil
+}
+
+func invalidExplicitHelpTopic(root *cobra.Command, args []string) error {
+	topic := strings.Join(normalizeHelpTopicArgs(root, args), " ")
+	return coreerrors.WithDetails(
+		coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "help topic is invalid", nil),
+		map[string]any{
+			"command": helpCommandID(topic),
+			"topic":   topic,
+		},
+	)
+}
+
+func shouldConsumeUnknownHelpOperand(root *cobra.Command, args []string) bool {
+	if len(args) < 2 || strings.HasPrefix(args[1], "-") {
+		return false
+	}
+	_, targetCommandID, exact := inferExactCommand(root, args[2:])
+	return exact || targetCommandID != root.Name()
 }
 
 func inferHelpFlagCommandID(root *cobra.Command, args []string) (string, bool) {
