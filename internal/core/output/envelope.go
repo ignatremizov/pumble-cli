@@ -34,7 +34,7 @@ type Envelope struct {
 	CredentialSource *string                  `json:"credentialSource"`
 	SessionSource    *SessionSource           `json:"sessionSource"`
 	Data             any                      `json:"data"`
-	Error            *coreerrors.ErrorPayload `json:"error"`
+	Error            *coreerrors.ErrorPayload `json:"error,omitempty"`
 }
 
 // SuccessEnvelope builds a success response.

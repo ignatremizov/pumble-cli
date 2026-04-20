@@ -33,6 +33,9 @@ func TestSuccessEnvelopeJSONContract(t *testing.T) {
 	if decoded["credentialSource"] != "saved" {
 		t.Fatalf("credentialSource = %v, want %q", decoded["credentialSource"], "saved")
 	}
+	if _, ok := decoded["error"]; ok {
+		t.Fatalf("error = %v, want omitted on success", decoded["error"])
+	}
 }
 
 func TestFailureEnvelopeCarriesStableErrorFields(t *testing.T) {
@@ -80,5 +83,8 @@ func TestSuccessEnvelopeKeepsNullCredentialSource(t *testing.T) {
 	}
 	if value != nil {
 		t.Fatalf("credentialSource = %v, want nil", value)
+	}
+	if _, ok := decoded["error"]; ok {
+		t.Fatalf("error = %v, want omitted on success", decoded["error"])
 	}
 }
