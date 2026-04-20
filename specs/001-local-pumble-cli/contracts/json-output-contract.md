@@ -717,50 +717,6 @@ Thread replies must retain the explicit `threadRootMessageId` link to the select
 }
 ```
 
-### File download payload
-
-```json
-{
-  "message": {
-    "messageId": "m_123",
-    "conversationKind": "channel",
-    "channelId": "c_123",
-    "channelName": "bot"
-  },
-  "file": {
-    "fileId": "f_123",
-    "name": "design.pdf"
-  },
-  "savedTo": "/tmp/design.pdf"
-}
-```
-
-### File upload payload
-
-```json
-{
-  "targetKind": "channel_message",
-  "localFile": {
-    "path": "/tmp/design.pdf",
-    "name": "design.pdf",
-    "sizeBytes": 15453,
-    "mimeType": "application/pdf"
-  },
-  "message": {
-    "messageId": "m_123",
-    "conversationKind": "channel",
-    "channelId": "c_123",
-    "channelName": "bot"
-  },
-  "file": {
-    "fileId": "f_123",
-    "name": "design.pdf",
-    "mimeType": "application/pdf",
-    "path": "https://files.pumble.com/..."
-  }
-}
-```
-
 ## Failure guarantees
 
 - JSON mode returns the same envelope on pre-mutation validation failures and post-request remote failures.

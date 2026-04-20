@@ -157,7 +157,7 @@
 ## Final polish
 
 - [x] T052 [P] Update command help, examples, and operator guidance to reflect Linux-first support, desktop-first session discovery, browser fallback, and target-specific file-upload flows in `README.md` and `specs/001-local-pumble-cli/quickstart.md` (FR-023, FR-051, FR-052)
-- [x] T053 Run the full verification matrix and capture any remaining gaps in `README.md` and `specs/001-local-pumble-cli/tasks.md` after `go test ./...` and the current manual live-validation notes are reconciled with the in-tree automated suites (SC-001 through SC-018)
+- [x] T053 Run the current verification matrix and capture any remaining gaps in `README.md` and `specs/001-local-pumble-cli/tasks.md` after `go test ./...`, the in-tree automated suites, and the current manual live-validation notes are reconciled (SC-001 through SC-018)
 - [x] T066 Keep `specs/001-local-pumble-cli/contracts/json-output-contract.md` and `specs/001-local-pumble-cli/contracts/cli-command-surface.md` synchronized with the implemented CLI/output behavior whenever command flags, JSON envelopes, or stage-specific diagnostics change during implementation and polish (Maintainability, reviewability)
 
 ## Dependencies
