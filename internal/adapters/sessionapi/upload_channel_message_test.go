@@ -60,3 +60,53 @@ func TestChannelMessageUploaderTreatsAddonFetchVerificationAsBestEffort(t *testi
 		t.Fatalf("messageRef.MessageID = %q, want %q", messageRef.MessageID, "m_123")
 	}
 }
+
+func TestChannelMessageUploaderIgnoresLaggingAddonFileMetadata(t *testing.T) {
+	t.Parallel()
+
+	webServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/workspaces/ws_123/workspaceUsers/wu_456/drafts":
+			_, _ = w.Write([]byte(`{"id":"draft_123","localId":"local_123"}`))
+		case "/workspaces/ws_123/channels/c_123/workspaceUsers/wu_456/messages":
+			_, _ = w.Write([]byte(`{"id":"m_123","channelId":"c_123"}`))
+		default:
+			t.Fatalf("unexpected web path: %s", r.URL.Path)
+		}
+	}))
+	defer webServer.Close()
+
+	addonServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/fetchMessage" {
+			t.Fatalf("unexpected addon path: %s", r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"id":"m_123","channelId":"c_123","files":[]}`))
+	}))
+	defer addonServer.Close()
+
+	uploader := ChannelMessageUploader{
+		UploadClient: UploadClient{WebBaseURL: webServer.URL, HTTPClient: webServer.Client()},
+		Addon: addonapi.NewClient(addonapi.Options{
+			BaseURL: addonServer.URL,
+			Credential: auth.ActiveCredentials{
+				APIKey: "saved-key",
+				Source: auth.CredentialSource{Kind: auth.CredentialSourceSaved},
+			},
+		}),
+	}
+
+	messageRef, err := uploader.SendChannelUploadedMessage(
+		context.Background(),
+		files.SessionSource{WorkspaceID: "ws_123", WorkspaceUserID: "wu_456", AuthToken: "token"},
+		"c_123",
+		"bot",
+		"hello",
+		files.Reference{FileID: "f_123", Name: "design.pdf"},
+	)
+	if err != nil {
+		t.Fatalf("SendChannelUploadedMessage() error = %v", err)
+	}
+	if messageRef.MessageID != "m_123" {
+		t.Fatalf("messageRef.MessageID = %q, want %q", messageRef.MessageID, "m_123")
+	}
+}

@@ -132,7 +132,8 @@ func TestFileUploadExplicitUserIDFailsOnLocalFileBeforeAddonAuth(t *testing.T) {
 
 	var envelope struct {
 		Error struct {
-			Stage string `json:"stage"`
+			Stage   string         `json:"stage"`
+			Details map[string]any `json:"details"`
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
@@ -140,6 +141,9 @@ func TestFileUploadExplicitUserIDFailsOnLocalFileBeforeAddonAuth(t *testing.T) {
 	}
 	if envelope.Error.Stage != "local_fs" {
 		t.Fatalf("error.stage = %q, want %q to prove auth was not required first", envelope.Error.Stage, "local_fs")
+	}
+	if got := envelope.Error.Details["uploadStage"]; got != "validate_local" {
+		t.Fatalf("error.details.uploadStage = %#v, want %q", got, "validate_local")
 	}
 }
 
@@ -167,7 +171,8 @@ func TestFileUploadTargetUserIDFailsOnLocalFileBeforeAddonAuth(t *testing.T) {
 
 	var envelope struct {
 		Error struct {
-			Stage string `json:"stage"`
+			Stage   string         `json:"stage"`
+			Details map[string]any `json:"details"`
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
@@ -175,6 +180,9 @@ func TestFileUploadTargetUserIDFailsOnLocalFileBeforeAddonAuth(t *testing.T) {
 	}
 	if envelope.Error.Stage != "local_fs" {
 		t.Fatalf("error.stage = %q, want %q to prove auth was not required first", envelope.Error.Stage, "local_fs")
+	}
+	if got := envelope.Error.Details["uploadStage"]; got != "validate_local" {
+		t.Fatalf("error.details.uploadStage = %#v, want %q", got, "validate_local")
 	}
 }
 

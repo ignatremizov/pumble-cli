@@ -15,6 +15,7 @@ import (
 	"github.com/ignat/pumble-cli/internal/adapters/addonapi"
 	"github.com/ignat/pumble-cli/internal/adapters/configstore"
 	"github.com/ignat/pumble-cli/internal/cli"
+	"github.com/ignat/pumble-cli/internal/core/alias"
 	"github.com/ignat/pumble-cli/internal/core/auth"
 	"github.com/ignat/pumble-cli/internal/core/discovery"
 	coreerrors "github.com/ignat/pumble-cli/internal/core/errors"
@@ -235,6 +236,143 @@ func TestCLIHistoryJSONPreservesExplicitMessageAndFileReferences(t *testing.T) {
 	}
 	if !strings.Contains(envelope.Data.VisibilityScope, "visible") {
 		t.Fatalf("visibilityScope = %q, want visible-scoped label", envelope.Data.VisibilityScope)
+	}
+}
+
+func TestCLIUserLookupAliasResolutionRefreshesSelectedVisibleUser(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/listUsers":
+			writeJSON(t, w, loadFixture(t, "list_users.json"))
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	configDir := t.TempDir()
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  server.URL,
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+	if err := store.SaveAliases(context.Background(), alias.Catalog{
+		Entries: []alias.Entry{{
+			Alias:           "ann",
+			NormalizedAlias: "ann",
+			Kind:            alias.KindUser,
+			CanonicalEmail:  "ann@example.com",
+			DisplayName:     "Ann Morrison",
+		}},
+	}); err != nil {
+		t.Fatalf("SaveAliases() error = %v", err)
+	}
+
+	var stdout bytes.Buffer
+	exitCode := cli.Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"user", "lookup",
+		"--query", "ann",
+		"--json",
+	}, cli.IOStreams{Out: &stdout, ErrOut: &bytes.Buffer{}})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d; stdout=%q", exitCode, stdout.String())
+	}
+
+	var envelope struct {
+		Data struct {
+			Status     string `json:"status"`
+			Resolution struct {
+				Status   string `json:"status"`
+				Selected struct {
+					Kind   string `json:"kind"`
+					UserID string `json:"userId"`
+					Email  string `json:"email"`
+				} `json:"selected"`
+			} `json:"resolution"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Data.Status != "resolved" || envelope.Data.Resolution.Status != "resolved" {
+		t.Fatalf("status/resolution = %q/%q, want resolved/resolved", envelope.Data.Status, envelope.Data.Resolution.Status)
+	}
+	if envelope.Data.Resolution.Selected.Kind != "user" || envelope.Data.Resolution.Selected.UserID == "" {
+		t.Fatalf("resolution.selected = %#v, want resolved canonical user target", envelope.Data.Resolution.Selected)
+	}
+}
+
+func TestCLIConversationLookupAliasResolutionRefreshesResolvedConversation(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/listUsers":
+			writeJSON(t, w, loadFixture(t, "list_users.json"))
+		case "/listChannels":
+			writeJSON(t, w, loadFixture(t, "list_channels.json"))
+		default:
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	configDir := t.TempDir()
+	store := configstore.NewStore(configDir, func() time.Time { return time.Unix(100, 0).UTC() })
+	if err := store.SaveProfile(context.Background(), auth.Profile{
+		APIBaseURL:  server.URL,
+		SavedAPIKey: "saved-key",
+	}); err != nil {
+		t.Fatalf("SaveProfile() error = %v", err)
+	}
+	if err := store.SaveAliases(context.Background(), alias.Catalog{
+		Entries: []alias.Entry{{
+			Alias:           "ann",
+			NormalizedAlias: "ann",
+			Kind:            alias.KindUser,
+			CanonicalEmail:  "ann@example.com",
+			DisplayName:     "Ann Morrison",
+		}},
+	}); err != nil {
+		t.Fatalf("SaveAliases() error = %v", err)
+	}
+
+	var stdout bytes.Buffer
+	exitCode := cli.Execute(context.Background(), []string{
+		"--config-dir", configDir,
+		"conversation", "lookup",
+		"--query", "ann",
+		"--json",
+	}, cli.IOStreams{Out: &stdout, ErrOut: &bytes.Buffer{}})
+	if exitCode != 0 {
+		t.Fatalf("Execute() exitCode = %d; stdout=%q", exitCode, stdout.String())
+	}
+
+	var envelope struct {
+		Data struct {
+			Status     string `json:"status"`
+			Resolution struct {
+				Status   string `json:"status"`
+				Selected struct {
+					Kind           string `json:"kind"`
+					ConversationID string `json:"conversationId"`
+				} `json:"selected"`
+			} `json:"resolution"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Data.Status != "resolved" || envelope.Data.Resolution.Status != "resolved" {
+		t.Fatalf("status/resolution = %q/%q, want resolved/resolved", envelope.Data.Status, envelope.Data.Resolution.Status)
+	}
+	if envelope.Data.Resolution.Selected.Kind != "dm" || envelope.Data.Resolution.Selected.ConversationID == "" {
+		t.Fatalf("resolution.selected = %#v, want resolved DM conversation target", envelope.Data.Resolution.Selected)
 	}
 }
 

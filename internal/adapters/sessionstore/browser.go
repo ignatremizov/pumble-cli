@@ -402,7 +402,9 @@ func loadSQLiteCookies(dbPath, host string, table string) ([]files.SessionCookie
 		}
 		value = strings.TrimSpace(value)
 		if value == "" && strings.TrimSpace(encryptedValue) != "" {
-			encryptedNames = append(encryptedNames, name)
+			if isSessionAuthCookieName(name) {
+				encryptedNames = append(encryptedNames, name)
+			}
 			continue
 		}
 		if value == "" {
@@ -431,6 +433,11 @@ func loadSQLiteCookies(dbPath, host string, table string) ([]files.SessionCookie
 		return nil, "", errors.New("no matching cookies found")
 	}
 	return cookies, strings.Join(pairs, "; "), nil
+}
+
+func isSessionAuthCookieName(name string) bool {
+	name = strings.TrimSpace(name)
+	return name == "AuthToken" || strings.HasPrefix(name, "AuthToken-")
 }
 
 func rejectSymlinkedAncestors(path string) error {

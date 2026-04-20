@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -65,6 +66,21 @@ func (handledCommandError) Error() string {
 	return "command handled"
 }
 
+type outputWriteError struct {
+	err error
+}
+
+func (err outputWriteError) Error() string {
+	if err.err == nil {
+		return ""
+	}
+	return err.err.Error()
+}
+
+func (err outputWriteError) Unwrap() error {
+	return err.err
+}
+
 // CommandContext carries shared execution state for command handlers.
 type CommandContext struct {
 	Context context.Context
@@ -94,8 +110,9 @@ func writeError(streams IOStreams, command string, modeHint output.Mode, err err
 		envelope := output.FailureEnvelope(command, mode, credentialSource, sessionSource, classifyCLIError(err))
 		raw, marshalErr := output.MarshalJSONBytes(envelope)
 		if marshalErr == nil {
-			_, _ = streams.Out.Write(append(raw, '\n'))
-			return
+			if _, writeErr := streams.Out.Write(append(raw, '\n')); writeErr == nil {
+				return
+			}
 		}
 	}
 
@@ -121,6 +138,10 @@ func classifyCLIError(err error) error {
 	var appErr *coreerrors.Error
 	if coreerrors.As(err, &appErr) {
 		return err
+	}
+	var writeErr outputWriteError
+	if errors.As(err, &writeErr) {
+		return writeErr.err
 	}
 
 	message := strings.TrimSpace(err.Error())
@@ -171,7 +192,10 @@ func writeCommandSuccess(streams IOStreams, jsonMode bool, command string, mode 
 			return err
 		}
 		_, err = streams.Out.Write(append(raw, '\n'))
-		return err
+		if err != nil {
+			return outputWriteError{err: err}
+		}
+		return nil
 	}
 
 	renderer := output.DefaultHumanRenderer{}

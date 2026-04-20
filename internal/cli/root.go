@@ -527,7 +527,10 @@ func writeHelpEnvelope(w interface{ Write([]byte) (int, error) }, command string
 	}
 	raw = append(raw, '\n')
 	_, err = w.Write(raw)
-	return err
+	if err != nil {
+		return outputWriteError{err: err}
+	}
+	return nil
 }
 
 func normalizedCommandUsage(target *cobra.Command) string {
@@ -558,7 +561,10 @@ func writePlaceholderEnvelope(w interface{ Write([]byte) (int, error) }, command
 	}
 	raw = append(raw, '\n')
 	_, err = w.Write(raw)
-	return err
+	if err != nil {
+		return outputWriteError{err: err}
+	}
+	return nil
 }
 
 func visibleCommandNames(subcommands []*cobra.Command) []string {
@@ -770,7 +776,7 @@ func validateExplicitHelpArgs(root *cobra.Command, args []string) error {
 				}
 				if consumesValue {
 					if index+1 >= len(args) {
-						return invalidExplicitHelpTopic(root, args)
+						return coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, missingFlagValueMessage(arg, flagName), nil)
 					}
 					index++
 				}
@@ -784,8 +790,9 @@ func validateExplicitHelpArgs(root *cobra.Command, args []string) error {
 					index++
 					continue
 				}
+				return coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, missingFlagValueMessage(arg, flagName), nil)
 			}
-			return invalidExplicitHelpTopic(root, args)
+			return coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "unknown flag: "+arg, nil)
 		}
 		if next := childCommand(current, arg); next != nil {
 			current = next
@@ -794,15 +801,11 @@ func validateExplicitHelpArgs(root *cobra.Command, args []string) error {
 	return nil
 }
 
-func invalidExplicitHelpTopic(root *cobra.Command, args []string) error {
-	topic := strings.Join(normalizeHelpTopicArgs(root, args), " ")
-	return coreerrors.WithDetails(
-		coreerrors.Wrap(coreerrors.CodeCLIInvalid, coreerrors.StageConfig, "help topic is invalid", nil),
-		map[string]any{
-			"command": helpCommandID(topic),
-			"topic":   topic,
-		},
-	)
+func missingFlagValueMessage(originalArg, flagName string) string {
+	if strings.HasPrefix(strings.TrimSpace(originalArg), "--") {
+		return "flag needs an argument: --" + strings.TrimSpace(flagName)
+	}
+	return "flag needs an argument: " + strings.TrimSpace(originalArg)
 }
 
 func shouldConsumeUnknownHelpOperand(root *cobra.Command, args []string) bool {
@@ -1042,12 +1045,35 @@ func inferCommandMode(root *cobra.Command, args []string) output.Mode {
 		return output.ModeValidate
 	}
 	if isMutationCommand(commandID) {
-		if present, value := boolFlagIntent(root, args, "preview"); present && value {
+		if hasPreviewModeIntent(root, args) {
 			return output.ModePreview
 		}
 		return output.ModeLive
 	}
 	return output.ModeInspect
+}
+
+func hasPreviewModeIntent(root *cobra.Command, args []string) bool {
+	if present, value := boolFlagIntent(root, args, "preview"); present && value {
+		return true
+	}
+	current := root
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "-") {
+			flagName, hasInlineValue := parseFlagName(arg)
+			if flagName == "preview" && hasInlineValue && lookupFlag(current, flagName) != nil {
+				return true
+			}
+			continue
+		}
+		if next := childCommand(current, arg); next != nil {
+			current = next
+		}
+	}
+	return false
 }
 
 func isMutationCommand(commandID string) bool {
@@ -1100,7 +1126,10 @@ func writeSuccessEnvelope(
 	}
 	raw = append(raw, '\n')
 	_, err = commandContext.Streams.Out.Write(raw)
-	return err
+	if err != nil {
+		return outputWriteError{err: err}
+	}
+	return nil
 }
 
 func hasAPIKeyIntent(root *cobra.Command, args []string) bool {

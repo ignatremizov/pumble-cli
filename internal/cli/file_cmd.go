@@ -121,7 +121,12 @@ func newFileUploadCommand(commandContext *CommandContext) *cobra.Command {
 				)
 			}
 			if _, err := files.ValidateLocalInput(filePath); err != nil {
-				return commandFailure(err, output.ModeLive, nil)
+				appErr := coreerrors.ToError(err)
+				if appErr.Details == nil {
+					appErr.Details = map[string]any{}
+				}
+				appErr.Details["uploadStage"] = string(files.UploadStageValidateLocal)
+				return commandFailure(appErr, output.ModeLive, nil)
 			}
 
 			sessionResolver := files.SessionResolutionService{

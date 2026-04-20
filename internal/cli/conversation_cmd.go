@@ -164,16 +164,10 @@ func finalConversationLookupResolution(
 	existing *targeting.ResolutionResult,
 	result discovery.ConversationLookupResult,
 ) *targeting.ResolutionResult {
-	if existing != nil && existing.Status != targeting.StatusNotFound {
-		return existing
-	}
-	resolution := &targeting.ResolutionResult{
-		Input:            originalQuery,
-		InputKind:        "query",
-		SelectedInput:    strings.TrimSpace(resolvedQuery),
-		ResolutionSource: targeting.SourceLookup,
-		Status:           result.Status,
-	}
+	resolution := baseLookupResolution(existing, originalQuery, resolvedQuery)
+	resolution.Status = result.Status
+	resolution.Selected = targeting.ResolvedTarget{}
+	resolution.Matches = nil
 	switch result.Status {
 	case targeting.StatusResolved:
 		if result.Selected != nil {
@@ -218,6 +212,8 @@ func finalConversationLookupResolution(
 			matches = append(matches, target)
 		}
 		resolution.Matches = matches
+	default:
+		resolution.SelectedInput = strings.TrimSpace(resolvedQuery)
 	}
 	return resolution
 }
@@ -229,4 +225,19 @@ func firstNonEmptyString(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func baseLookupResolution(existing *targeting.ResolutionResult, originalQuery, resolvedQuery string) *targeting.ResolutionResult {
+	if existing != nil {
+		resolution := *existing
+		resolution.Input = originalQuery
+		resolution.SelectedInput = strings.TrimSpace(resolvedQuery)
+		return &resolution
+	}
+	return &targeting.ResolutionResult{
+		Input:            originalQuery,
+		InputKind:        "query",
+		SelectedInput:    strings.TrimSpace(resolvedQuery),
+		ResolutionSource: targeting.SourceLookup,
+	}
 }

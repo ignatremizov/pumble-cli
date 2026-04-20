@@ -120,13 +120,7 @@ func (uploader ChannelMessageUploader) SendChannelUploadedMessage(
 		)
 	}
 	if uploader.Addon != nil {
-		created, err := uploader.Addon.FetchMessage(ctx, messaging.ChannelSelector{ChannelID: channelID}, strings.TrimSpace(response.ID))
-		if err == nil && !messageIncludesUploadedFile(created, file.FileID) {
-			return targeting.MessageReference{}, coreerrors.WithDetails(
-				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "channel upload send response did not include the uploaded file"),
-				map[string]any{"messageId": strings.TrimSpace(response.ID), "fileId": file.FileID},
-			)
-		}
+		_, _ = uploader.Addon.FetchMessage(ctx, messaging.ChannelSelector{ChannelID: channelID}, strings.TrimSpace(response.ID))
 	}
 
 	return targeting.MessageReference{

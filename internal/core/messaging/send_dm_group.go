@@ -102,7 +102,7 @@ func (service DirectMessageGroupService) Send(ctx context.Context, request Direc
 		}
 		participants = append(participants, participant)
 	}
-	if err := validateSelfRecipientCoverage(request.Actor, participants, inputKind); err != nil {
+	if err := validateSelfRecipientCoverage(request.Actor, participants, inputKind, request.Preview); err != nil {
 		return DirectMessageGroupResult{}, err
 	}
 
@@ -255,8 +255,11 @@ func validateSelfRecipient(actor, participant targeting.ParticipantRef, inputKin
 	)
 }
 
-func validateSelfRecipientCoverage(actor targeting.ParticipantRef, participants []targeting.ParticipantRef, inputKind string) error {
+func validateSelfRecipientCoverage(actor targeting.ParticipantRef, participants []targeting.ParticipantRef, inputKind string, preview bool) error {
 	if strings.TrimSpace(actor.UserID) == "" && strings.TrimSpace(actor.Email) == "" {
+		if preview {
+			return nil
+		}
 		return coreerrors.New(coreerrors.CodeCLIInvalid, coreerrors.StageResolution, "direct-message-group could not verify caller identity for self-recipient protection")
 	}
 	if inputKind != "email" {

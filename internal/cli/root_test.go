@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1758,6 +1759,113 @@ func TestExplicitHelpPreservesInvalidInlineBoolFlagError(t *testing.T) {
 	}
 	if !strings.Contains(envelope.Error.Message, "invalid syntax") {
 		t.Fatalf("error.message = %q, want parse-bool detail", envelope.Error.Message)
+	}
+}
+
+func TestExplicitHelpPreservesUnknownFlagError(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "config", "show", "--bogus", "--json"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Error   struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help config show" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help config show")
+	}
+	if envelope.Error.Message != "unknown flag: --bogus" {
+		t.Fatalf("error.message = %q, want unknown flag message", envelope.Error.Message)
+	}
+}
+
+func TestExplicitHelpPreservesMissingFlagValueError(t *testing.T) {
+	t.Parallel()
+
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"help", "config", "show", "--json", "--api-key"}, IOStreams{
+		Out:    &stdout,
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("stderr = %q, want empty in JSON mode", stderr.String())
+	}
+
+	var envelope struct {
+		Command string `json:"command"`
+		Mode    string `json:"mode"`
+		Error   struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+		t.Fatalf("json.Unmarshal(stdout) error = %v; stdout=%q", err, stdout.String())
+	}
+	if envelope.Command != "help config show" {
+		t.Fatalf("command = %q, want %q", envelope.Command, "help config show")
+	}
+	if envelope.Error.Message != "flag needs an argument: --api-key" {
+		t.Fatalf("error.message = %q, want missing flag value message", envelope.Error.Message)
+	}
+}
+
+type errWriter struct {
+	err error
+}
+
+func (writer errWriter) Write(_ []byte) (int, error) {
+	return 0, writer.err
+}
+
+func TestJSONErrorWriteFallsBackToStderr(t *testing.T) {
+	t.Parallel()
+
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--json", "--bogus-flag"}, IOStreams{
+		Out:    errWriter{err: errors.New("broken pipe")},
+		ErrOut: &stderr,
+	})
+	if exitCode != 2 {
+		t.Fatalf("Execute() exitCode = %d, want 2", exitCode)
+	}
+	if !strings.Contains(stderr.String(), "unknown flag") {
+		t.Fatalf("stderr = %q, want fallback parser error output", stderr.String())
+	}
+}
+
+func TestJSONSuccessWriteFailureUsesGenericExitCode(t *testing.T) {
+	t.Parallel()
+
+	var stderr bytes.Buffer
+	exitCode := Execute(context.Background(), []string{"--json"}, IOStreams{
+		Out:    errWriter{err: errors.New("broken pipe")},
+		ErrOut: &stderr,
+	})
+	if exitCode != 1 {
+		t.Fatalf("Execute() exitCode = %d, want 1 for output write failure", exitCode)
+	}
+	if !strings.Contains(stderr.String(), "broken pipe") {
+		t.Fatalf("stderr = %q, want write failure text", stderr.String())
 	}
 }
 

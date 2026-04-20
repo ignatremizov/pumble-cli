@@ -651,6 +651,54 @@ func TestLoadSQLiteCookiesRejectsEncryptedMatchingCookieRows(t *testing.T) {
 	}
 }
 
+func TestLoadSQLiteCookiesIgnoresUnrelatedEncryptedCookieRows(t *testing.T) {
+	t.Parallel()
+
+	dbPath := filepath.Join(t.TempDir(), "Cookies")
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("sql.Open(%s) error = %v", dbPath, err)
+	}
+	defer func() { _ = db.Close() }()
+
+	if _, err := db.Exec("create table cookies (name text, value text, encrypted_value text, host_key text, path text, expires_utc integer)"); err != nil {
+		t.Fatalf("create table cookies error = %v", err)
+	}
+	if _, err := db.Exec(
+		"insert into cookies (name, value, encrypted_value, host_key, path, expires_utc) values (?, ?, ?, ?, ?, ?)",
+		"OtherCookie",
+		"",
+		"encrypted",
+		"files.pumble.com",
+		"/",
+		0,
+	); err != nil {
+		t.Fatalf("insert encrypted row error = %v", err)
+	}
+	if _, err := db.Exec(
+		"insert into cookies (name, value, encrypted_value, host_key, path, expires_utc) values (?, ?, ?, ?, ?, ?)",
+		"AuthToken",
+		"cookie-token",
+		"",
+		"files.pumble.com",
+		"/",
+		0,
+	); err != nil {
+		t.Fatalf("insert auth row error = %v", err)
+	}
+
+	cookies, header, err := loadSQLiteCookies(dbPath, "files.pumble.com", "cookies")
+	if err != nil {
+		t.Fatalf("loadSQLiteCookies() error = %v", err)
+	}
+	if header != "AuthToken=cookie-token" {
+		t.Fatalf("header = %q, want %q", header, "AuthToken=cookie-token")
+	}
+	if len(cookies) != 1 || cookies[0].Name != "AuthToken" {
+		t.Fatalf("cookies = %#v, want only AuthToken cookie preserved", cookies)
+	}
+}
+
 func TestBrowserResolverPreservesDomainDistinctDuplicateCookies(t *testing.T) {
 	t.Parallel()
 

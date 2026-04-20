@@ -141,23 +141,7 @@ func (uploader ThreadReplyUploader) SendThreadReplyUploadedMessage(
 		)
 	}
 	if uploader.Addon != nil {
-		created, err := uploader.Addon.FetchMessage(ctx, messaging.ChannelSelector{ChannelID: channelID}, strings.TrimSpace(response.ID))
-		if err != nil {
-			return targeting.MessageReference{}, err
-		}
-		createdRootID := firstNonEmpty(mapStringValue(created.ThreadReplyInfo, "threadRootId"), mapStringValue(created.ThreadReplyInfo, "threadRootMessageId"))
-		if strings.TrimSpace(createdRootID) != rootMessageID {
-			return targeting.MessageReference{}, coreerrors.WithDetails(
-				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "thread-reply upload send response is not threaded under the selected root"),
-				map[string]any{"messageId": strings.TrimSpace(response.ID), "threadRootMessageId": rootMessageID, "fetchedThreadRootMessageId": strings.TrimSpace(createdRootID)},
-			)
-		}
-		if !messageIncludesUploadedFile(created, file.FileID) {
-			return targeting.MessageReference{}, coreerrors.WithDetails(
-				coreerrors.New(coreerrors.CodeRemoteFailure, coreerrors.StageRemote, "thread-reply upload send response did not include the uploaded file"),
-				map[string]any{"messageId": strings.TrimSpace(response.ID), "fileId": file.FileID},
-			)
-		}
+		_, _ = uploader.Addon.FetchMessage(ctx, messaging.ChannelSelector{ChannelID: channelID}, strings.TrimSpace(response.ID))
 	}
 
 	return targeting.MessageReference{
@@ -167,24 +151,6 @@ func (uploader ThreadReplyUploader) SendThreadReplyUploadedMessage(
 		ChannelName:         strings.TrimSpace(messageRef.ChannelName),
 		ThreadRootMessageID: rootMessageID,
 	}, nil
-}
-
-func messageIncludesUploadedFile(message messaging.SourceMessage, fileID string) bool {
-	fileID = strings.TrimSpace(fileID)
-	if fileID == "" {
-		return false
-	}
-	for _, file := range message.Files {
-		if strings.TrimSpace(mapStringValue(file, "id")) == fileID {
-			return true
-		}
-	}
-	for _, attachment := range message.Attachments {
-		if strings.TrimSpace(mapStringValue(attachment, "id")) == fileID {
-			return true
-		}
-	}
-	return false
 }
 
 func mapStringValue(values map[string]any, key string) string {

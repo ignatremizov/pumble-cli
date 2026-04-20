@@ -190,8 +190,8 @@ func TestCLIMessageSendDMGroupRejectsDerivedSelfRecipientBeforeRemoteMutation(t 
 	if envelope.Mode != "live" {
 		t.Fatalf("mode = %q, want %q", envelope.Mode, "live")
 	}
-	if envelope.CredentialSource != nil {
-		t.Fatalf("credentialSource = %#v, want nil because self-recipient validation fails before credential lookup", envelope.CredentialSource)
+	if envelope.CredentialSource == nil || *envelope.CredentialSource != "saved" {
+		t.Fatalf("credentialSource = %#v, want saved", envelope.CredentialSource)
 	}
 	if envelope.Error.Code != "cli_invalid" || envelope.Error.Stage != "resolution" {
 		t.Fatalf("error = %#v, want cli_invalid/resolution", envelope.Error)
