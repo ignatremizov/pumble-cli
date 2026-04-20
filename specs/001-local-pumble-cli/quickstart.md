@@ -244,7 +244,7 @@ Expected result:
 - local file validation happens before target resolution and any remote upload stage
 - `file upload` is live-only in v1; `--preview` is not supported
 - upload output identifies the target kind and final sent message reference
-- failures identify the failing stage: token acquisition, byte upload, finalize, or final send
+- failures identify the failing `uploadStage`; current values include `validate_local`, `resolve_session`, `resolve_target`, `get_upload_token`, `upload_bytes`, `finalize_upload`, and the target-specific final send stages
 - JSON output includes `sessionSource` for session-backed transfer commands
 
 ## Verification checklist

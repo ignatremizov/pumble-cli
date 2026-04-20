@@ -237,7 +237,7 @@ Exit codes follow distinct buckets so scripts can distinguish configuration/CLI 
 - `golangci-lint run` passes on the current tree.
 - Addon fixture curation now includes redacted live captures for validated discovery/message payloads.
 - Session-backed fixture curation now includes redacted live captures for the validated channel-upload flow, stored as curated references rather than replayed test inputs.
-- Remaining live-validation gap: channel-message upload is grounded end-to-end, but the thread-reply and direct-message final-send request shapes are still inferred from the web app flow and isolated behind dedicated adapters.
+- Remaining live-validation gaps: channel-message upload is grounded end-to-end, but the thread-reply and direct-message final-send request shapes are still inferred from the web app flow and isolated behind dedicated adapters, and there is still no redacted live file-download transfer capture committed in-tree.
 
 ## Fixture readiness note
 
