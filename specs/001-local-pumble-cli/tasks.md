@@ -41,7 +41,7 @@
 - [x] T011 Implement the addon API client interface, auth wiring, and reusable request helpers in `internal/adapters/addonapi/client.go` and `internal/adapters/addonapi/http.go` (FR-001, FR-024)
 - [x] T012 Implement CLI root wiring for shared flags, preview handling, JSON mode, and exit-code propagation in `internal/cli/root.go` and `internal/cli/common.go` (FR-020, FR-021, FR-023, FR-025)
 - [x] T013 Add foundational unit and contract coverage for config permissions, credential precedence, alias normalization, resolution parsing, and output envelopes in `internal/core/auth/auth_test.go`, `internal/core/alias/service_test.go`, `internal/core/targeting/parser_test.go`, `internal/core/output/envelope_test.go`, and `test/fixtures/config/` (SC-003, SC-012, SC-013)
-- [x] T065 Capture and curate authoritative live endpoint fixtures for addon API and session-backed file-transfer flows in `test/fixtures/addonapi/`, `test/fixtures/sessionapi/`, and implementation notes under `specs/001-local-pumble-cli/` so adapter contract tests have stable grounded payloads before deeper feature work proceeds (Implementation readiness, maintainability)
+- [x] T065 Capture and curate grounded live endpoint fixtures for the validated addon API and session-backed file-transfer surfaces in `test/fixtures/addonapi/`, `test/fixtures/sessionapi/`, and implementation notes under `specs/001-local-pumble-cli/` so adapter contract tests have stable grounded payloads before deeper feature work proceeds. Channel-message upload and the documented addon lookup surfaces are live-grounded; thread-reply/direct-message upload final sends remain inferred and file download still has no redacted live capture in-tree. (Implementation readiness, maintainability)
 - [x] T055 Update `AGENTS.md`, technical planning docs, and exported code/package comments for the foundation layer so credential/session concepts, adapter boundaries, and shared output/error contracts are clear to narrow workers and reviewers (Maintainability, reviewability)
 
 ## User Story 4 - Discover users, channels or DMs, and inspect channel history (Priority: P2)
@@ -226,4 +226,5 @@
 - No planning blockers were identified from the authoritative bundle.
 - The validated channel-message upload flow is grounded by live captures and live implementation checks.
 - The session-backed thread-reply and direct-message upload final-send payloads are still inferred from the web app flow and should receive broader live validation in a follow-up tightening pass.
+- File download was validated during probing and implementation but still has no redacted live capture committed in-tree.
 - macOS and Windows session-store discovery remain intentionally out of scope for v1 and are not tasked here.

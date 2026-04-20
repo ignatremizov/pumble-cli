@@ -407,6 +407,7 @@ Downloads one file from inspected message metadata.
 - command fails if visible message metadata does not uniquely identify one file
 - command reports active session source when relevant
 - command reports a structured failure when the selected local destination is invalid or becomes unsafe before final placement
+- the shipped implementation is validated against real session-backed downloads during probing and implementation, but no redacted live file-download capture is committed in-tree yet
 
 ### `pumble file upload`
 
